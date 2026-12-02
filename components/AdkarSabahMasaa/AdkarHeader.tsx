@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { useShowPageGuides } from '../../utils/guideManager';
+import { useShowPageGuides } from '../../utils/app/guideManager';
 
 interface AdkarHeaderProps {
     title: string;

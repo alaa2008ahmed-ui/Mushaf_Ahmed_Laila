@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Preferences } from '@capacitor/preferences';
-import { syncDailyWirdNotifications } from '../utils/dailyWirdNotificationService';
-import { setupNotifications } from '../utils/notifications';
-import { setNativeAppLanguage } from '../utils/silentMode';
-import { isTourPreviewMode, getTourPreviewInitParams } from '../utils/tourPreviewMode';
+import { syncDailyWirdNotifications } from '../services/dailyWirdNotificationService';
+import { setupNotifications } from '../utils/notifications/notifications';
+import { setNativeAppLanguage } from '../utils/notifications/silentMode';
+import { isTourPreviewMode, getTourPreviewInitParams } from '../utils/app/tourPreviewMode';
 
 export type Language = 'ar' | 'en';
 

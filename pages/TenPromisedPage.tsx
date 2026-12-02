@@ -3,26 +3,26 @@ import {
     TEN_PROMISED_COMPANIONS, 
     TEN_PROMISED_UI_TEXTS, 
     CompanionInfo 
-} from '../data/tenPromisedData';
+} from '../data/islamicEncyclopedia/tenPromised/tenPromisedData';
 import {
   getCompanionTraits,
   getCompanionHeroicStances,
   getCompanionWisdomQuotes
-} from '../data/tenPromisedExtendedData';
-import { getCompanionExtraSections } from '../data/tenPromisedCardsData';
+} from '../data/islamicEncyclopedia/tenPromised/tenPromisedExtendedData';
+import { getCompanionExtraSections } from '../data/islamicEncyclopedia/tenPromised/tenPromisedCardsData';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { shareAsImage } from '../utils/shareAsImage';
+import { shareAsImage } from '../utils/share/shareAsImage';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { markPageAsSeen } from '../utils/badgeManager';
+import { markPageAsSeen } from '../utils/app/badgeManager';
 import { 
     ZoomIn, ArrowLeft, ArrowRight, Share2, Copy, 
     Check, Compass, ChevronDown 
 } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { TEN_PROMISED_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 interface TenPromisedPageProps {
     onBack?: () => void;

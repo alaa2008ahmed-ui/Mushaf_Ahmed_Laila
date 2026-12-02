@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { getAdhkarTranslation } from '../../data/adkarTranslationsEn';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+import { getAdhkarTranslation } from '../../data/adhkarAndDuas/adkarTranslationsEn';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 import { Volume2, VolumeX, Copy, Check, Share2, ZoomIn, ChevronDown } from 'lucide-react';
-import { hexToRgba, getModernFlatTokens } from '../../utils/flatDesignTokens';
+import { hexToRgba, getModernFlatTokens } from '../../utils/styles/flatDesignTokens';
 import { QuranFormattedText, getThemeQuranAccentColor } from '../Common/QuranFormattedText';
 
 interface ZoomModalProps {

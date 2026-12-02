@@ -133,10 +133,14 @@ public class PrayerSilentReceiver extends BroadcastReceiver {
             if (prayerKey == null) prayerKey = "";
 
             SharedPreferences langPrefs = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-            String appLang = langPrefs.getString("app_language", "ar");
-            boolean isArabic = intent.hasExtra(EXTRA_IS_ARABIC)
-                ? intent.getBooleanExtra(EXTRA_IS_ARABIC, !"en".equalsIgnoreCase(appLang))
-                : !"en".equalsIgnoreCase(appLang);
+            String notifLockLang = langPrefs.getString("notification_lock_lang", null);
+            boolean hasNotifLock = notifLockLang != null && !notifLockLang.trim().isEmpty();
+            String appLang = hasNotifLock ? notifLockLang.trim() : langPrefs.getString("app_language", "ar");
+            boolean isArabic = hasNotifLock
+                ? !"en".equalsIgnoreCase(appLang)
+                : (intent.hasExtra(EXTRA_IS_ARABIC)
+                    ? intent.getBooleanExtra(EXTRA_IS_ARABIC, !"en".equalsIgnoreCase(appLang))
+                    : !"en".equalsIgnoreCase(appLang));
 
             int windowId = intent.getIntExtra(EXTRA_WINDOW_ID, 7001);
             int durationMinutes = intent.getIntExtra(EXTRA_DURATION, 15);
@@ -842,7 +846,10 @@ public class PrayerSilentReceiver extends BroadcastReceiver {
     private static boolean getAppIsArabic(Context context) {
         try {
             SharedPreferences langPrefs = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-            String appLang = langPrefs.getString("app_language", "ar");
+            String notifLockLang = langPrefs.getString("notification_lock_lang", null);
+            String appLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+                ? notifLockLang.trim()
+                : langPrefs.getString("app_language", "ar");
             return !"en".equalsIgnoreCase(appLang);
         } catch (Exception e) {
             return true;
@@ -1119,7 +1126,12 @@ public class PrayerSilentReceiver extends BroadcastReceiver {
             String title = intent.getStringExtra(EXTRA_NOTIF_TITLE);
             String body = intent.getStringExtra(EXTRA_NOTIF_BODY);
             boolean playSound = intent.getBooleanExtra(EXTRA_PLAY_SOUND, true);
-            boolean isArabic = intent.getBooleanExtra(EXTRA_IS_ARABIC, getAppIsArabic(context));
+            SharedPreferences langPrefs = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
+            String notifLockLang = langPrefs.getString("notification_lock_lang", null);
+            boolean hasNotifLock = notifLockLang != null && !notifLockLang.trim().isEmpty();
+            boolean isArabic = hasNotifLock
+                ? !"en".equalsIgnoreCase(notifLockLang.trim())
+                : intent.getBooleanExtra(EXTRA_IS_ARABIC, getAppIsArabic(context));
 
             if (title == null || title.trim().isEmpty()) {
                 title = isArabic ? "أُقيمت الصلاة" : "It is now time for Iqama";
@@ -1274,7 +1286,7 @@ public class PrayerSilentReceiver extends BroadcastReceiver {
                         mp.release();
                         return;
                     }
-                    float vol = AdhanPlaybackService.computeScaledVolume(volumePercent);
+                    float vol = AdhanPlaybackService.applyPhoneMatchedAlarmVolume(context, null, volumePercent);
                     mp.setVolume(vol, vol);
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -1287,7 +1299,11 @@ public class PrayerSilentReceiver extends BroadcastReceiver {
                     } else {
                         mp.setAudioStreamType(AudioManager.STREAM_ALARM);
                     }
-                    mp.setOnCompletionListener(MediaPlayer::release);
+                    final Context appCtx = context.getApplicationContext();
+                    mp.setOnCompletionListener(player -> {
+                        try { player.release(); } catch (Exception ignored) {}
+                        AdhanPlaybackService.restorePhoneAlarmVolumeIfIdle(appCtx);
+                    });
                     mp.start();
                 }
             }

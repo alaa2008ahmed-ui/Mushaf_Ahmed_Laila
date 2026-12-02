@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { READERS, THEMES, DEFAULT_SETTINGS, toArabic, isDarkQuranTheme, ReadingMode, getReadersForMode, getValidReaderForMode, ENGLISH_FONTS, getTafseerDisplayName, WORD_HIGHLIGHT_COLOR_OPTIONS, getEffectiveWordHighlightColor } from './constants';
-import { getQuranThemeIdForLayout } from '../../utils/quranThemeHelper';
+import { READERS, THEMES, DEFAULT_SETTINGS, toArabic, isDarkQuranTheme, ReadingMode, getReadersForMode, getValidReaderForMode, FONTS, FONT_NAMES_EN, ENGLISH_FONTS, normalizeQuranFontId, getTafseerDisplayName, WORD_HIGHLIGHT_COLOR_OPTIONS, getEffectiveWordHighlightColor, resolveNonConflictingWordHighlightColor } from './constants';
+import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { getReciterDisplayName } from '../../utils/listenQuranTranslations';
+import { getReciterDisplayName } from '../../utils/quran/listenQuranTranslations';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 
 import { getMadinahThemePalette } from './MadinahFrameSVG';
 import {
@@ -12,7 +13,7 @@ import {
     normalizeMadinahFrameDesign,
     getSurahHeaderDesignForFrame,
 } from './madinahFrameDesigns';
-import { getClusterForLanguage, syncClusterSettings, getMadinahSettings, saveMadinahSettings, getClusterSettings } from '../../utils/quranClusterSync';
+import { getClusterForLanguage, syncClusterSettings, getMadinahSettings, saveMadinahSettings, getClusterSettings } from '../../utils/quran/quranClusterSync';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 
 interface SettingsModalProps {
@@ -20,8 +21,10 @@ interface SettingsModalProps {
     onOpenModal?: (modalName: string, params?: any) => void;
     showToast?: (msg: string) => void;
     isLandscape?: boolean;
+    storageLandscape?: boolean;
     readingMode?: string;
     modeSuffix?: string;
+    isFromHomeScreenSettings?: boolean;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({ 
@@ -29,8 +32,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     onOpenModal = () => {}, 
     showToast = () => {}, 
     isLandscape = false, 
+    storageLandscape,
     readingMode = 'mushaf', 
-    modeSuffix = '' 
+    modeSuffix = '',
+    isFromHomeScreenSettings = false
 }) => {
     const { language } = useLanguage();
     const { theme, themeKey, isNightMode, homeThemeVariant } = useTheme();
@@ -60,14 +65,27 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         return num.toFixed(2);
     };
 
+    const effectiveStorageLandscape = storageLandscape !== undefined ? storageLandscape : isLandscape;
+    const orient = effectiveStorageLandscape ? 'h' : 'v';
+    const isWirdOrMem = modeSuffix.startsWith('_wird_') || modeSuffix.startsWith('_memorization_');
+    const scopeMode = modeSuffix.startsWith('_wird_')
+        ? 'wird'
+        : modeSuffix.startsWith('_memorization_')
+            ? 'memorization'
+            : readingMode;
+
     const readSettingsForMode = () => {
+        if (isWirdOrMem) {
+            const savedScoped = localStorage.getItem('quran_settings' + modeSuffix);
+            return savedScoped ? JSON.parse(savedScoped) : {};
+        }
         if (isMadinahMode) {
-            const madinahSaved = getMadinahSettings(isLandscape);
+            const madinahSaved = getMadinahSettings(effectiveStorageLandscape);
             if (madinahSaved) return madinahSaved;
             const savedMadinah = modeSuffix ? localStorage.getItem('quran_settings' + modeSuffix) : null;
             return savedMadinah ? JSON.parse(savedMadinah) : {};
         }
-        const clusterSaved = getClusterSettings(getClusterForLanguage(language), readingMode as ReadingMode, isLandscape);
+        const clusterSaved = getClusterSettings(getClusterForLanguage(language), readingMode as ReadingMode, effectiveStorageLandscape);
         if (clusterSaved) return clusterSaved;
         const saved = localStorage.getItem('quran_settings' + modeSuffix);
         return saved ? JSON.parse(saved) : {};
@@ -76,10 +94,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const normalizeNightSettingsForModal = (resolved: any, themeId: string) => {
         const themeObj = THEMES[themeId as keyof typeof THEMES];
         if (isDarkQuranTheme(themeObj)) {
-            const customKey = isMadinahMode
-                ? 'quran_settings_madinah_night_colors_custom'
-                : 'quran_settings_unified_night_colors_custom';
-            const hasCustomNight = localStorage.getItem(customKey) === 'true';
+            const customKey = `quran_settings_${scopeMode}_night_colors_custom_${orient}`;
+            const scopedCustom = localStorage.getItem(customKey);
+            const hasCustomNight = scopedCustom !== null
+                ? scopedCustom === 'true'
+                : (isMadinahMode && !effectiveStorageLandscape && localStorage.getItem('quran_settings_madinah_night_colors_custom') === 'true');
             if (!hasCustomNight || resolved.bgColor?.toLowerCase() === '#ffffff' || resolved.textColor?.toLowerCase() === '#000000') {
                 resolved.bgColor = themeObj?.bg || '#000000';
                 resolved.textColor = themeObj?.text || '#ffffff';
@@ -89,40 +108,26 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         return resolved;
     };
 
-    const [settings, setSettings] = useState(() => {
-        const baseSettings = readSettingsForMode();
-        if (baseSettings.fontSize !== undefined) {
-            baseSettings.fontSize = parseFloat(Number(baseSettings.fontSize).toFixed(2));
+    const buildResolvedSettings = (baseSettings: any) => {
+        const cloned = { ...(baseSettings || {}) };
+        if (cloned.fontSize !== undefined) {
+            cloned.fontSize = parseFloat(Number(cloned.fontSize).toFixed(2));
+        } else if (isEn && (readingMode === 'translation' || readingMode === 'bilingual')) {
+            cloned.fontSize = 1.2;
         }
-        const resolved = { ...DEFAULT_SETTINGS, ...baseSettings };
-        const initThemeId = getQuranThemeIdForLayout(modeSuffix, undefined, readingMode) || resolved.theme || 'black';
-        normalizeNightSettingsForModal(resolved, initThemeId);
+        if (readingMode === 'translation' && !cloned.fontFamily) {
+            cloned.fontFamily = ENGLISH_FONTS[0].id;
+        }
+        const resolved = { ...DEFAULT_SETTINGS, ...cloned };
+        const activeId = getQuranThemeIdForLayout(modeSuffix, undefined, readingMode) || resolved.theme || 'black';
+        normalizeNightSettingsForModal(resolved, activeId);
         if (resolved.theme === 'deep_black' && resolved.textColor?.toLowerCase() === '#f59e0b') {
             resolved.textColor = '#ffffff';
         }
         return resolved;
-    });
-    
-    useEffect(() => {
-        const handleSettingsUpdate = () => {
-            const baseSettings = readSettingsForMode();
-            if (baseSettings.fontSize !== undefined) {
-                baseSettings.fontSize = parseFloat(Number(baseSettings.fontSize).toFixed(2));
-            }
-            const resolved = { ...DEFAULT_SETTINGS, ...baseSettings };
-            const activeId = getQuranThemeIdForLayout(modeSuffix, undefined, readingMode) || resolved.theme || 'black';
-            normalizeNightSettingsForModal(resolved, activeId);
-            setSettings(resolved);
-        };
-        window.addEventListener('theme-change', handleSettingsUpdate);
-        window.addEventListener('themeChanged', handleSettingsUpdate);
-        window.addEventListener('settings-change', handleSettingsUpdate);
-        return () => {
-            window.removeEventListener('theme-change', handleSettingsUpdate);
-            window.removeEventListener('themeChanged', handleSettingsUpdate);
-            window.removeEventListener('settings-change', handleSettingsUpdate);
-        };
-    }, [modeSuffix, isMadinahMode, isLandscape, language, readingMode]);
+    };
+
+    const [settings, setSettings] = useState(() => buildResolvedSettings(readSettingsForMode()));
 
     const [showSajdahCard, setShowSajdahCard] = useState(() => {
         const saved = localStorage.getItem('show_sajdah_card' + modeSuffix);
@@ -132,6 +137,25 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         const saved = localStorage.getItem('hide_toolbars_enabled' + modeSuffix);
         return saved !== null ? saved === 'true' : false;
     });
+
+    useEffect(() => {
+        const handleSettingsUpdate = () => {
+            setSettings(buildResolvedSettings(readSettingsForMode()));
+            const savedSajdah = localStorage.getItem('show_sajdah_card' + modeSuffix);
+            setShowSajdahCard(savedSajdah !== null ? savedSajdah === 'true' : true);
+            const savedHide = localStorage.getItem('hide_toolbars_enabled' + modeSuffix);
+            setIsHideToolbarsEnabled(savedHide !== null ? savedHide === 'true' : false);
+        };
+        handleSettingsUpdate();
+        window.addEventListener('theme-change', handleSettingsUpdate);
+        window.addEventListener('themeChanged', handleSettingsUpdate);
+        window.addEventListener('settings-change', handleSettingsUpdate);
+        return () => {
+            window.removeEventListener('theme-change', handleSettingsUpdate);
+            window.removeEventListener('themeChanged', handleSettingsUpdate);
+            window.removeEventListener('settings-change', handleSettingsUpdate);
+        };
+    }, [modeSuffix, isMadinahMode, effectiveStorageLandscape, language, readingMode]);
 
     const activeThemeId = getQuranThemeIdForLayout(modeSuffix, undefined, readingMode) || settings.theme || 'black';
     const modalTheme = THEMES[activeThemeId as keyof typeof THEMES] || THEMES.black;
@@ -163,26 +187,52 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
     const updateSettings = (updates: Record<string, any>) => {
         const newSettings = { ...settings, ...updates };
+        const hasHighlightRelatedChange = Object.keys(updates).some((k) =>
+            ['highlightTextColor', 'theme', 'wordHighlightEnabled'].includes(k)
+        );
+        if (
+            newSettings.wordHighlightEnabled &&
+            hasHighlightRelatedChange &&
+            newSettings.wordHighlightColor &&
+            newSettings.wordHighlightColor !== 'auto'
+        ) {
+            const effectiveAyahHighlightColor =
+                newSettings.highlightTextColor || modalTheme?.highlightText || modalTheme?.accent;
+            const resolvedWordColor = resolveNonConflictingWordHighlightColor(
+                effectiveAyahHighlightColor,
+                newSettings.wordHighlightColor
+            );
+            if (resolvedWordColor !== newSettings.wordHighlightColor) {
+                newSettings.wordHighlightColor = resolvedWordColor;
+            }
+        }
         setSettings(newSettings);
         const hasColorChange = Object.keys(updates).some((k) =>
             ['textColor', 'bgColor', 'highlightTextColor', 'theme'].includes(k)
         );
+        if (isWirdOrMem) {
+            localStorage.setItem('quran_settings' + modeSuffix, JSON.stringify(newSettings));
+            if (hasColorChange) {
+                if (isNightMode) {
+                    localStorage.setItem(`quran_settings_${scopeMode}_night_colors_custom_${orient}`, 'true');
+                } else {
+                    localStorage.setItem(`quran_settings_${scopeMode}_colors_custom_${orient}`, 'true');
+                }
+            }
+            window.dispatchEvent(new Event('settings-change'));
+            return;
+        }
         if (isMadinahMode) {
-            const hasColorChange = Object.keys(updates).some((k) =>
-                ['textColor', 'bgColor', 'highlightTextColor', 'theme'].includes(k)
-            );
             saveMadinahSettings(newSettings, {
                 markCustomColors: hasColorChange,
+                isLandscape: effectiveStorageLandscape,
             });
             return;
         }
-        syncClusterSettings(cluster, newSettings, isLandscape, {
+        syncClusterSettings(cluster, newSettings, effectiveStorageLandscape, {
             markCustomColors: hasColorChange,
+            readingMode: readingMode as ReadingMode,
         });
-    };
-
-    const updateSetting = (key: string, value: any) => {
-        updateSettings({ [key]: value });
     };
 
     const updateSetting = (key: string, value: any) => {
@@ -223,17 +273,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             if (found) return found.nameEn || found.name;
             return "EB Garamond (Sacred)";
         }
-        const fontMap: Record<string, string> = {
-            "var(--font-amiri-quran)": isEn ? "Hafs" : "حفص", "var(--font-amiri)": isEn ? "Naskh" : "نسخ", "var(--font-scheherazade)": isEn ? "Mujawwad" : "مجود",
-            "var(--font-lateef)": isEn ? "Traditional" : "تراثي", "var(--font-harmattan)": isEn ? "Warsh" : "ورش", "var(--font-aref)": isEn ? "Ruq'ah" : "رقعة",
-            "var(--font-gulzar)": isEn ? "Nasta'liq" : "نستعليق", "var(--font-kufi)": isEn ? "Kufi" : "كوفي", "var(--font-kufam)": isEn ? "Modern Kufi" : "كوفي حديث",
-            "var(--font-noto)": isEn ? "Modern Naskh" : "نسخ حديث", "var(--font-cairo)": isEn ? "Cairo" : "القاهرة", "var(--font-messiri)": isEn ? "El Messiri" : "المسيري",
-            "var(--font-rakkas)": isEn ? "Rakkas" : "رقاص", "var(--font-lalezar)": isEn ? "Lalezar" : "لالزار", "var(--font-katibeh)": isEn ? "Katibeh" : "قطيبة",
-            "var(--font-tajawal)": isEn ? "Tajawal" : "تجوّل", "var(--font-changa)": isEn ? "Changa" : "شنقة", "var(--font-mirza)": isEn ? "Mirza" : "ميرزا",
-            "var(--font-qalam)": isEn ? "Qalam" : "قلم", "var(--font-thuluth)": isEn ? "Thuluth" : "ثلوث", "var(--font-digital)": isEn ? "Digital" : "رقمي",
-            "'KFGQPC Uthman Taha Naskh'": isEn ? "King Fahd Complex" : "مجمع الملك فهد", "'Me Quran'": isEn ? "Mushaf Font" : "خط المصحف"
-        };
-        return fontMap[val] || (isEn ? "Default" : "افتراضي");
+        const normalizedId = normalizeQuranFontId(val, readingMode);
+        const found = FONTS.find(f => f.id === normalizedId);
+        if (found) {
+            return isEn ? (found.nameEn || FONT_NAMES_EN[found.name] || found.name) : found.name;
+        }
+        return isEn ? "Default" : "افتراضي";
     };
 
     const isHexDark = (color?: string): boolean => {
@@ -259,31 +304,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     };
 
     const currentTheme = modalTheme || THEMES[settings.theme as keyof typeof THEMES] || Object.values(THEMES)[0];
-    const ornamentPalette = getMadinahThemePalette(currentTheme);
-    const isThemeDark = isDarkQuranTheme(currentTheme);
-    const rawBgColor = (settings.bgColor || '').trim();
-    const normRawBg = rawBgColor.toLowerCase();
-    const normThemeBg = (currentTheme?.bg || '#ffffff').trim().toLowerCase();
-    const hasCustomPageBg =
-        Boolean(normRawBg) &&
-        normRawBg !== 'transparent' &&
-        normRawBg !== 'rgba(0, 0, 0, 0)' &&
-        normRawBg !== normThemeBg;
+    const modalPalette = resolveQuranModalPalette(currentTheme);
+    const resolvedPageBg = modalPalette.modalBg;
+    const isDarkTheme = modalPalette.isDark;
+    const isDeepBlack = modalPalette.isDeepBlack;
 
-    const resolvedPageBg = hasCustomPageBg ? rawBgColor : ornamentPalette.frameBg;
-    const isDarkTheme = isThemeDark || isHexDark(resolvedPageBg);
-    const isDeepBlack = currentTheme?.id === 'deep_black';
+    const topBarBg = modalPalette.modalBg;
+    const topBarText = modalPalette.headerAccent;
+    const bodyTextColor = modalPalette.cardText;
 
-    const topBarBg = ornamentPalette.frameBg;
-    const topBarText = isThemeDark ? '#f8fafc' : ornamentPalette.bannerText;
-    const bodyTextColor = isDarkTheme ? '#f8fafc' : ornamentPalette.bannerText;
-
-    const accentColor = isDeepBlack
-        ? '#e4e4e7'
-        : (ornamentPalette.primary || currentTheme?.accent || '#b45309');
-    const accentTextColor = isHexDark(accentColor) ? '#ffffff' : '#09090b';
-    const selectedControlBg = isDeepBlack ? '#3f3f46' : accentColor;
-    const selectedControlText = isHexDark(selectedControlBg) ? '#ffffff' : '#09090b';
+    const accentColor = modalPalette.headerAccent;
+    const accentTextColor = modalPalette.selectedText;
+    const selectedControlBg = modalPalette.selectedBg;
+    const selectedControlText = modalPalette.selectedText;
 
     const borderSubtle = isDarkTheme
         ? 'rgba(255, 255, 255, 0.16)'
@@ -292,36 +325,34 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         ? 'rgba(255, 255, 255, 0.28)'
         : `${accentColor}99`;
 
-    const cardSurfaceBg = isDarkTheme
-        ? (currentTheme?.cardBg && !currentTheme.cardBg.startsWith('rgba') ? currentTheme.cardBg : '#141418')
-        : (ornamentPalette.cartoucheFill || '#ffffff');
-    const btnSurfaceBg = isDarkTheme
-        ? (currentTheme?.btnBg && !currentTheme.btnBg.startsWith('rgba') ? currentTheme.btnBg : '#18181b')
-        : (ornamentPalette.cartoucheFill || '#ffffff');
+    const cardSurfaceBg = modalPalette.cardBg;
+    const btnSurfaceBg = modalPalette.cardBg;
 
     const modalThemeVars = {
         '--qr-bg': resolvedPageBg,
-        '--qr-modal-bg': topBarBg,
-        '--qr-modal-text': topBarText,
-        '--qr-header-bg': topBarBg,
-        '--qr-header-text': topBarText,
+        '--qr-modal-bg': resolvedPageBg,
+        '--qr-modal-text': modalPalette.modalText,
+        '--qr-header-bg': modalPalette.headerBg,
+        '--qr-header-text': modalPalette.headerAccent,
         '--qr-text': bodyTextColor,
         '--qr-card-bg': cardSurfaceBg,
         '--qr-card-text': bodyTextColor,
-        '--qr-accent': accentColor,
+        '--qr-accent': selectedControlBg,
         '--qr-accent-text': accentTextColor,
-        '--qr-flat-accent': accentColor,
+        '--qr-flat-accent': selectedControlBg,
         '--qr-flat-surface': cardSurfaceBg,
         '--qr-flat-border-strong': borderStrong,
         '--qr-flat-border-subtle': borderSubtle,
         '--madinah-menu-bg': resolvedPageBg,
-        '--madinah-topbar-bg': topBarBg,
+        '--madinah-topbar-bg': resolvedPageBg,
         '--madinah-menu-surface': cardSurfaceBg,
-        '--madinah-menu-text': topBarText,
+        '--madinah-menu-header-bg': modalPalette.headerBg,
+        '--madinah-menu-text': bodyTextColor,
+        '--madinah-menu-icon-text': modalPalette.headerAccent,
         '--madinah-menu-border': accentColor,
         '--madinah-menu-border-strong': borderStrong,
         '--madinah-menu-border-subtle': borderSubtle,
-        '--madinah-menu-accent': accentColor,
+        '--madinah-menu-accent': selectedControlBg,
     } as React.CSSProperties;
 
     return (
@@ -346,16 +377,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="pt-2.5 px-3 pb-1.5 shrink-0">
                     <div
                         className="py-1.5 px-3 rounded-xl flex items-center justify-between gap-2 quran-raised-card border-0"
-                        style={{ backgroundColor: topBarBg, color: topBarText }}
+                        style={{ backgroundColor: modalPalette.headerBg, color: modalPalette.headerAccent }}
                     >
-                        <h1 className="text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif" }}>
+                        <h1 className="quran-modal-header-title text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif", color: modalPalette.headerAccent }}>
                             {isEn ? 'Quran Page Settings' : 'إعدادات صفحة القرآن'}
                         </h1>
                         <button
                             type="button"
                             onClick={handleClose}
                             className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
-                            style={{ backgroundColor: btnSurfaceBg, color: topBarText }}
+                            style={{ backgroundColor: modalPalette.closeBg, color: modalPalette.headerAccent }}
                             title={isEn ? "Close" : "إغلاق"}
                             aria-label={isEn ? "Close" : "إغلاق"}
                         >
@@ -365,7 +396,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
             ) : (
             /* Standard Page Header - Identical to Adia and all pages */
-            <header className="app-top-bar settings-top-bar quran-context shrink-0 w-full" dir={isEn ? 'ltr' : 'rtl'} style={{ display: 'block', backgroundColor: topBarBg, color: topBarText }}>
+            <header
+                className={`app-top-bar settings-top-bar shrink-0 w-full ${isFromHomeScreenSettings ? '' : 'quran-context'}`}
+                dir={isEn ? 'ltr' : 'rtl'}
+                style={isFromHomeScreenSettings ? { display: 'block' } : { display: 'block', backgroundColor: topBarBg, color: topBarText }}
+            >
                 <div className="app-top-bar__inner">
                     <div className="relative flex items-center justify-center w-full min-h-[44px]">
                         {/* Back button */}
@@ -374,7 +409,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 type="button"
                                 onClick={handleClose}
                                 className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer"
-                                style={{ color: topBarText }}
+                                style={isFromHomeScreenSettings ? undefined : { color: topBarText }}
                                 title={isEn ? "Go Back" : "رجوع للخلف"}
                                 aria-label={isEn ? "Go Back" : "رجوع للخلف"}
                             >
@@ -384,7 +419,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
                         {/* Title in center */}
                         <div className="text-center px-12 min-w-0">
-                            <h1 className="app-top-bar__title text-lg sm:text-xl font-cairo truncate" style={{ color: topBarText, fontFamily: "'Cairo', sans-serif" }}>
+                            <h1
+                                className="app-top-bar__title quran-modal-header-title text-lg sm:text-xl font-cairo truncate"
+                                style={isFromHomeScreenSettings ? { fontFamily: "'Cairo', sans-serif" } : { color: topBarText, fontFamily: "'Cairo', sans-serif" }}
+                            >
                                 {isEn ? 'Quran Page Settings' : 'إعدادات صفحة القرآن'}
                             </h1>
                         </div>
@@ -666,7 +704,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
                     <div className="space-y-3 overflow-visible">
                         <div id="toggles-section" className="overflow-visible">
-                            <div id="sajdah-row" className={`grid ${isMadinahMode ? 'grid-cols-1' : 'grid-cols-2'} ${isLandscape ? 'gap-2.5' : 'gap-3'} py-0.5 overflow-visible`}>
+                            <div id="sajdah-row" className={`grid grid-cols-2 ${isLandscape ? 'gap-2.5' : 'gap-3'} py-0.5 overflow-visible`}>
                                 {/* بطاقة السجدة */}
                                 {!isMadinahMode && (
                                 <div id="sajdah-section" className="flex flex-col text-right overflow-visible">
@@ -694,6 +732,56 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                             <div
                                                 className={`app-3d-switch-thumb w-4 h-4 rounded-full bg-white transition-transform duration-200 ${
                                                     showSajdahCard ? (isEn ? 'translate-x-5' : '-translate-x-5') : 'translate-x-0'
+                                                }`}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                                )}
+
+                                {/* سماكة النص في مصحف المدينة */}
+                                {isMadinahMode && (
+                                <div id="madinah-bold-section" className={`flex flex-col ${isEn ? 'text-left' : 'text-right'} overflow-visible`}>
+                                    <label className={`text-xs font-bold opacity-85 mb-1.5 ${isLandscape ? '' : 'truncate'}`}>{isEn ? "Bold Text" : "سماكة"}</label>
+                                    <div
+                                        role="switch"
+                                        aria-checked={!!settings.isBold}
+                                        tabIndex={0}
+                                        onClick={() => {
+                                            const checked = !settings.isBold;
+                                            updateSetting('isBold', checked);
+                                            showToast(checked ? (isEn ? 'Bold text enabled' : 'تم تفعيل سماكة النص') : (isEn ? 'Bold text disabled' : 'تم تعطيل سماكة النص'));
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                const checked = !settings.isBold;
+                                                updateSetting('isBold', checked);
+                                                showToast(checked ? (isEn ? 'Bold text enabled' : 'تم تفعيل سماكة النص') : (isEn ? 'Bold text disabled' : 'تم تعطيل سماكة النص'));
+                                            }
+                                        }}
+                                        className="h-10 flex items-center justify-between gap-2 px-3.5 rounded-2xl app-page-card tasbeeh-pressable border-0 cursor-pointer overflow-visible"
+                                        style={{ backgroundColor: cardSurfaceBg }}
+                                    >
+                                        <span className="text-[11px] opacity-80 font-bold whitespace-nowrap">{settings.isBold ? (isEn ? "Enabled" : "مفعّل") : (isEn ? "Disabled" : "معطّل")}</span>
+                                        <input
+                                            type="checkbox"
+                                            id="madinah-bold-toggle"
+                                            checked={!!settings.isBold}
+                                            onChange={(e) => {
+                                                const checked = e.target.checked;
+                                                updateSetting('isBold', checked);
+                                                showToast(checked ? (isEn ? 'Bold text enabled' : 'تم تفعيل سماكة النص') : (isEn ? 'Bold text disabled' : 'تم تعطيل سماكة النص'));
+                                            }}
+                                            className="sr-only"
+                                        />
+                                        <div
+                                            className="app-3d-switch-track border-0 relative w-10 h-5 rounded-full transition-colors duration-200 shrink-0 p-0.5"
+                                            style={{ backgroundColor: settings.isBold ? selectedControlBg : (isDarkTheme ? '#3f3f46' : '#d1d5db') }}
+                                        >
+                                            <div
+                                                className={`app-3d-switch-thumb w-4 h-4 rounded-full bg-white transition-transform duration-200 ${
+                                                    settings.isBold ? (isEn ? 'translate-x-5' : '-translate-x-5') : 'translate-x-0'
                                                 }`}
                                             />
                                         </div>
@@ -743,7 +831,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
                                 {/* اختيار لون تظليل الكلمة المستقل مع المعاينة الحية */}
                                 {settings.wordHighlightEnabled && (
-                                    <div className={`${isMadinahMode ? 'col-span-1' : 'col-span-2'} mt-2 p-3.5 pb-4 rounded-2xl space-y-3 app-page-card border-0 transition-all overflow-visible`} style={{ backgroundColor: cardSurfaceBg }}>
+                                    <div className="col-span-2 mt-2 p-3.5 pb-4 rounded-2xl space-y-3 app-page-card border-0 transition-all overflow-visible" style={{ backgroundColor: cardSurfaceBg }}>
                                             <div className="flex items-center justify-between text-[11px] font-bold">
                                                 <span style={{ color: bodyTextColor }}>{isEn ? "Spoken Word Color" : "لون الكلمة المنطوقة"}</span>
                                                 <span className="text-[10px] opacity-80" style={{ color: accentColor }}>
@@ -783,40 +871,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                                 })}
                                             </div>
 
-                                            {/* بطاقة المعاينة البصرية لمظهر تظليل الآية مع الكلمة المستقلة */}
-                                            {(() => {
-                                                const ayahColor = settings.highlightTextColor || currentTheme?.highlightText || currentTheme?.accent || '#d97706';
-                                                const wordCol = getEffectiveWordHighlightColor(ayahColor, settings.wordHighlightColor, currentTheme?.id);
-
-                                                return (
-                                                    <div 
-                                                        className="p-2.5 rounded-xl app-page-card border-0 text-center text-sm font-bold leading-relaxed"
-                                                        style={{ 
-                                                            backgroundColor: isDarkTheme ? '#141414' : '#ffffff',
-                                                            fontFamily: settings.fontFamily || 'var(--font-amiri)'
-                                                        }}
-                                                    >
-                                                        <span style={{ color: ayahColor, opacity: 0.9 }}>
-                                                            بِسْمِ اللَّهِ{' '}
-                                                        </span>
-                                                        <span 
-                                                            style={{
-                                                                backgroundColor: 'transparent',
-                                                                color: wordCol.bg || '#dc2626',
-                                                                borderRadius: '0',
-                                                                padding: '0',
-                                                                margin: '0',
-                                                                display: 'inline'
-                                                            }}
-                                                        >
-                                                            الرَّحْمَٰنِ
-                                                        </span>
-                                                        <span style={{ color: ayahColor, opacity: 0.9 }}>
-                                                            {' '}الرَّحِيمِ
-                                                        </span>
-                                                    </div>
-                                                );
-                                            })()}
                                         </div>
                                     )}
                                 </div>

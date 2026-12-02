@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { fetchOutdoorPrayerWeather, OutdoorPrayerWeather } from '../../utils/weatherService';
+import { fetchOutdoorPrayerWeather, OutdoorPrayerWeather } from '../../services/weatherService';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 
 interface OutdoorWeatherBadgeProps {

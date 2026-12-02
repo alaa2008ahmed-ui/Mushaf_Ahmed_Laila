@@ -3,8 +3,8 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { createPortal } from 'react-dom';
 import { useTheme } from '../context/ThemeContext';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { getThemeEditModeStyles } from '../utils/themeEditStyles';
-import FloatingNeonTicker from '../components/FloatingNeonTicker';
+import { getThemeEditModeStyles } from '../utils/styles/themeEditStyles';
+import FloatingNeonTicker from '../components/System/FloatingNeonTicker';
 import { Palette, Check, HelpCircle, RotateCcw, Settings } from 'lucide-react';
 import ModernHomeView from '../components/MainMenu/ModernHomeView';
 import HomeScreenSettingsModal from '../components/MainMenu/HomeScreenSettingsModal';
@@ -12,21 +12,21 @@ import WhatsNewModal, { WHATS_NEW_RELEASE_KEY, hasSeenWhatsNew, markWhatsNewAsSe
 import { prewarmShareDesignThumbs } from '../components/MainMenu/ShareDesignSelectorSection';
 import { CommunitySpotlightGuide } from '../components/Community/CommunitySpotlightGuide';
 import { getDynamicSmartHomeSteps } from '../components/Community/communityTourSteps';
-import { useShowPageGuides } from '../utils/guideManager';
+import { useShowPageGuides } from '../utils/app/guideManager';
 import { useVoiceControl } from '../context/VoiceControlContext';
-import { quranData as rawQuranData } from '../utils/quranData';
+import { quranData as rawQuranData } from '../utils/quran/quranData';
 import { SURAH_NAMES_AR, toArabic } from '../components/QuranReader/constants';
-import { ON_THIS_DAY_EVENTS } from '../data/onThisDayEvents';
-import { shareAsImage } from '../utils/shareAsImage';
+import { ON_THIS_DAY_EVENTS } from '../data/worshipAndHistory/onThisDayEvents';
+import { shareAsImage } from '../utils/share/shareAsImage';
 import { Preferences } from '@capacitor/preferences';
 import moment from 'moment-hijri';
 import UnifiedEventZoomModal from '../components/MainMenu/UnifiedEventZoomModal';
-import { HISTORICAL_EVENTS_TRANSLATED, formatCalendarNumber } from '../utils/calendarTranslations';
+import { HISTORICAL_EVENTS_TRANSLATED, formatCalendarNumber } from '../utils/app/calendarTranslations';
 import { useLanguage } from '../context/LanguageContext';
-import { loadDayEvents, getTranslatedEventText, OnThisDayItem } from '../utils/onThisDayService';
-import { islamicEvents as ISLAMIC_EVENTS } from '../data/calendarData';
-import { showGlobalAppToast } from '../utils/appNotificationSettings';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { loadDayEvents, getTranslatedEventText, OnThisDayItem } from '../services/onThisDayService';
+import { islamicEvents as ISLAMIC_EVENTS } from '../data/worshipAndHistory/calendarData';
+import { showGlobalAppToast } from '../utils/notifications/appNotificationSettings';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 const HIJRI_MONTHS = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
 const GREGORIAN_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
@@ -105,7 +105,7 @@ export const APP_SHARE_TEXT = `🕋✨ التحديث الأكبر لتطبيق 
 🤍 شاركه مع أهلك وأحبابك..
 فالدال على الخير كفاعله، واجعله صدقة جارية لك ولوالديك. 🤲🌱`;
 
-function MainMenu({ onNavigate }: { onNavigate: (pageId: string, params?: any) => void }) {
+function MainMenu({ onNavigate, navParams }: { onNavigate: (pageId: string, params?: any) => void; navParams?: any }) {
   const showPageGuides = useShowPageGuides();
   const { showVoiceIcon } = useVoiceControl();
   const { 
@@ -132,8 +132,14 @@ function MainMenu({ onNavigate }: { onNavigate: (pageId: string, params?: any) =
   const toast3D = getToast3DStyles(theme, themeKey, isNightMode, homeThemeVariant);
 
   const [showThemeMenu, setShowThemeMenu] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(() => Boolean(navParams?.openAppSettings));
   const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
+
+  useEffect(() => {
+    if (navParams?.openAppSettings) {
+      setShowSettingsModal(true);
+    }
+  }, [navParams?.openAppSettings]);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number; left: number } | null>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
 

@@ -3,8 +3,8 @@ import { ChevronDown, ZoomIn, Copy, Check, Share2, Volume2, VolumeX, Scroll, Awa
 import { getSababNuzulForAyah, SababNuzulEntry } from '../../data/asbabNuzulData/asbabNuzulData';
 import { useLanguage } from '../../context/LanguageContext';
 import { SURAH_NAMES_EN, toArabic } from './constants';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 
 interface AsbabNuzulModalProps {
@@ -200,7 +200,7 @@ const AsbabNuzulModal: React.FC<AsbabNuzulModalProps> = React.memo(({
             style={{ backgroundColor: p.headerBg }}
           >
             <div className="flex flex-col min-w-0 text-start">
-              <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
+              <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
                 {isEn ? "Asbab Al-Nuzul & Revelation Story" : "أسباب النزول والقصص النبوية"}
               </span>
               <span className={`${isLandscape ? 'text-[10px]' : 'text-[11px]'} font-bold truncate`} style={{ color: p.mutedText }}>

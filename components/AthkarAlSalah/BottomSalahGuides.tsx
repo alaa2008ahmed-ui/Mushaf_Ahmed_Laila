@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 
 interface BottomSalahGuidesProps {
     theme: any;

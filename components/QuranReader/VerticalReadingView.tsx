@@ -4,9 +4,9 @@ import { ChevronUp, ChevronDown, BookOpen, Share2, Copy, Check, ZoomIn } from 'l
 import { toArabic, SURAH_INFO, SURAH_NAMES_AR, SURAH_NAMES_EN, SAJDAH_LOCATIONS, getBilingualEnglishFont, getEffectiveWordHighlightColor, isDarkQuranTheme } from './constants';
 import SurahHeader from './SurahHeader';
 import { getSurahHeaderDesignForFrame } from './madinahFrameDesigns';
-import { getClusterForLanguage, syncClusterSettings } from '../../utils/quranClusterSync';
+import { getClusterForLanguage, syncClusterSettings } from '../../utils/quran/quranClusterSync';
 import { useLanguage } from '../../context/LanguageContext';
-import { shareAsImage } from '../../utils/shareAsImage';
+import { shareAsImage } from '../../utils/share/shareAsImage';
 
 interface VerticalReadingViewProps {
     quranData: any;
@@ -323,7 +323,7 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
             onSettingsChange(newSettings);
             localStorage.setItem('quran_settings' + modeSuffix, JSON.stringify(newSettings));
             const cluster = getClusterForLanguage(language);
-            syncClusterSettings(cluster, newSettings, isLandscape);
+            syncClusterSettings(cluster, newSettings, isLandscape, { readingMode });
             window.dispatchEvent(new Event('settings-change'));
         }
         initialPinchDistanceRef.current = null;
@@ -762,15 +762,31 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                             }}
                         >
                             <span 
-                                className="inline-flex items-center justify-center font-bold text-xs rounded-md mr-2.5 align-middle select-none px-2 py-0.5 cursor-pointer active:opacity-75 transition-opacity"
-                                style={{ 
-                                    minWidth: '26px',
-                                    backgroundColor: isHighlighted 
-                                        ? (currentTheme?.id === 'deep_black' ? (settings.highlightTextColor || currentTheme.highlightText || '#f59e0b') : currentTheme.accent) 
-                                        : (currentTheme?.id === 'deep_black' ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}22`),
-                                    color: isHighlighted ? (currentTheme?.id === 'deep_black' ? '#000000' : '#ffffff') : (currentTheme?.id === 'deep_black' ? '#ffffff' : currentTheme.accent),
-                                    border: `1px solid ${isHighlighted ? 'transparent' : (currentTheme?.id === 'deep_black' ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}44`)}`,
-                                }}
+                                className="translation-verse-num inline-flex items-center justify-center font-bold text-xs rounded-md mr-2.5 align-middle select-none px-2 py-0.5 cursor-pointer active:opacity-75 transition-opacity"
+                                style={(() => {
+                                    const isDeepBlack = currentTheme?.id === 'deep_black';
+                                    const badgeBg = isHighlighted
+                                        ? (isDeepBlack ? (settings.highlightTextColor || currentTheme.highlightText || '#f59e0b') : currentTheme.accent)
+                                        : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}22`);
+                                    let highlightedTextColor = isDeepBlack ? '#000000' : '#ffffff';
+                                    if (isHighlighted && typeof badgeBg === 'string' && badgeBg.startsWith('#')) {
+                                        const hex = badgeBg.slice(1);
+                                        const fullHex = hex.length === 3 ? hex.split('').map(c => c + c).join('') : hex;
+                                        if (fullHex.length === 6) {
+                                            const r = parseInt(fullHex.slice(0, 2), 16);
+                                            const g = parseInt(fullHex.slice(2, 4), 16);
+                                            const b = parseInt(fullHex.slice(4, 6), 16);
+                                            const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                                            highlightedTextColor = luminance >= 0.52 ? '#000000' : '#ffffff';
+                                        }
+                                    }
+                                    return {
+                                        minWidth: '26px',
+                                        backgroundColor: badgeBg,
+                                        color: isHighlighted ? highlightedTextColor : (isDeepBlack ? '#ffffff' : currentTheme.accent),
+                                        border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}44`)}`,
+                                    };
+                                })()}
                                 onPointerDown={(e) => handleNumberPointerDown(item.surahNumber, item.ayahNumber, e)}
                                 onPointerUp={handleNumberPointerUp}
                                 onPointerMove={handleNumberPointerMove}
@@ -1269,15 +1285,31 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                         >
                             <div className="flex items-start gap-2.5">
                                 <span 
-                                    className="inline-flex items-center justify-center font-bold text-xs rounded-md select-none px-2 py-0.5 mt-0.5 shrink-0 cursor-pointer active:opacity-75 transition-opacity"
-                                    style={{ 
-                                        minWidth: '26px',
-                                        backgroundColor: isHighlighted 
-                                            ? currentTheme.accent 
-                                            : `${currentTheme.accent}20`,
-                                        color: isHighlighted ? '#ffffff' : currentTheme.accent,
-                                        border: `1px solid ${isHighlighted ? 'transparent' : `${currentTheme.accent}55`}`,
-                                    }}
+                                    className="translation-verse-num inline-flex items-center justify-center font-bold text-xs rounded-md select-none px-2 py-0.5 mt-0.5 shrink-0 cursor-pointer active:opacity-75 transition-opacity"
+                                    style={(() => {
+                                        const isDeepBlack = currentTheme?.id === 'deep_black';
+                                        const badgeBg = isHighlighted
+                                            ? (isDeepBlack ? (settings.highlightTextColor || currentTheme.highlightText || '#f59e0b') : currentTheme.accent)
+                                            : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}20`);
+                                        let highlightedTextColor = isDeepBlack ? '#000000' : '#ffffff';
+                                        if (isHighlighted && typeof badgeBg === 'string' && badgeBg.startsWith('#')) {
+                                            const hex = badgeBg.slice(1);
+                                            const fullHex = hex.length === 3 ? hex.split('').map(c => c + c).join('') : hex;
+                                            if (fullHex.length === 6) {
+                                                const r = parseInt(fullHex.slice(0, 2), 16);
+                                                const g = parseInt(fullHex.slice(2, 4), 16);
+                                                const b = parseInt(fullHex.slice(4, 6), 16);
+                                                const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                                                highlightedTextColor = luminance >= 0.52 ? '#000000' : '#ffffff';
+                                            }
+                                        }
+                                        return {
+                                            minWidth: '26px',
+                                            backgroundColor: badgeBg,
+                                            color: isHighlighted ? highlightedTextColor : (isDeepBlack ? '#ffffff' : currentTheme.accent),
+                                            border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}55`)}`,
+                                        };
+                                    })()}
                                     onPointerDown={(e) => handleNumberPointerDown(item.surahNumber, item.ayahNumber, e)}
                                     onPointerUp={handleNumberPointerUp}
                                     onPointerMove={handleNumberPointerMove}

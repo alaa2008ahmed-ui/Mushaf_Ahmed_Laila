@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { JUZ_MAP, toArabic, SURAH_INFO, HIZB_QUARTERS, SURAH_NAMES_EN, isDarkQuranTheme } from './constants';
+import { JUZ_MAP, toArabic, SURAH_INFO, HIZB_QUARTERS, SURAH_NAMES_EN } from './constants';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 import SurahInfoModal from './SurahInfoModal';
 import { useLanguage } from '../../context/LanguageContext';
-import { useShowPageGuides } from '../../utils/guideManager';
-import { loadMadinahPageFont, preloadAdjacentMadinahFonts } from '../../utils/qpcMadinahData';
-import { getMadinahThemePalette } from './MadinahFrameSVG';
+import { useShowPageGuides } from '../../utils/app/guideManager';
+import { loadMadinahPageFont, preloadAdjacentMadinahFonts } from '../../utils/quran/qpcMadinahData';
 
 interface SurahJuzModalProps {
     type: 'surah' | 'juz' | 'hizb';
@@ -37,36 +37,15 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
     const { language, isRTL } = useLanguage();
     const isEn = language === 'en';
     const isEnglishMode = isEn || readingMode === 'bilingual' || readingMode === 'translation';
-    const isMadinahOrMushaf = readingMode === 'madinah' || readingMode === 'mushaf';
 
-    const ornamentPalette = getMadinahThemePalette(currentTheme);
-    const isDarkTheme = isDarkQuranTheme(currentTheme);
-    const isDeepBlack = currentTheme?.id === 'deep_black';
-
-    const isHexDark = (color?: string): boolean => {
-        if (!color || typeof color !== 'string') return false;
-        const clean = color.trim().replace(/^#/, '');
-        if (clean.length !== 3 && clean.length !== 6) return false;
-        const full = clean.length === 3
-            ? clean.split('').map(c => c + c).join('')
-            : clean;
-        const r = parseInt(full.slice(0, 2), 16);
-        const g = parseInt(full.slice(2, 4), 16);
-        const b = parseInt(full.slice(4, 6), 16);
-        if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-        return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.55;
-    };
-
-    const modalBg = ornamentPalette.frameBg;
-    const bodyTextColor = isDarkTheme ? '#f8fafc' : ornamentPalette.bannerText;
-    const accentColor = isDeepBlack
-        ? '#e4e4e7'
-        : (ornamentPalette.primary || currentTheme?.accent || '#b45309');
-    const selectedControlBg = isDeepBlack ? '#3f3f46' : accentColor;
-    const selectedControlText = isHexDark(selectedControlBg) ? '#ffffff' : '#09090b';
-    const cardSurfaceBg = isDarkTheme
-        ? (currentTheme?.cardBg && !currentTheme.cardBg.startsWith('rgba') ? currentTheme.cardBg : '#18181b')
-        : (ornamentPalette.cartoucheFill || '#ffffff');
+    const p = resolveQuranModalPalette(currentTheme);
+    const isDarkTheme = p.isDark;
+    const modalBg = p.modalBg;
+    const bodyTextColor = p.cardText;
+    const accentColor = p.headerAccent;
+    const selectedControlBg = p.selectedBg;
+    const selectedControlText = p.selectedText;
+    const cardSurfaceBg = p.cardBg;
     const borderSubtle = isDarkTheme
         ? 'rgba(255, 255, 255, 0.16)'
         : `${accentColor}44`;
@@ -321,33 +300,27 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
     };
 
     const listsContent = useMemo(() => {
-        const listContainerClass = isMadinahOrMushaf
-            ? 'flex flex-1 overflow-hidden relative'
-            : 'flex flex-1 overflow-hidden themed-card-bg relative';
-        const getRowStyle = (isSelected: boolean): React.CSSProperties | undefined => {
-            if (!isMadinahOrMushaf) return undefined;
+        const listContainerClass = 'flex flex-1 overflow-hidden relative';
+        const getRowStyle = (isSelected: boolean): React.CSSProperties => {
             return isSelected
                 ? { backgroundColor: selectedControlBg, color: selectedControlText, borderColor: selectedControlBg }
                 : { backgroundColor: cardSurfaceBg, color: bodyTextColor, borderColor: borderSubtle };
         };
         const getRowClass = (isSelected: boolean, extraClass: string) => {
-            if (isMadinahOrMushaf) {
-                return `${extraClass} ${isSelected ? 'quran-raised-btn-selected shadow-md' : 'quran-raised-btn'}`;
-            }
-            return `${extraClass} ${isSelected ? 'theme-accent-btn quran-raised-btn-selected shadow-md' : 'quran-raised-btn'}`;
+            return `${extraClass} ${isSelected ? 'quran-raised-btn-selected shadow-md' : 'quran-raised-btn'}`;
         };
 
         return (
             <div
                 className={listContainerClass}
-                style={isMadinahOrMushaf ? { backgroundColor: modalBg, color: bodyTextColor } : undefined}
+                style={{ backgroundColor: modalBg, color: bodyTextColor }}
                 dir={isRTL ? "rtl" : "ltr"}
             >
                 {/* Juz Column */}
                 <div className="flex-[0.55] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold opacity-75 border-0`}
-                        style={isMadinahOrMushaf ? { color: bodyTextColor } : undefined}
+                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0`}
+                        style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Juz" : "الجزء"}
                     </div>
@@ -370,8 +343,8 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {/* Surah Column */}
                 <div className="flex-[2] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold opacity-75 border-0`}
-                        style={isMadinahOrMushaf ? { color: bodyTextColor } : undefined}
+                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0`}
+                        style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Surah" : "السورة"}
                     </div>
@@ -395,7 +368,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                 >
                                     <span
                                         className={`${isLandscape ? 'text-[10px]' : 'text-xs'} ${isSelected ? '' : 'opacity-65'}`}
-                                        style={isMadinahOrMushaf ? { color: isSelected ? selectedControlText : bodyTextColor } : (isSelected ? { color: '#ffffff' } : undefined)}
+                                        style={{ color: isSelected ? selectedControlText : bodyTextColor }}
                                     >
                                         {isEn ? s.number : toArabic(s.number)} -
                                     </span>
@@ -414,8 +387,8 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {/* Ayah Column */}
                 <div className="flex-[0.55] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold opacity-75 border-0`}
-                        style={isMadinahOrMushaf ? { color: bodyTextColor } : undefined}
+                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0`}
+                        style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Ayah" : "الآية"}
                     </div>
@@ -438,8 +411,8 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {/* Hizb Quarter Column */}
                 <div className="flex-[1.5] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold opacity-75 border-0`}
-                        style={isMadinahOrMushaf ? { color: bodyTextColor } : undefined}
+                        className={`${isLandscape ? 'p-1.5 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0`}
+                        style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Hizb" : "الحزب"}
                     </div>
@@ -460,47 +433,43 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 </div>
             </div>
         );
-    }, [selectedJuz, selectedSurah, selectedAyah, selectedHizbQuarter, filteredSurahs, ayahsCount, isEn, isRTL, isLandscape, isMadinahOrMushaf, modalBg, bodyTextColor, cardSurfaceBg, selectedControlBg, selectedControlText, borderSubtle]);
+    }, [selectedJuz, selectedSurah, selectedAyah, selectedHizbQuarter, filteredSurahs, ayahsCount, isEn, isRTL, isLandscape, modalBg, bodyTextColor, cardSurfaceBg, selectedControlBg, selectedControlText, borderSubtle, p.headerAccent]);
 
     return (
         <div className={`fixed inset-0 z-[1200] bg-black/50 flex justify-center items-center ${isLandscape ? 'p-2' : 'p-4'}`} 
              dir={isRTL ? "rtl" : "ltr"}
              onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
             <div 
-                className={`modal-skinned surah-juz-modal font-cairo ${isLandscape ? 'w-[62%] max-w-[430px] h-[86%] max-h-[86%] rounded-3xl' : 'w-full max-w-4xl rounded-3xl max-h-[90dvh]'} shadow-2xl overflow-hidden flex flex-col border-0`}
-                style={
-                    isMadinahOrMushaf
-                        ? ({
-                              fontFamily: "'Cairo', sans-serif",
-                              backgroundColor: modalBg,
-                              color: bodyTextColor,
-                              border: `2px solid ${borderStrong}`,
-                              outline: 'none',
-                              '--madinah-menu-bg': modalBg,
-                              '--madinah-menu-surface': cardSurfaceBg,
-                              '--madinah-menu-text': bodyTextColor,
-                              '--madinah-menu-accent': selectedControlBg,
-                              '--madinah-menu-border-subtle': borderSubtle,
-                              '--madinah-menu-border-strong': borderStrong,
-                              '--qr-flat-accent': selectedControlBg,
-                              '--qr-flat-border-subtle': borderSubtle,
-                              '--qr-flat-border-strong': borderStrong,
-                          } as React.CSSProperties)
-                        : { fontFamily: "'Cairo', sans-serif", border: 'none', outline: 'none' }
-                }
+                className={`modal-skinned surah-juz-modal font-cairo settings-3d-adia-scope ${p.isDark ? 'settings-3d-dark quran-3d-dark' : ''} ${isLandscape ? 'w-[62%] max-w-[430px] h-[86%] max-h-[86%] rounded-3xl' : 'w-full max-w-4xl rounded-3xl max-h-[90dvh]'} shadow-2xl overflow-hidden flex flex-col border-0`}
+                style={{
+                    fontFamily: "'Cairo', sans-serif",
+                    backgroundColor: modalBg,
+                    color: bodyTextColor,
+                    border: 'none',
+                    outline: 'none',
+                    '--madinah-menu-bg': modalBg,
+                    '--madinah-menu-surface': cardSurfaceBg,
+                    '--madinah-menu-text': bodyTextColor,
+                    '--madinah-menu-accent': selectedControlBg,
+                    '--madinah-menu-border-subtle': borderSubtle,
+                    '--madinah-menu-border-strong': borderStrong,
+                    '--qr-flat-accent': selectedControlBg,
+                    '--qr-flat-border-subtle': borderSubtle,
+                    '--qr-flat-border-strong': borderStrong,
+                } as React.CSSProperties}
                 onClick={e => e.stopPropagation()}
             >
                 {!isLandscape && (
                     <div
-                        className={`p-4 flex flex-col gap-3 border-0 ${isMadinahOrMushaf ? '' : 'theme-header-bg'}`}
-                        style={isMadinahOrMushaf ? { backgroundColor: modalBg, color: bodyTextColor, borderBottom: `1.5px solid ${borderSubtle}` } : undefined}
+                        className="p-4 flex flex-col gap-3 border-0"
+                        style={{ backgroundColor: p.headerBg, color: accentColor }}
                         onClick={e => e.stopPropagation()}
                     >
                         <div className="flex items-center gap-2">
                             <div
                                 id="surah-juz-search-box"
                                 className="relative flex-1 quran-raised-card rounded-2xl overflow-hidden border-0"
-                                style={isMadinahOrMushaf ? { backgroundColor: cardSurfaceBg, borderColor: borderSubtle } : undefined}
+                                style={{ backgroundColor: cardSurfaceBg, borderColor: borderSubtle }}
                             >
                                 <input
                                     id="surah-juz-search-input"
@@ -512,12 +481,12 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                     onFocus={e => e.stopPropagation()}
                                     onMouseDown={e => e.stopPropagation()}
                                     onTouchStart={e => e.stopPropagation()}
-                                    className={`w-full p-2.5 ${isRTL ? 'pr-10' : 'pl-10'} rounded-2xl border-0 placeholder:opacity-55 text-sm font-bold focus:outline-none transition-all ${isMadinahOrMushaf ? '' : 'theme-card-bg theme-card-text'}`}
-                                    style={isMadinahOrMushaf ? { backgroundColor: cardSurfaceBg, color: bodyTextColor } : undefined}
+                                    className={`w-full p-2.5 ${isRTL ? 'pr-10' : 'pl-10'} rounded-2xl border-0 placeholder:opacity-55 text-sm font-bold focus:outline-none transition-all`}
+                                    style={{ backgroundColor: cardSurfaceBg, color: bodyTextColor }}
                                 />
                                 <i
-                                    className={`fas fa-search absolute ${isRTL ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 text-sm opacity-70`}
-                                    style={isMadinahOrMushaf ? { color: accentColor } : undefined}
+                                    className={`fas fa-search absolute ${isRTL ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 text-sm opacity-75`}
+                                    style={{ color: accentColor }}
                                 ></i>
                             </div>
                             {!isLandscape && onOpenGuide && showPageGuides && (
@@ -527,19 +496,13 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                         e.stopPropagation();
                                         onOpenGuide();
                                     }}
-                                    className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm quran-raised-btn border-0 active:scale-95 transition-all cursor-pointer ${isMadinahOrMushaf ? '' : 'theme-btn-bg'}`}
-                                    style={isMadinahOrMushaf ? { backgroundColor: cardSurfaceBg, color: accentColor, borderColor: borderSubtle } : undefined}
+                                    className="w-10 h-10 rounded-2xl flex items-center justify-center text-sm quran-raised-btn border-0 active:scale-95 transition-all cursor-pointer"
+                                    style={{ backgroundColor: p.closeBg, color: accentColor, borderColor: borderSubtle }}
                                     title={isEn ? "Surah Index Guide" : "إرشاد فهرس السور"}
                                 >
                                     <i
                                         className="fas fa-question-circle text-lg quran-3d-icon"
-                                        style={{
-                                            color: isMadinahOrMushaf
-                                                ? accentColor
-                                                : currentTheme?.id === 'deep_black'
-                                                ? '#ffffff'
-                                                : (currentTheme?.accent || 'var(--qr-accent, #10b981)')
-                                        }}
+                                        style={{ color: accentColor }}
                                     ></i>
                                 </button>
                             )}
@@ -550,27 +513,20 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {listsContent}
 
                 <div
-                    className={`${isLandscape ? 'p-2.5 gap-3' : 'p-4 gap-4'} flex justify-center border-0 ${isMadinahOrMushaf ? '' : 'theme-header-bg'}`}
-                    style={isMadinahOrMushaf ? { backgroundColor: modalBg, color: bodyTextColor, borderTop: `1.5px solid ${borderSubtle}` } : undefined}
+                    className={`${isLandscape ? 'p-2.5 gap-3' : 'p-4 gap-4'} flex justify-center border-0`}
+                    style={{ backgroundColor: modalBg, color: bodyTextColor }}
                 >
                     <button 
                         onClick={() => onSelect(selectedSurah, selectedAyah)}
-                        className={`${isMadinahOrMushaf ? '' : 'theme-accent-btn'} ${isLandscape ? 'px-6 py-1.5 text-xs rounded-xl' : 'px-8 py-2.5 rounded-2xl'} font-bold border-0 quran-raised-btn-selected active:scale-95 transition`}
-                        style={isMadinahOrMushaf ? { backgroundColor: selectedControlBg, color: selectedControlText, borderColor: selectedControlBg } : undefined}
+                        className={`${isLandscape ? 'px-6 py-1.5 text-xs rounded-xl' : 'px-8 py-2.5 rounded-2xl'} font-bold border-0 quran-raised-btn-selected active:scale-95 transition`}
+                        style={{ backgroundColor: selectedControlBg, color: selectedControlText, borderColor: selectedControlBg }}
                     >
                         {isEn ? "View" : "عرض"}
                     </button>
                     <button 
                         onClick={onClose}
-                        className={`${isMadinahOrMushaf ? '' : 'theme-btn-bg theme-btn-text'} ${isLandscape ? 'px-6 py-1.5 text-xs rounded-xl' : 'px-8 py-2.5 rounded-2xl'} font-bold border-0 quran-raised-btn active:scale-95 transition`}
-                        style={
-                            isMadinahOrMushaf
-                                ? { backgroundColor: cardSurfaceBg, color: bodyTextColor, borderColor: borderSubtle }
-                                : {
-                                      color: currentTheme?.id === 'black' ? (currentTheme?.btnText || '#000000') : (currentTheme?.btnText || '#000000'),
-                                      backgroundColor: currentTheme?.id === 'black' ? (currentTheme?.btnBg || '#ffffff') : (currentTheme?.btnBg || '#ffffff')
-                                  }
-                        }
+                        className={`${isLandscape ? 'px-6 py-1.5 text-xs rounded-xl' : 'px-8 py-2.5 rounded-2xl'} font-bold border-0 quran-raised-btn active:scale-95 transition`}
+                        style={{ backgroundColor: cardSurfaceBg, color: bodyTextColor, borderColor: borderSubtle }}
                     >
                         {isEn ? "Close" : "إغلاق"}
                     </button>
@@ -585,6 +541,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                     onClose={() => setInfoSurah(null)}
                     isEnglishMode={isEnglishMode}
                     isLandscape={isLandscape}
+                    currentTheme={currentTheme}
                 />
             )}
         </div>

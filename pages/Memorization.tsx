@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { quranData as quranJsonData } from '../utils/quranData';
+import { quranData as quranJsonData } from '../utils/quran/quranData';
 import { SURAH_NAMES_AR, MEMORIZATION_READERS } from '../components/QuranReader/constants';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import { QuranDownloadModal } from '../components/QuranReader/DownloadModals';
@@ -28,8 +28,8 @@ import {
   getJuzRange,
   PRESET_MEMORIZATION_PLANS,
   MemorizationPlanItem
-} from '../utils/quranMemorizationUtils';
-import { getReciterDisplayName } from '../utils/listenQuranTranslations';
+} from '../utils/quran/quranMemorizationUtils';
+import { getReciterDisplayName } from '../utils/quran/listenQuranTranslations';
 import MemorizationPreviewModal from '../components/Memorization/MemorizationPreviewModal';
 import MemorizationQuizModal from '../components/Memorization/MemorizationQuizModal';
 import { CommunitySpotlightGuide } from '../components/Community/CommunitySpotlightGuide';

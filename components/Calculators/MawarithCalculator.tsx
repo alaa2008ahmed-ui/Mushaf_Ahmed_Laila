@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { calculateMawarith, HeirResult, MawarithInput } from '../../utils/mawarithCalculator';
+import { calculateMawarith, HeirResult, MawarithInput } from '../../utils/prayerAndWorship/mawarithCalculator';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { RefreshCw, Check } from 'lucide-react';
-import { getCalculator3DStyles } from '../../utils/calculator3DStyles';
+import { getCalculator3DStyles } from '../../utils/styles/calculator3DStyles';
 
 const HEIR_NAME_TRANSLATIONS: Record<string, string> = {
     'الزوج': 'Husband',

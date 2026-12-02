@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { getPrayerDisplayName, tPrayer } from '../../utils/prayerTimesTranslations';
+import { getPrayerDisplayName, tPrayer } from '../../utils/prayerAndWorship/prayerTimesTranslations';
 
 interface NextPrayerCardProps {
     nextPrayer: { key: string; name: string } | null;

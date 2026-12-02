@@ -30,7 +30,7 @@ import {
     loadMadinahPageFont,
     loadQpcMadinahData,
     preloadAdjacentMadinahFonts,
-} from '../../utils/qpcMadinahData';
+} from '../../utils/quran/qpcMadinahData';
 
 export interface MadinahPageContentProps {
     pageNum: number;
@@ -1395,6 +1395,7 @@ const MadinahPageContent: React.FC<MadinahPageContentProps> = React.memo(
                     ref={containerRef}
                     data-madinah-page={pageNum}
                     className="madinah-page-viewport flex items-center justify-center"
+                    style={{ justifyContent: 'center', alignItems: 'center' }}
                 >
                     <div
                         className="w-6 h-6 rounded-full border-2 border-t-transparent animate-spin opacity-40"
@@ -1454,7 +1455,7 @@ const MadinahPageContent: React.FC<MadinahPageContentProps> = React.memo(
                                 fontFamily: `"${basmallahFontFamily}", ${ARABIC_DISPLAY_FONT}`,
                                 fontSize: `${basmallahFontSize}px`,
                                 color: bismillahColor,
-                                WebkitTextStroke: settings?.isBold ? '0.32px currentColor' : '0px',
+                                WebkitTextStroke: settings?.isBold ? '0.42px currentColor' : '0px',
                             }}
                             aria-label="بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
                         >
@@ -1617,7 +1618,7 @@ const MadinahPageContent: React.FC<MadinahPageContentProps> = React.memo(
                         fontFamily: `"${pageFontFamily}", ${ARABIC_DISPLAY_FONT}`,
                         fontSize: `${fitMetrics.fontSizePx}px`,
                         color: textColor,
-                        WebkitTextStroke: settings?.isBold ? '0.32px currentColor' : '0px',
+                        WebkitTextStroke: settings?.isBold ? '0.42px currentColor' : '0px',
                         opacity: isFontReady ? 1 : 0,
                     }}
                 >

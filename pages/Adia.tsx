@@ -1,20 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../context/ThemeContext';
-import { ALL_DUAA, DUAA_CATEGORIES, DuaaItem } from '../data/adiaData';
-import { getRepetitionText } from '../data/adiaTranslationsEn';
+import { ALL_DUAA, DUAA_CATEGORIES, DuaaItem } from '../data/adhkarAndDuas/adiaData';
+import { getRepetitionText } from '../data/adhkarAndDuas/adiaTranslationsEn';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { shareAsImage } from '../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../utils/ttsEngine';
+import { shareAsImage } from '../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../utils/audio/ttsEngine';
 import { useHabitTracker } from '../hooks/useHabitTracker';
 import { useLanguage } from '../context/LanguageContext';
 import { Check } from 'lucide-react';
 import ZoomModal from '../components/Adia/ZoomModal';
-import { scrollToNextCard } from '../utils/cardScrollHelper';
+import { scrollToNextCard } from '../utils/app/cardScrollHelper';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { ADIA_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 import { QuranFormattedText, getThemeQuranAccentColor } from '../components/Common/QuranFormattedText';
+import {
+    resolveSmartAdiaInitialState,
+    recordSmartDuaInteraction,
+    getSmartPreferredDuaaIds,
+    isSmartFeatureActive,
+} from '../services/smartEngine/smartEngineService';
 
 const ADIA_STATUS_KEY = 'adia_status_v1';
 const toArabicNumerals = (num: number) => String(num).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
@@ -51,8 +57,18 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
     const quranAccentColor = getThemeQuranAccentColor(theme, themeKey);
     const btnTextColor = isBlackTheme ? '#000000' : '#FFFFFF';
 
+    const smartAdiaInit = React.useMemo(() => {
+        if (navParams?.categoryId || navParams?.id || navParams?.highlightId) {
+            return null;
+        }
+        const res = resolveSmartAdiaInitialState();
+        return res.shouldAutoOpen ? res : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const [zoomedDuaa, setZoomedDuaa] = useState<DuaaItem | null>(null);
-    const [activeCategory, setActiveCategory] = useState('all');
+    const [activeCategory, setActiveCategory] = useState(() => smartAdiaInit?.initialCategory || 'all');
+    const [smartBannerVisible, setSmartBannerVisible] = useState<boolean>(() => Boolean(smartAdiaInit?.shouldAutoOpen));
     const [favorites, setFavorites] = useState<string[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeTab, setActiveTab] = useState<'grid' | 'list'>('grid');
@@ -125,6 +141,7 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
 
     const handlePlayAudio = (duaa: DuaaItem, e: React.MouseEvent) => {
         e.stopPropagation();
+        recordSmartDuaInteraction(duaa.id, duaa.categoryId, 1);
         const textToPlay = isEn ? (duaa.textEn || duaa.text) : duaa.text;
         playTTS(textToPlay, {
             isEn,
@@ -175,6 +192,7 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
     }, [zoomedDuaa, isMenuOpen]);
 
     const openZoomModal = (duaa: DuaaItem) => {
+        recordSmartDuaInteraction(duaa.id, duaa.categoryId, 2);
         setZoomedDuaa(duaa);
     };
 
@@ -199,11 +217,14 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
 
     const toggleFavorite = (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
+        const foundItem = ALL_DUAA.find(d => d.id === id);
         setFavorites(prev => {
-            const newFavs = prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id];
+            const isRemoving = prev.includes(id);
+            const newFavs = isRemoving ? prev.filter(f => f !== id) : [...prev, id];
             try {
                 localStorage.setItem('adia_favorites', JSON.stringify(newFavs));
             } catch (err) {}
+            recordSmartDuaInteraction(id, foundItem?.categoryId || 'quran', isRemoving ? 0 : 3, !isRemoving);
             return newFavs;
         });
     };
@@ -238,6 +259,10 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
 
     const handleDecrement = (id: string, current: number) => {
         useHabitTracker.getState().recordAdhkarRead('adia');
+        const foundItem = ALL_DUAA.find(d => d.id === id);
+        if (foundItem) {
+            recordSmartDuaInteraction(id, foundItem.categoryId, 1);
+        }
         if (zoomedDuaa) return;
         if (current <= 0) return;
         setAdiaCounts(prev => ({
@@ -272,26 +297,46 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
         setIsMenuOpen(!isMenuOpen);
     };
 
-    const filteredDuaa = ALL_DUAA.filter(duaa => {
-        let matchesCategory = false;
-        if (activeCategory === 'all') matchesCategory = true;
-        else if (activeCategory === 'favorites') matchesCategory = favorites.includes(duaa.id);
-        else matchesCategory = duaa.categoryId === activeCategory;
+    const smartPreferredIds = React.useMemo(() => {
+        return getSmartPreferredDuaaIds(30);
+    }, [favorites, activeCategory]);
 
-        if (!matchesCategory) return false;
+    const filteredDuaa = React.useMemo(() => {
+        const smartIdSet = new Set([...smartPreferredIds, ...favorites]);
+        const list = ALL_DUAA.filter(duaa => {
+            let matchesCategory = false;
+            if (activeCategory === 'all') matchesCategory = true;
+            else if (activeCategory === 'favorites') matchesCategory = favorites.includes(duaa.id);
+            else if (activeCategory === 'smart') matchesCategory = smartIdSet.size > 0 ? smartIdSet.has(duaa.id) : true;
+            else matchesCategory = duaa.categoryId === activeCategory;
 
-        const query = searchQuery.trim().toLowerCase();
-        if (!query) return true;
+            if (!matchesCategory) return false;
 
-        const textMatch = duaa.text.toLowerCase().includes(query);
-        const textEnMatch = (duaa.textEn || '').toLowerCase().includes(query);
-        const sourceMatch = duaa.source.toLowerCase().includes(query);
-        const sourceEnMatch = (duaa.sourceEn || '').toLowerCase().includes(query);
-        const cat = categoryForDuaa(duaa.categoryId);
-        const categoryMatch = (cat?.title || '').toLowerCase().includes(query) || (cat?.titleEn || '').toLowerCase().includes(query);
-        
-        return textMatch || textEnMatch || sourceMatch || sourceEnMatch || categoryMatch;
-    });
+            const query = searchQuery.trim().toLowerCase();
+            if (!query) return true;
+
+            const textMatch = duaa.text.toLowerCase().includes(query);
+            const textEnMatch = (duaa.textEn || '').toLowerCase().includes(query);
+            const sourceMatch = duaa.source.toLowerCase().includes(query);
+            const sourceEnMatch = (duaa.sourceEn || '').toLowerCase().includes(query);
+            const cat = categoryForDuaa(duaa.categoryId);
+            const categoryMatch = (cat?.title || '').toLowerCase().includes(query) || (cat?.titleEn || '').toLowerCase().includes(query);
+
+            return textMatch || textEnMatch || sourceMatch || sourceEnMatch || categoryMatch;
+        });
+
+        if (activeCategory === 'smart' && smartPreferredIds.length > 0) {
+            const rankMap = new Map<string, number>();
+            smartPreferredIds.forEach((id, idx) => rankMap.set(id, idx));
+            return [...list].sort((a, b) => {
+                const ra = rankMap.has(a.id) ? rankMap.get(a.id)! : 9999;
+                const rb = rankMap.has(b.id) ? rankMap.get(b.id)! : 9999;
+                return ra - rb;
+            });
+        }
+
+        return list;
+    }, [activeCategory, favorites, searchQuery, smartPreferredIds]);
 
     const pageTitle = isEn ? 'Prophetic & Quranic Supplications' : 'الأدعية المأثورة';
 
@@ -351,6 +396,32 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
             </header>
 
             <main ref={mainRef} className="w-full flex-1 min-h-0 overflow-y-auto px-4 pt-3 app-scroll-safe-fab">
+                {/* Smart Adaptive Banner when opened directly on user's favored supplications */}
+                {smartBannerVisible && smartAdiaInit && activeCategory !== 'all' && (
+                    <div
+                        dir={isEn ? 'ltr' : 'rtl'}
+                        className={`app-page-card border-0 mb-3 max-w-3xl mx-auto px-3.5 py-2.5 rounded-2xl ${isBlackTheme ? 'bg-[#18181b]' : 'bg-white dark:bg-[#1E293B]'} flex items-center justify-between gap-2`}
+                    >
+                        <div className="flex items-center gap-2 min-w-0">
+                            <i className="fa-solid fa-wand-magic-sparkles text-sm shrink-0" style={{ color: primaryColor }}></i>
+                            <span className="text-xs sm:text-sm font-bold truncate" style={{ color: 'var(--text-color)' }}>
+                                {isEn ? smartAdiaInit.reasonEn : smartAdiaInit.reasonAr}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setActiveCategory('all');
+                                setSmartBannerVisible(false);
+                            }}
+                            className="px-3 py-1 rounded-xl text-xs font-black shrink-0 cursor-pointer active:scale-95 transition-transform"
+                            style={{ backgroundColor: primaryColor, color: btnTextColor }}
+                        >
+                            {isEn ? 'Show All' : 'عرض الكل'}
+                        </button>
+                    </div>
+                )}
+
                 {/* Modern 3D Search bar */}
                 <div className="mb-6 max-w-3xl mx-auto flex items-center gap-2.5 w-full" dir={isEn ? 'ltr' : 'rtl'}>
                     <div className={`app-page-card border-0 relative flex-1 rounded-2xl ${isBlackTheme ? 'bg-[#18181b]' : 'bg-white dark:bg-[#1E293B]'} transition-all focus-within:ring-2 focus-within:ring-opacity-40 flex items-center overflow-visible`}
@@ -589,7 +660,7 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
                     >
                             <button 
                                 type="button"
-                                onClick={() => { setActiveCategory('all'); setIsMenuOpen(false); }}
+                                onClick={() => { setActiveCategory('all'); setSmartBannerVisible(false); setIsMenuOpen(false); }}
                                 className="app-page-card border-0 w-full text-start px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1E293B] text-sm font-bold transition-all cursor-pointer"
                                 style={activeCategory === 'all' ? { 
                                     backgroundColor: primaryColor, 
@@ -598,6 +669,20 @@ function Adia({ onBack, onNavigate, navParams }: AdiaProps) {
                             >
                                 {isEn ? 'All Supplications' : 'الكل'}
                             </button>
+                            {isSmartFeatureActive('smartAdiaOpening') && (
+                                <button 
+                                    type="button"
+                                    onClick={() => { setActiveCategory('smart'); setIsMenuOpen(false); }}
+                                    className="app-page-card border-0 w-full text-start px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1E293B] text-sm font-bold transition-all flex items-center justify-between cursor-pointer"
+                                    style={activeCategory === 'smart' ? { 
+                                        backgroundColor: primaryColor, 
+                                        color: btnTextColor 
+                                    } : undefined}
+                                >
+                                    <span>{isEn ? 'Your Preferred' : 'الأدعية المحببة لك'}</span>
+                                    <i className="fa-solid fa-wand-magic-sparkles text-xs opacity-80"></i>
+                                </button>
+                            )}
                             <button 
                                 type="button"
                                 onClick={() => { setActiveCategory('favorites'); setIsMenuOpen(false); }}

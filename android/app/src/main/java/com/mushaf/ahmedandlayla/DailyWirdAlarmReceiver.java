@@ -590,7 +590,10 @@ public class DailyWirdAlarmReceiver extends BroadcastReceiver {
 
             // User Name Formatting ("وباسم المستخدم")
             String rawName = profile.optString("name", "").trim();
-            String appLang = storage.getString("app_language", "ar");
+            String notifLockLang = storage.getString("notification_lock_lang", null);
+            String appLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+                ? notifLockLang.trim()
+                : storage.getString("app_language", "ar");
             boolean isEn = "en".equalsIgnoreCase(appLang);
 
             String formattedName;

@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { HistoricalEventLocalized, formatCalendarNumber } from '../../utils/calendarTranslations';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
-import { getCalculator3DStyles } from '../../utils/calculator3DStyles';
+import { HistoricalEventLocalized, formatCalendarNumber } from '../../utils/app/calendarTranslations';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
+import { getCalculator3DStyles } from '../../utils/styles/calculator3DStyles';
 
 interface IslamicHistoryMemoryBottomSheetProps {
   isOpen: boolean;

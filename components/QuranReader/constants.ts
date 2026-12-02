@@ -6,12 +6,12 @@ export const HIZB_QUARTERS = [1,1,20,31,43,51,61,71,75,83,88,94,99,102,105,107,1
 
 export const SAJDAH_LOCATIONS = [{s:7, a:206}, {s:13, a:15}, {s:16, a:50}, {s:17, a:109}, {s:19, a:58}, {s:22, a:18}, {s:22, a:77}, {s:25, a:60}, {s:27, a:26}, {s:32, a:15}, {s:38, a:24}, {s:41, a:38}, {s:53, a:62}, {s:84, a:21}, {s:96, a:19}];
 export const THEMES = {
-    black: { id: "black", name: "افتراضي", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#ffffff", barText: "#000000", barBorder: "#000000", btnBg: "#ffffff", btnText: "#000000", accent: "#10b981", accentText: "#ffffff", modalBg: "#ffffff", modalText: "#000000", headerBg: "#ffffff", headerText: "#000000", cardBg: "#ffffff", cardText: "#000000", cardBorder: "#000000", sajdah: "#d97706", highlightText: "#10b981", verseBracket: "#d97706" },
-    night_sky: { id: "night_sky", name: "أزرق", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#ffffff", barText: "#3b82f6", barBorder: "#3b82f6", btnBg: "#ffffff", btnText: "#3b82f6", accent: "#3b82f6", accentText: "#ffffff", modalBg: "#ffffff", modalText: "#000000", headerBg: "#ffffff", headerText: "#3b82f6", cardBg: "#ffffff", cardText: "#000000", cardBorder: "#3b82f6", sajdah: "#d97706", highlightText: "#3b82f6", verseBracket: "#16a34a" },
-    green: { id: "green", name: "أخضر", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#ffffff", barText: "#16a34a", barBorder: "#16a34a", btnBg: "#ffffff", btnText: "#16a34a", accent: "#16a34a", accentText: "#ffffff", modalBg: "#ffffff", modalText: "#000000", headerBg: "#ffffff", headerText: "#16a34a", cardBg: "#ffffff", cardText: "#000000", cardBorder: "#16a34a", sajdah: "#d97706", highlightText: "#16a34a", verseBracket: "#d97706" },
-    maroon: { id: "maroon", name: "نبيتي", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#ffffff", barText: "#831843", barBorder: "#831843", btnBg: "#ffffff", btnText: "#831843", accent: "#831843", accentText: "#ffffff", modalBg: "#ffffff", modalText: "#000000", headerBg: "#ffffff", headerText: "#831843", cardBg: "#ffffff", cardText: "#000000", cardBorder: "#831843", sajdah: "#d97706", highlightText: "#831843", verseBracket: "#16a34a" },
-    gold: { id: "gold", name: "ذهبي", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#ffffff", barText: "#b45309", barBorder: "#d4af37", btnBg: "#ffffff", btnText: "#b45309", btnBorder: "#d4af37", accent: "#d4af37", accentText: "#ffffff", modalBg: "#ffffff", modalText: "#000000", headerBg: "#ffffff", headerText: "#b45309", cardBg: "#ffffff", cardText: "#000000", cardBorder: "#d4af37", sajdah: "#d97706", highlightText: "#d4af37", verseBracket: "#d4af37", verseNumber: "#b91c1c" },
-    deep_black: { id: "deep_black", name: "اسود غامق", bg: "#000000", text: "#ffffff", font: "var(--font-amiri)", barBg: "#000000", barText: "#ffffff", barBorder: "#ffffff", btnBg: "#141414", btnText: "#ffffff", btnBorder: "#333333", accent: "#27272a", accentText: "#ffffff", modalBg: "#0A0A0A", modalText: "#ffffff", headerBg: "#000000", headerText: "#ffffff", cardBg: "#141414", cardText: "#ffffff", cardBorder: "#333333", sajdah: "#fbbf24", highlightText: "#f59e0b", verseBracket: "#fbbf24", verseNumber: "#38bdf8" }
+    black: { id: "black", name: "افتراضي", bg: "#FEF9C3", text: "#000000", font: "var(--font-amiri)", barBg: "#FDE047", barText: "#000000", barBorder: "#D97706", btnBg: "#EAB308", btnText: "#000000", btnBorder: "1.5px solid #CA8A04", accent: "#D97706", accentText: "#ffffff", modalBg: "#FEF9C3", modalText: "#000000", headerBg: "#FDE047", headerText: "#000000", cardBg: "#FDE047", cardText: "#000000", cardBorder: "1.5px solid #D97706", sajdah: "#B45309", highlightText: "#D97706", verseBracket: "#d4af37", verseNumber: "#b91c1c" },
+    night_sky: { id: "night_sky", name: "أزرق", bg: "#E0F2FE", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#0284c7", barBorder: "#BAE6FD", btnBg: "#0369A1", btnText: "#FFFFFF", accent: "#0284c7", accentText: "#ffffff", modalBg: "#E0F2FE", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#0284c7", cardBg: "#BAE6FD", cardText: "#000000", cardBorder: "1.5px solid #38BDF8", sajdah: "#0369A1", highlightText: "#0284c7", verseBracket: "#16a34a" },
+    green: { id: "green", name: "أخضر", bg: "#D1FAE5", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#059669", barBorder: "#A7F3D0", btnBg: "#047857", btnText: "#FFFFFF", accent: "#059669", accentText: "#ffffff", modalBg: "#D1FAE5", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#059669", cardBg: "#A7F3D0", cardText: "#000000", cardBorder: "1.5px solid #34D399", sajdah: "#047857", highlightText: "#059669", verseBracket: "#d97706" },
+    maroon: { id: "maroon", name: "نبيتي", bg: "#FFE4E6", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#881337", barBorder: "#fecdd3", btnBg: "#881337", btnText: "#FFFFFF", accent: "#881337", accentText: "#ffffff", modalBg: "#FFE4E6", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#881337", cardBg: "#fecdd3", cardText: "#000000", cardBorder: "1.5px solid #fb7185", sajdah: "#881337", highlightText: "#881337", verseBracket: "#16a34a" },
+    gold: { id: "gold", name: "ذهبي", bg: "#FEF9C3", text: "#000000", font: "var(--font-amiri)", barBg: "#FDE047", barText: "#b45309", barBorder: "#d4af37", btnBg: "#EAB308", btnText: "#000000", btnBorder: "1.5px solid #CA8A04", accent: "#d4af37", accentText: "#ffffff", modalBg: "#FEF9C3", modalText: "#000000", headerBg: "#FDE047", headerText: "#b45309", cardBg: "#FDE047", cardText: "#000000", cardBorder: "1.5px solid #d4af37", sajdah: "#B45309", highlightText: "#D97706", verseBracket: "#d4af37", verseNumber: "#b91c1c" },
+    deep_black: { id: "deep_black", name: "اسود غامق", bg: "#000000", text: "#ffffff", font: "var(--font-amiri)", barBg: "#000000", barText: "#ffffff", barBorder: "#333333", btnBg: "#141414", btnText: "#ffffff", btnBorder: "1.5px solid #333333", accent: "#27272a", accentText: "#ffffff", modalBg: "#0A0A0A", modalText: "#ffffff", headerBg: "#000000", headerText: "#ffffff", cardBg: "#141414", cardText: "#ffffff", cardBorder: "1.5px solid #333333", sajdah: "#fbbf24", highlightText: "#f59e0b", verseBracket: "#fbbf24", verseNumber: "#38bdf8" }
 };
 
 export const LIGHT_THEME_IDS = ['black', 'night_sky', 'green', 'maroon', 'gold'];
@@ -38,20 +38,23 @@ export const THEME_NAMES_EN: Record<string, string> = {
 };
 
 export const FONT_NAMES_EN: Record<string, string> = {
-    "نسخ": "Naskh",
-    "نسخ حديث": "Modern Naskh",
-    "تراثي": "Traditional",
-    "ثلوث": "Thuluth",
-    "رقعة": "Ruq'ah",
-    "ورش": "Warsh",
-    "حفص": "Hafs",
-    "خط المصحف": "Mushaf Font",
-    "قطيبة": "Katibeh",
-    "قلم": "Qalam",
-    "كوفي": "Kufi",
-    "مجمع الملك فهد": "King Fahd Complex",
-    "مجود": "Mujawwad",
-    "ميرزا": "Mirza"
+    "الملك فهد": "King Fahd",
+    "الأميري": "Amiri Quran",
+    "الجلزار": "Gulzar",
+    "كتاب المصحف": "Kitab Mushaf",
+    "شهرزاد": "Scheherazade",
+    "نسخ أميري": "Amiri Naskh",
+    "نسخ المدينة": "Noto Naskh",
+    "نسخ تراثي": "Lateef Classic",
+    "خط مغربي": "Harmattan",
+    "نستعليق هندي": "IndoPak",
+    // Legacy aliases for safe fallback display
+    "نسخ": "Amiri Naskh",
+    "نسخ حديث": "Noto Naskh Arabic",
+    "تراثي": "Lateef (Classic Naskh)",
+    "حفص": "Amiri Quran",
+    "الملك فهد": "King Fahd",
+    "مجود": "Scheherazade New"
 };
 
 export interface ReaderItem {
@@ -221,21 +224,37 @@ export interface FontItem {
 }
 
 export const FONTS: FontItem[] = [
-    { id: "var(--font-amiri)", name: "نسخ", nameEn: "Naskh" },
-    { id: "var(--font-noto)", name: "نسخ حديث", nameEn: "Modern Naskh" },
-    { id: "var(--font-lateef)", name: "تراثي", nameEn: "Traditional" },
-    { id: "var(--font-thuluth)", name: "ثلوث", nameEn: "Thuluth" },
-    { id: "var(--font-aref)", name: "رقعة", nameEn: "Ruq'ah" },
-    { id: "var(--font-harmattan)", name: "ورش", nameEn: "Warsh" },
-    { id: "var(--font-amiri-quran)", name: "حفص", nameEn: "Hafs" },
-    { id: "'Me Quran'", name: "خط المصحف", nameEn: "Mushaf Font" },
-    { id: "var(--font-katibeh)", name: "قطيبة", nameEn: "Katibeh" },
-    { id: "var(--font-qalam)", name: "قلم", nameEn: "Qalam" },
-    { id: "var(--font-kufi)", name: "كوفي", nameEn: "Kufi" },
-    { id: "'KFGQPC Uthman Taha Naskh'", name: "مجمع الملك فهد", nameEn: "King Fahd Complex" },
-    { id: "var(--font-scheherazade)", name: "مجود", nameEn: "Mujawwad" },
-    { id: "var(--font-mirza)", name: "ميرزا", nameEn: "Mirza" }
-].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    { id: "var(--font-hafs-uthmani)", name: "الملك فهد", nameEn: "King Fahd" },
+    { id: "var(--font-amiri-quran)", name: "الأميري", nameEn: "Amiri Quran" },
+    { id: "var(--font-gulzar)", name: "الجلزار", nameEn: "Gulzar" },
+    { id: "var(--font-kitab)", name: "كتاب المصحف", nameEn: "Kitab Mushaf" },
+    { id: "var(--font-scheherazade)", name: "شهرزاد", nameEn: "Scheherazade" },
+    { id: "var(--font-amiri)", name: "نسخ أميري", nameEn: "Amiri Naskh" },
+    { id: "var(--font-noto)", name: "نسخ المدينة", nameEn: "Noto Naskh" },
+    { id: "var(--font-lateef)", name: "نسخ تراثي", nameEn: "Lateef Classic" },
+    { id: "var(--font-harmattan)", name: "خط مغربي", nameEn: "Harmattan" },
+    { id: "var(--font-indopak)", name: "نستعليق هندي", nameEn: "IndoPak" }
+];
+
+const LEGACY_FONT_ALIASES: Record<string, string> = {
+    "'KFGQPC Uthman Taha Naskh'": "var(--font-hafs-uthmani)",
+    "'Me Quran'": "var(--font-me-quran)",
+    "var(--font-qalam)": "var(--font-noto)",
+    "var(--font-hafs)": "var(--font-hafs-uthmani)",
+    "var(--font-warsh)": "var(--font-harmattan)",
+    "var(--font-naskh)": "var(--font-noto)"
+};
+
+export const normalizeQuranFontId = (fontId?: string | null, readingMode?: ReadingMode | string): string => {
+    if (readingMode === 'translation') {
+        if (fontId && ENGLISH_FONTS.some(f => f.id === fontId)) return fontId;
+        return ENGLISH_FONTS[0].id;
+    }
+    if (!fontId) return "var(--font-amiri)";
+    const mapped = LEGACY_FONT_ALIASES[fontId] || fontId;
+    if (FONTS.some(f => f.id === mapped)) return mapped;
+    return "var(--font-amiri)";
+};
 
 export const ENGLISH_FONTS: FontItem[] = [
     { id: "'EB Garamond', Garamond, serif", name: "إي بي جاراموند", nameEn: "EB Garamond (Sacred)", category: "serif", previewEn: "In the name of Allah, the Entirely Merciful" },
@@ -269,24 +288,21 @@ export const getDefaultFontForMode = (mode: ReadingMode | string = 'mushaf'): st
 };
 
 export const BILINGUAL_ENGLISH_FONT_MAP: Record<string, string> = {
+    "var(--font-hafs-uthmani)": "'Cinzel', Georgia, serif",
+    "var(--font-amiri-quran)": "'EB Garamond', Garamond, serif",
+    "var(--font-me-quran)": "'Playfair Display', serif",
+    "var(--font-kitab)": "'Merriweather', serif",
+    "var(--font-scheherazade)": "'Lora', Georgia, serif",
     "var(--font-amiri)": "'EB Garamond', Garamond, serif",
     "var(--font-noto)": "'Inter', -apple-system, sans-serif",
     "var(--font-lateef)": "'Alegreya', serif",
-    "var(--font-thuluth)": "'Cinzel', Georgia, serif",
-    "var(--font-aref)": "'Cormorant Garamond', serif",
     "var(--font-harmattan)": "'Spectral', serif",
-    "var(--font-amiri-quran)": "'EB Garamond', Garamond, serif",
-    "'Me Quran'": "'Playfair Display', serif",
-    "var(--font-katibeh)": "'Philosopher', sans-serif",
-    "var(--font-qalam)": "'Merriweather', serif",
-    "var(--font-kufi)": "'Montserrat', sans-serif",
-    "'KFGQPC Uthman Taha Naskh'": "'Cinzel', Georgia, serif",
-    "var(--font-scheherazade)": "'Lora', Georgia, serif",
-    "var(--font-mirza)": "'Poppins', sans-serif"
+    "var(--font-indopak)": "'Cormorant Garamond', serif"
 };
 
 export const getBilingualEnglishFont = (arabicFontId: string): string => {
-    return BILINGUAL_ENGLISH_FONT_MAP[arabicFontId] || "'EB Garamond', Garamond, serif";
+    const normalized = normalizeQuranFontId(arabicFontId);
+    return BILINGUAL_ENGLISH_FONT_MAP[normalized] || "'EB Garamond', Garamond, serif";
 };
 
 export const SURAH_INFO: Record<number, { ayahs: number, type: string }> = {
@@ -453,8 +469,69 @@ export const WORD_HIGHLIGHT_COLOR_OPTIONS = [
     { id: '#0284c7', nameAr: 'أزرق سماوي', nameEn: 'Sky Blue', color: '#0284c7' },
     { id: '#d97706', nameAr: 'عنبري متقد', nameEn: 'Vivid Amber', color: '#d97706' },
     { id: '#dc2626', nameAr: 'ياقوتي أحمر', nameEn: 'Ruby Red', color: '#dc2626' },
-    { id: '#7c3aed', nameAr: 'بنفسجي ملكي', nameEn: 'Royal Purple', color: '#7c3aed' }
+    { id: '#7c3aed', nameAr: 'بنفسجي ملكي', nameEn: 'Royal Purple', color: '#7c3aed' },
+    { id: '#db2777', nameAr: 'وردي قرمزي', nameEn: 'Rose Pink', color: '#db2777' },
+    { id: '#65a30d', nameAr: 'ليموني مشرق', nameEn: 'Vivid Lime', color: '#65a30d' }
 ];
+
+const parseHexRgb = (color?: string): [number, number, number] | null => {
+    if (!color || typeof color !== 'string') return null;
+    const hex = color.trim().replace(/^#/, '');
+    if (hex.length === 3) {
+        const r = parseInt(hex[0] + hex[0], 16);
+        const g = parseInt(hex[1] + hex[1], 16);
+        const b = parseInt(hex[2] + hex[2], 16);
+        return [r, g, b].some(Number.isNaN) ? null : [r, g, b];
+    }
+    if (hex.length === 6) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        return [r, g, b].some(Number.isNaN) ? null : [r, g, b];
+    }
+    return null;
+};
+
+const getRgbDistance = (colorA?: string, colorB?: string): number => {
+    const rgbA = parseHexRgb(colorA);
+    const rgbB = parseHexRgb(colorB);
+    if (!rgbA || !rgbB) return Infinity;
+    return Math.hypot(rgbA[0] - rgbB[0], rgbA[1] - rgbB[1], rgbA[2] - rgbB[2]);
+};
+
+export const areHighlightColorsConflicting = (colorA?: string, colorB?: string): boolean => {
+    if (!colorA || !colorB) return false;
+    const normA = colorA.trim().toLowerCase();
+    const normB = colorB.trim().toLowerCase();
+    if (normA === normB) return true;
+    return getRgbDistance(normA, normB) < 80;
+};
+
+export const resolveNonConflictingWordHighlightColor = (
+    ayahHighlightColor?: string,
+    currentWordColor?: string
+): string => {
+    if (!currentWordColor || currentWordColor === 'auto') {
+        return currentWordColor || 'auto';
+    }
+    if (!ayahHighlightColor || !areHighlightColorsConflicting(ayahHighlightColor, currentWordColor)) {
+        return currentWordColor;
+    }
+    const candidates = WORD_HIGHLIGHT_COLOR_OPTIONS.filter(
+        (opt) => opt.id !== 'auto' && opt.id.toLowerCase() !== currentWordColor.trim().toLowerCase()
+    );
+    let bestOption = candidates.find((opt) => !areHighlightColorsConflicting(ayahHighlightColor, opt.color)) || candidates[0];
+    let bestDist = -1;
+    for (const opt of candidates) {
+        if (areHighlightColorsConflicting(ayahHighlightColor, opt.color)) continue;
+        const dist = getRgbDistance(ayahHighlightColor, opt.color);
+        if (dist > bestDist) {
+            bestDist = dist;
+            bestOption = opt;
+        }
+    }
+    return bestOption?.id || '#0284c7';
+};
 
 export const getEffectiveWordHighlightColor = (
     ayahColor?: string,
@@ -463,16 +540,25 @@ export const getEffectiveWordHighlightColor = (
 ): { bg: string; text: string; shadow: string } => {
     // If user picked a specific custom color:
     if (userWordColor && userWordColor !== 'auto' && userWordColor.startsWith('#')) {
+        const resolvedColor = areHighlightColorsConflicting(ayahColor, userWordColor)
+            ? resolveNonConflictingWordHighlightColor(ayahColor, userWordColor)
+            : userWordColor;
         return {
-            bg: userWordColor,
-            text: userWordColor,
+            bg: resolvedColor,
+            text: resolvedColor,
             shadow: 'transparent'
         };
     }
 
-    // Auto mode: Vivid Red (#dc2626) text color
+    // Auto mode: Vivid Red (#dc2626) text color, or Royal Blue if ayah text is red-toned
     const ayah = (ayahColor || '').toLowerCase();
-    if (ayah.includes('dc2626') || ayah.includes('ef4444') || ayah.includes('b91c1c') || ayah.includes('red')) {
+    if (
+        ayah.includes('dc2626') ||
+        ayah.includes('ef4444') ||
+        ayah.includes('b91c1c') ||
+        ayah.includes('red') ||
+        areHighlightColorsConflicting(ayahColor, '#dc2626')
+    ) {
         return {
             bg: '#2563eb', // Royal Blue if ayah text is already red
             text: '#2563eb',
@@ -577,17 +663,19 @@ export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald
                 localStorage.setItem(`toolbar_colors_v2${orient}`, colorsJson);
 
                 // Scoped settings
-                const scopedSettingsKey = `quran_settings_modern_${m}_${orient === '_h' ? 'h' : 'v'}`;
+                const orientKey = orient === '_h' ? 'h' : 'v';
+                const scopedSettingsKey = `quran_settings_modern_${m}_${orientKey}`;
                 const generalSettingsKey = `quran_settings${scopedSuffix}`;
                 
-                const existingScoped = (m === 'madinah' ? localStorage.getItem('quran_settings_madinah') : null)
-                    || localStorage.getItem(scopedSettingsKey)
-                    || localStorage.getItem(generalSettingsKey);
+                const existingScoped = localStorage.getItem(scopedSettingsKey)
+                    || localStorage.getItem(generalSettingsKey)
+                    || (m === 'madinah' && orientKey === 'v' ? localStorage.getItem('quran_settings_madinah') : null);
                 const baseScoped = existingScoped ? JSON.parse(existingScoped) : {};
-                const preserveMadinahCustomColors =
-                    m === 'madinah' && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true';
+                const preserveCustomColors =
+                    localStorage.getItem(`quran_settings_${m}_colors_custom_${orientKey}`) === 'true' ||
+                    (m === 'madinah' && orientKey === 'v' && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
 
-                const updatedScoped = preserveMadinahCustomColors
+                const updatedScoped = preserveCustomColors
                     ? {
                         ...DEFAULT_SETTINGS,
                         ...baseScoped,
@@ -608,7 +696,7 @@ export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald
                     };
                 localStorage.setItem(scopedSettingsKey, JSON.stringify(updatedScoped));
                 localStorage.setItem(generalSettingsKey, JSON.stringify(updatedScoped));
-                if (m === 'madinah') {
+                if (m === 'madinah' && orientKey === 'v') {
                     localStorage.setItem('quran_settings_madinah', JSON.stringify(updatedScoped));
                 }
             }
@@ -627,14 +715,16 @@ export const getQuranThemeForLayout = (
 ): string => {
     const isNight = isNightModeForLayout(layout);
     const mKey = readingMode || 'mushaf';
+    const orient = modeSuffix.endsWith('_h') ? '_h' : '_v';
 
     if (isNight) {
         const scopedNightKey = `current_theme_id_${layout}_${mKey}_night`;
         try {
             const savedNight = localStorage.getItem(scopedNightKey + modeSuffix) || 
-                               localStorage.getItem(scopedNightKey) || 
+                               localStorage.getItem(scopedNightKey + orient) || 
                                localStorage.getItem(`current_theme_id_${mKey}_night${modeSuffix}`) ||
-                               localStorage.getItem(`current_theme_id_${mKey}_night`);
+                               localStorage.getItem(`current_theme_id_${mKey}_night${orient}`) ||
+                               (orient === '_v' ? (localStorage.getItem(scopedNightKey) || localStorage.getItem(`current_theme_id_${mKey}_night`)) : null);
             if (savedNight && (THEMES as any)[savedNight]) {
                 return savedNight;
             }
@@ -658,10 +748,12 @@ export const getQuranThemeForLayout = (
 
     try {
         const saved = localStorage.getItem(scopedModeKey + modeSuffix) || 
-                      localStorage.getItem(scopedModeKey) || 
+                      localStorage.getItem(scopedModeKey + orient) || 
                       localStorage.getItem(altKey) ||
+                      localStorage.getItem(`quran_layout_${layout}_${mKey}_theme${orient}`) ||
                       localStorage.getItem(`current_theme_id_${mKey}${modeSuffix}`) ||
-                      localStorage.getItem(`current_theme_id_${mKey}`);
+                      localStorage.getItem(`current_theme_id_${mKey}${orient}`) ||
+                      (orient === '_v' ? (localStorage.getItem(scopedModeKey) || localStorage.getItem(`current_theme_id_${mKey}`)) : null);
         if (saved && (THEMES as any)[saved]) {
             return saved;
         }
@@ -678,27 +770,30 @@ export const saveQuranThemeForLayout = (
 ) => {
     const isNight = isNightModeForLayout(layout);
     const mKey = readingMode || 'mushaf';
+    const orient = modeSuffix.endsWith('_h') ? '_h' : '_v';
+    const effectiveSuffix = modeSuffix || orient;
     
     const scopedModeKey = `current_theme_id_${layout}_${mKey}`;
 
     try {
         if (isNight) {
             const scopedNightKey = `current_theme_id_${layout}_${mKey}_night`;
-            localStorage.setItem(scopedNightKey + modeSuffix, themeId);
-            localStorage.setItem(scopedNightKey, themeId);
-            localStorage.setItem(`current_theme_id_${mKey}_night${modeSuffix}`, themeId);
-            localStorage.setItem(`current_theme_id_${mKey}_night`, themeId);
+            localStorage.setItem(scopedNightKey + effectiveSuffix, themeId);
+            localStorage.setItem(scopedNightKey + orient, themeId);
+            localStorage.setItem(`current_theme_id_${mKey}_night${effectiveSuffix}`, themeId);
+            localStorage.setItem(`current_theme_id_${mKey}_night${orient}`, themeId);
         } else {
-            localStorage.setItem(scopedModeKey + modeSuffix, themeId);
-            localStorage.setItem(scopedModeKey, themeId);
-            localStorage.setItem(`quran_layout_${layout}_${mKey}_theme${modeSuffix}`, themeId);
-            localStorage.setItem(`current_theme_id_${mKey}${modeSuffix}`, themeId);
-            localStorage.setItem(`current_theme_id_${mKey}`, themeId);
+            localStorage.setItem(scopedModeKey + effectiveSuffix, themeId);
+            localStorage.setItem(scopedModeKey + orient, themeId);
+            localStorage.setItem(`quran_layout_${layout}_${mKey}_theme${effectiveSuffix}`, themeId);
+            localStorage.setItem(`quran_layout_${layout}_${mKey}_theme${orient}`, themeId);
+            localStorage.setItem(`current_theme_id_${mKey}${effectiveSuffix}`, themeId);
+            localStorage.setItem(`current_theme_id_${mKey}${orient}`, themeId);
         }
-        localStorage.setItem(`quran_user_chosen_theme_${layout}_${mKey}` + modeSuffix, themeId);
-        localStorage.setItem(`quran_user_chosen_theme_${layout}_${mKey}`, themeId);
+        localStorage.setItem(`quran_user_chosen_theme_${layout}_${mKey}` + effectiveSuffix, themeId);
+        localStorage.setItem(`quran_user_chosen_theme_${layout}_${mKey}` + orient, themeId);
         if (mKey === 'mushaf') {
-            localStorage.setItem('current_theme_id' + modeSuffix, themeId);
+            localStorage.setItem('current_theme_id' + effectiveSuffix, themeId);
         }
         localStorage.setItem('quran_theme_changed', 'true');
     } catch {}

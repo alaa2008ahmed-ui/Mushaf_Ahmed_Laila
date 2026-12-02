@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.database.ContentObserver;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
@@ -66,6 +67,9 @@ public class AdhanPlaybackService extends Service {
     private static volatile Context activeVolumeObserverContext = null;
     private static volatile MediaSession activeMediaSession = null;
     private static volatile long playbackStartElapsedMs = 0L;
+    private static volatile int savedOriginalAlarmVolume = -1;
+    private static volatile long ignoreVolumeChangeUntilElapsedMs = 0L;
+    private static volatile Context activePlaybackContext = null;
 
     public static boolean isPlaying() {
         MediaPlayer mp = activePlayer;
@@ -78,14 +82,77 @@ public class AdhanPlaybackService extends Service {
     }
 
     /**
-     * Perceptual volume curve (quadratic) mapping 0..100 -> 0.0..1.0 so that
-     * mid/low slider values (35%, 70%) produce clearly distinguishable loudness drops.
+     * Perceptual dB power curve mapping 0..100 -> 0.0..1.0 so every preset step
+     * (20% < 35% < 50% < 70% < 100%) has clearly distinct perceived loudness.
      */
     public static float computeScaledVolume(int volumePercent) {
         int clamped = Math.max(0, Math.min(100, volumePercent));
         if (clamped <= 0) return 0.0f;
+        if (clamped >= 100) return 1.0f;
         double normalized = clamped / 100.0;
-        return (float) (normalized * normalized);
+        return (float) Math.max(0.005, Math.min(1.0, Math.pow(normalized, 2.2)));
+    }
+
+    /**
+     * Holds STREAM_ALARM at full reference (restoring original volume on stop) when permitted,
+     * and returns the perceptual MediaPlayer gain (0.0..1.0) so 20%..100% scale reliably on all
+     * speakers, headphones, and OEM Android versions without coarse step quantization or blocked writes.
+     */
+    public static synchronized float applyPhoneMatchedAlarmVolume(Context context, AudioManager providedAm, int volumePercent) {
+        int clamped = Math.max(0, Math.min(100, volumePercent));
+        if (clamped <= 0) return 0.0f;
+
+        AudioManager am = providedAm;
+        if (am == null && context != null) {
+            am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        }
+        if (am != null) {
+            try {
+                int maxIdx = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+                if (maxIdx > 0) {
+                    int currentIdx = am.getStreamVolume(AudioManager.STREAM_ALARM);
+                    if (savedOriginalAlarmVolume < 0) {
+                        savedOriginalAlarmVolume = currentIdx;
+                    }
+                    if (currentIdx < maxIdx) {
+                        ignoreVolumeChangeUntilElapsedMs = SystemClock.elapsedRealtime() + 900L;
+                        am.setStreamVolume(AudioManager.STREAM_ALARM, maxIdx, 0);
+                    }
+                }
+            } catch (Exception ignored) {
+                savedOriginalAlarmVolume = -1;
+            }
+        }
+
+        return computeScaledVolume(clamped);
+    }
+
+    public static synchronized void restorePhoneAlarmVolume(Context context) {
+        if (savedOriginalAlarmVolume < 0 || context == null) {
+            savedOriginalAlarmVolume = -1;
+            return;
+        }
+        try {
+            AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                int maxIdx = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+                int minIdx = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                    ? am.getStreamMinVolume(AudioManager.STREAM_ALARM)
+                    : 0;
+                int restoreIdx = Math.max(minIdx, Math.min(maxIdx, savedOriginalAlarmVolume));
+                ignoreVolumeChangeUntilElapsedMs = SystemClock.elapsedRealtime() + 900L;
+                am.setStreamVolume(AudioManager.STREAM_ALARM, restoreIdx, 0);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            savedOriginalAlarmVolume = -1;
+        }
+    }
+
+    public static synchronized void restorePhoneAlarmVolumeIfIdle(Context context) {
+        if (!isPlaying()) {
+            restorePhoneAlarmVolume(context);
+        }
     }
 
     public static int getSavedAlertVolume(Context context) {
@@ -290,6 +357,7 @@ public class AdhanPlaybackService extends Service {
     ) {
         releasePlayerAndWakeLock();
 
+        activePlaybackContext = context.getApplicationContext();
         activeNotifId = notifId;
         activeTitle = title;
         activeBody = body;
@@ -308,7 +376,6 @@ public class AdhanPlaybackService extends Service {
         AudioAttributes alarmAttrs = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .setFlags(AudioAttributes.FLAG_AUDIBILITY_ENFORCED)
             .build();
 
         // Request transient audio focus on ALARM usage
@@ -326,7 +393,7 @@ public class AdhanPlaybackService extends Service {
             }
         } catch (Exception ignored) {}
 
-        float scaledVol = computeScaledVolume(volumePercent);
+        float scaledVol = applyPhoneMatchedAlarmVolume(context, activeAudioManager, volumePercent);
         MediaPlayer mp = null;
 
         try {
@@ -413,7 +480,7 @@ public class AdhanPlaybackService extends Service {
             if (volumePercent <= 0) {
                 stopIfPlaying(context, false);
             } else {
-                float scaled = computeScaledVolume(volumePercent);
+                float scaled = applyPhoneMatchedAlarmVolume(context, activeAudioManager, volumePercent);
                 mp.setVolume(scaled, scaled);
             }
         } catch (Exception ignored) {}
@@ -483,7 +550,14 @@ public class AdhanPlaybackService extends Service {
                 @Override
                 public void onReceive(Context ctx, Intent intent) {
                     if (intent == null) return;
-                    if (SystemClock.elapsedRealtime() - playbackStartElapsedMs < 350L) {
+                    long nowElapsed = SystemClock.elapsedRealtime();
+                    if (nowElapsed - playbackStartElapsedMs < 350L) {
+                        return;
+                    }
+                    String act = intent.getAction();
+                    if (("android.media.VOLUME_CHANGED_ACTION".equals(act) ||
+                         "android.media.STREAM_MUTE_CHANGED_ACTION".equals(act)) &&
+                        nowElapsed < ignoreVolumeChangeUntilElapsedMs) {
                         return;
                     }
                     if (activePlayer != null || runningInstance != null) {
@@ -516,7 +590,8 @@ public class AdhanPlaybackService extends Service {
 
                 @Override
                 public void onChange(boolean selfChange, Uri uri) {
-                    if (SystemClock.elapsedRealtime() - playbackStartElapsedMs < 350L) {
+                    long nowElapsed = SystemClock.elapsedRealtime();
+                    if (nowElapsed - playbackStartElapsedMs < 350L || nowElapsed < ignoreVolumeChangeUntilElapsedMs) {
                         return;
                     }
                     if (uri != null) {
@@ -673,6 +748,12 @@ public class AdhanPlaybackService extends Service {
             activeAudioFocusRequest = null;
             activeAudioManager = null;
         }
+
+        Context restoreCtx = activePlaybackContext != null
+            ? activePlaybackContext
+            : (runningInstance != null ? runningInstance.getApplicationContext() : null);
+        restorePhoneAlarmVolume(restoreCtx);
+        activePlaybackContext = null;
 
         if (activeWakeLock != null && activeWakeLock.isHeld()) {
             try {

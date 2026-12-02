@@ -1,18 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { usePrayerTimes } from '../context/PrayerTimesContext';
-import { VisualQibla, ARQibla, SunMoonQibla, ShadowQibla } from '../components/QiblaModes';
+import { VisualQibla, ARQibla, SunMoonQibla, ShadowQibla } from '../components/Qibla/QiblaModes';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Geolocation } from '@capacitor/geolocation';
 import { useLanguage } from '../context/LanguageContext';
 import { Compass, MapPin, Sun } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { QIBLA_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { openLocationSettings, requestLocationPermission } from '../utils/permissionHelper';
-import { hexToRgba } from '../utils/flatDesignTokens';
-import { Kaaba3DIcon, Qibla3DArrow, Compass3DLetter, Compass3DCenterDome } from '../components/Qibla3DIcons';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { openLocationSettings, requestLocationPermission } from '../utils/notifications/permissionHelper';
+import { hexToRgba } from '../utils/styles/flatDesignTokens';
+import { Kaaba3DIcon, Qibla3DArrow, Compass3DLetter, Compass3DCenterDome } from '../components/Qibla/Qibla3DIcons';
 
 // --- Helper Functions ---
 const toRad = (deg: number) => deg * Math.PI / 180;
@@ -45,14 +46,20 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
         ? 'bg-[#18181b] text-white'
         : 'bg-white dark:bg-[#1E293B] text-slate-800 dark:text-white';
 
-    const { config, refreshLocation } = usePrayerTimes();
+    const { config, refreshLocation, updateConfig } = usePrayerTimes();
     const [heading, setHeading] = useState(0);
     const [qiblaDirection, setQiblaDirection] = useState<number | null>(null);
     const [isAligned, setIsAligned] = useState(false);
     const [error, setError] = useState('');
-    const [, setIsRefreshing] = useState(false);
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [liveGpsLocation, setLiveGpsLocation] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
     const [activeMode, setActiveMode] = useState('compass'); // compass, visual, ar, sun_moon, shadow
     const [showGuide, setShowGuide] = useState(false);
+
+    const bestLiveAccuracyRef = useRef<number>(Number.POSITIVE_INFINITY);
+    const lastSavedGpsRef = useRef<{ lat: number; lng: number } | null>(null);
+    const latestLocationRef = useRef(config?.location);
+    latestLocationRef.current = config?.location;
     
     useEffect(() => {
         markPageAsSeen('qibla');
@@ -125,8 +132,9 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
     const handleRefreshLocation = async () => {
         setIsRefreshing(true);
         setError('');
+        bestLiveAccuracyRef.current = Number.POSITIVE_INFINITY;
         try {
-            await refreshLocation();
+            await refreshLocation(true);
         } catch (e) {
             setError(isEn ? 'An error occurred while updating location.' : 'حدث خطأ أثناء تحديث الموقع.');
         } finally {
@@ -197,11 +205,106 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
         return true;
     };
 
+    // Live high-precision GPS refinement when connected to phone location (especially on Map tab)
     useEffect(() => {
-        // Use location from PrayerTimesContext
-        if (config?.location && typeof config.location.lat === 'number' && typeof config.location.lng === 'number') {
+        if (config?.location?.source === 'manual') {
+            setLiveGpsLocation(null);
+            return;
+        }
+
+        let cancelled = false;
+        let watchId: string | null = null;
+        const autoPromptedMap = activeMode === 'visual' && config?.location?.source !== 'gps';
+
+        const startHighPrecisionWatch = async () => {
+            try {
+                let granted = false;
+                try {
+                    const perm = await Geolocation.checkPermissions();
+                    granted = perm.location === 'granted';
+                } catch {
+                    granted = activeMode === 'visual';
+                }
+
+                if (!granted && autoPromptedMap) {
+                    refreshLocation(true).catch(() => {});
+                }
+
+                if (!granted || cancelled) return;
+
+                watchId = await Geolocation.watchPosition(
+                    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+                    (pos, err) => {
+                        if (cancelled || err || !pos?.coords) return;
+                        const { latitude, longitude, accuracy } = pos.coords;
+                        if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
+
+                        const acc = typeof accuracy === 'number' && !isNaN(accuracy) ? accuracy : 999;
+
+                        // Ignore very coarse (> 120m) fixes if we already locked a much tighter GPS fix
+                        if (bestLiveAccuracyRef.current <= 30 && acc > 120) {
+                            return;
+                        }
+
+                        if (acc < bestLiveAccuracyRef.current) {
+                            bestLiveAccuracyRef.current = acc;
+                        }
+
+                        setLiveGpsLocation({ lat: latitude, lng: longitude, accuracy: acc });
+
+                        const prevSaved = lastSavedGpsRef.current;
+                        const movedEnough =
+                            !prevSaved ||
+                            Math.hypot(latitude - prevSaved.lat, longitude - prevSaved.lng) > 0.00003; // ~3.3m
+
+                        const currentLoc = latestLocationRef.current;
+                        if (movedEnough && currentLoc) {
+                            lastSavedGpsRef.current = { lat: latitude, lng: longitude };
+                            updateConfig({
+                                location: {
+                                    ...currentLoc,
+                                    lat: latitude,
+                                    lng: longitude,
+                                    accuracy: acc,
+                                    source: 'gps'
+                                }
+                            });
+                        }
+                    }
+                );
+            } catch {
+                // Silent fallback to existing config.location
+            }
+        };
+
+        startHighPrecisionWatch();
+
+        return () => {
+            cancelled = true;
+            if (watchId !== null) {
+                Geolocation.clearWatch({ id: watchId }).catch(() => {});
+            }
+        };
+    }, [activeMode, config?.location?.source]);
+
+    const effectiveLat =
+        config?.location?.source !== 'manual' && liveGpsLocation
+            ? liveGpsLocation.lat
+            : config?.location?.lat;
+    const effectiveLng =
+        config?.location?.source !== 'manual' && liveGpsLocation
+            ? liveGpsLocation.lng
+            : config?.location?.lng;
+    const effectiveAccuracy =
+        config?.location?.source !== 'manual'
+            ? (liveGpsLocation?.accuracy ?? config?.location?.accuracy ?? null)
+            : null;
+
+    useEffect(() => {
+        // Use high-precision live GPS when available, otherwise config.location
+        if (typeof effectiveLat === 'number' && typeof effectiveLng === 'number') {
             setError('');
-            calculateQiblaDirection(config.location.lat, config.location.lng);
+            calculateQiblaDirection(effectiveLat, effectiveLng);
         } else {
             setError(isEn ? 'Unable to determine location from Prayer Times settings.' : 'تعذر تحديد الموقع من إعدادات مواقيت الصلاة.');
         }
@@ -237,7 +340,7 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
             (window as any).removeEventListener('deviceorientation', handleOrientation, true);
             (window as any).removeEventListener('deviceorientationabsolute', handleOrientation, true);
         };
-    }, [config?.location, isEn]);
+    }, [effectiveLat, effectiveLng, isEn]);
 
     const calculateQiblaDirection = (latitude: number, longitude: number) => {
         const kaabaLat = 21.4225;
@@ -276,7 +379,9 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
 
             setIsAligned(isFacingQibla);
 
-            if (isFacingQibla) {
+            if (activeMode === 'visual') {
+                hasVibratedRef.current = false;
+            } else if (isFacingQibla) {
                 if (!hasVibratedRef.current) {
                     if (Capacitor.isNativePlatform()) {
                         Haptics.impact({ style: ImpactStyle.Heavy }).catch(() => {});
@@ -289,7 +394,7 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                 hasVibratedRef.current = false;
             }
         }
-    }, [heading, qiblaDirection]);
+    }, [heading, qiblaDirection, activeMode]);
 
     // Manual Touch/Mouse Rotation Fallback for Desktop or Devices without compass hardware
     const handleTouchOrMouseDown = (e: React.MouseEvent | React.TouchEvent) => {
@@ -355,7 +460,7 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                                 title={isEn ? 'Refresh Location' : 'تحديث الموقع'}
                                 aria-label={isEn ? 'Refresh Location' : 'تحديث الموقع'}
                             >
-                                <i className="fa-solid fa-location-crosshairs text-lg"></i>
+                                <i className={`fa-solid fa-location-crosshairs text-lg ${isRefreshing ? 'animate-spin' : ''}`}></i>
                             </button>
                         </div>
 
@@ -399,7 +504,7 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                     >
                         {[
                             { id: 'compass', label: isEn ? 'Compass' : 'البوصلة', icon: 'fa-compass' },
-                            { id: 'visual', label: isEn ? 'Visual Map' : 'المرئية', icon: 'fa-map-location-dot' },
+                            { id: 'visual', label: isEn ? 'Map' : 'الخريطة', icon: 'fa-map-location-dot' },
                             { id: 'ar', label: isEn ? 'AR View' : 'الواقع المعزز', icon: 'fa-vr-cardboard' },
                             { id: 'sun_moon', label: isEn ? 'Sun & Moon' : 'الشمس والقمر', icon: 'fa-cloud-sun' },
                             { id: 'shadow', label: isEn ? 'Shadow' : 'الظل', icon: 'fa-person-rays' }
@@ -656,9 +761,14 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                     </div>
                 )}
 
-                {activeMode === 'visual' && config?.location && (
+                {activeMode === 'visual' && typeof effectiveLat === 'number' && typeof effectiveLng === 'number' && (
                     <div className="w-full h-full min-h-[460px] max-w-2xl mx-auto flex flex-col">
-                        <VisualQibla lat={config.location.lat} lng={config.location.lng} theme={theme} />
+                        <VisualQibla
+                            lat={effectiveLat}
+                            lng={effectiveLng}
+                            gpsAccuracy={effectiveAccuracy}
+                            theme={theme}
+                        />
                     </div>
                 )}
 
@@ -676,15 +786,15 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                     </div>
                 )}
 
-                {activeMode === 'sun_moon' && config?.location && qiblaDirection !== null && (
+                {activeMode === 'sun_moon' && typeof effectiveLat === 'number' && typeof effectiveLng === 'number' && qiblaDirection !== null && (
                     <div className="w-full max-w-2xl mx-auto flex flex-col">
-                        <SunMoonQibla lat={config.location.lat} lng={config.location.lng} qiblaDirection={qiblaDirection} heading={heading} theme={theme} />
+                        <SunMoonQibla lat={effectiveLat} lng={effectiveLng} qiblaDirection={qiblaDirection} heading={heading} theme={theme} />
                     </div>
                 )}
 
-                {activeMode === 'shadow' && config?.location && qiblaDirection !== null && (
+                {activeMode === 'shadow' && typeof effectiveLat === 'number' && typeof effectiveLng === 'number' && qiblaDirection !== null && (
                     <div className="w-full max-w-2xl mx-auto flex flex-col">
-                        <ShadowQibla lat={config.location.lat} lng={config.location.lng} qiblaDirection={qiblaDirection} heading={heading} theme={theme} />
+                        <ShadowQibla lat={effectiveLat} lng={effectiveLng} qiblaDirection={qiblaDirection} heading={heading} theme={theme} />
                     </div>
                 )}
             </main>

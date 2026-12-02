@@ -19,6 +19,7 @@ import {
   FONTS,
   ENGLISH_FONTS,
   FONT_NAMES_EN,
+  normalizeQuranFontId,
   JUZ_MAP,
   SURAH_NAMES_AR,
   SURAH_NAMES_EN,
@@ -30,7 +31,8 @@ import {
 import { useLanguage } from "../../context/LanguageContext";
 import { QuranSpotlightGuide, getQuranGuideSeen } from "./QuranSpotlightGuide";
 import { QURAN_SIDEBAR_STEPS, MADINAH_SIDEBAR_STEPS } from "./quranGuideSteps";
-import { useShowPageGuides } from "../../utils/guideManager";
+import { useShowPageGuides } from "../../utils/app/guideManager";
+import { resolveQuranModalPalette, QuranModalPalette } from "./modalThemeUtils";
 
 interface FloatingMenuProps {
   page: string;
@@ -207,14 +209,9 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
     setIsFloatingMenuOpen(false);
   };
 
-  const isDeepBlack = currentTheme?.id === "deep_black";
-  const themeDarkColor = (currentTheme?.headerText && currentTheme?.headerText !== "#000000")
-    ? currentTheme.headerText
-    : (currentTheme?.barText && currentTheme?.barText !== "#000000")
-      ? currentTheme.barText
-      : (currentTheme?.accent || currentTheme?.text || "#000000");
-  const sidebarIconColor = isDarkTheme ? "#ffffff" : themeDarkColor;
-  const iconColor = isDarkTheme ? "#ffffff" : themeDarkColor;
+  const p = resolveQuranModalPalette(currentTheme);
+  const sidebarIconColor = p.headerAccent;
+  const iconColor = p.headerAccent;
 
   return (
     <>
@@ -264,11 +261,11 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
             isLandscape
               ? "w-max min-w-[235px] max-w-[295px] rounded-2xl"
               : `w-max max-w-[85vw] ${isRTL ? "rounded-l-2xl" : "rounded-r-2xl"}`
-          } ${readingMode === "madinah" ? "madinah-flat-floating-menu" : "quran-flat-floating-menu"} ${currentView !== "main" && madinahLockedSize ? "madinah-submenu-locked" : ""} ${isRTL ? "origin-top-right" : "origin-top-left"} flex flex-col pointer-events-auto h-full overflow-hidden ${isFloatingMenuOpen ? "opacity-100 visible" : "opacity-0 invisible pointer-events-none hidden"}`}
+          } settings-3d-adia-scope ${p.isDark ? "settings-3d-dark quran-3d-dark" : ""} ${readingMode === "madinah" ? "madinah-flat-floating-menu" : "quran-flat-floating-menu"} ${currentView !== "main" && madinahLockedSize ? "madinah-submenu-locked" : ""} ${isRTL ? "origin-top-right" : "origin-top-left"} flex flex-col pointer-events-auto h-full overflow-hidden ${isFloatingMenuOpen ? "opacity-100 visible" : "opacity-0 invisible pointer-events-none hidden"}`}
           style={{
-            fontFamily: "'Cairo', sans-serif",
-            backgroundColor: currentTheme.bg || "#ffffff",
-            color: currentTheme.text || "#000000",
+            fontFamily: p.fontFamily || "'Cairo', sans-serif",
+            backgroundColor: p.modalBg,
+            color: p.modalText,
             borderTop: "none",
             borderBottom: "none",
             borderLeft: "none",
@@ -287,14 +284,14 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
               <div
                 className="p-3.5 flex items-center justify-between shrink-0"
                 style={{
-                  backgroundColor: `${currentTheme.accent}15`,
+                  backgroundColor: p.headerBg,
                 }}
               >
                 <div className="flex items-center gap-2">
                   <Type size={20} className="quran-3d-icon" style={{ color: iconColor }} />
                   <h3
                     className="floating-menu-subview-title font-extrabold text-xs"
-                    style={{ color: currentTheme.text }}
+                    style={{ color: p.headerAccent }}
                   >
                     {readingMode === "translation" 
                       ? (isEn ? "English Translation Fonts" : "خطوط الترجمة الإنجليزية")
@@ -308,29 +305,23 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                     const isTranslationMode = readingMode === "translation";
                     const fontDisplayName = isTranslationMode 
                       ? (f.nameEn || f.name) 
-                      : (isEn ? (FONT_NAMES_EN[f.name] || f.name) : f.name);
-                    const isSelected = isTranslationMode
-                      ? (settings.fontFamily === f.id || ((!settings.fontFamily || settings.fontFamily.startsWith('var(--font-')) && f.id === ENGLISH_FONTS[0].id))
-                      : settings.fontFamily === f.id;
+                      : (isEn ? (f.nameEn || FONT_NAMES_EN[f.name] || f.name) : f.name);
+                    const normalizedCurrent = normalizeQuranFontId(settings.fontFamily, readingMode);
+                    const isSelected = normalizedCurrent === f.id;
                     const previewText = isTranslationMode
                       ? (f.previewEn || "In the name of Allah, the Entirely Merciful")
-                      : "﴿بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ﴾";
+                      : "﴿بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ﴾";
                     return (
                       <button
                         key={f.id}
                         onClick={() => {
                           updateSetting("fontFamily", f.id);
-                          setCurrentView("main");
-                          setIsFloatingMenuOpen(false);
                           showToast(isEn ? `Font changed to: ${fontDisplayName}` : `تم تغيير الخط إلى: ${fontDisplayName}`);
                         }}
                         className={`flex flex-col p-3.5 rounded-2xl border-0 transition-all text-start cursor-pointer ${isSelected ? "quran-raised-card-selected" : "quran-raised-card"}`}
                         style={{
-                          backgroundColor:
-                            isSelected
-                              ? (isDarkTheme ? "rgba(255,255,255,0.12)" : `${currentTheme.accent}18`)
-                              : (isDarkTheme ? (currentTheme?.cardBg || "rgba(255,255,255,0.06)") : "#ffffff"),
-                          color: currentTheme.text,
+                          backgroundColor: isSelected ? p.selectedBg : p.cardBg,
+                          color: isSelected ? p.selectedText : p.cardText,
                           border: "none",
                         }}
                       >
@@ -338,18 +329,18 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                           <span
                             className="floating-menu-subview-item-title text-xs font-bold"
                             style={{
-                              color: isSelected ? (isDeepBlack ? "#ffffff" : (currentTheme.accent || "#10b981")) : currentTheme.text,
+                              color: isSelected ? p.selectedText : p.cardText,
                             }}
                           >
                             {fontDisplayName}
                           </span>
                           {isSelected && (
-                            <Check size={16} style={{ color: isDeepBlack ? "#ffffff" : (currentTheme.accent || "#10b981") }} />
+                            <Check size={16} style={{ color: p.selectedText }} />
                           )}
                         </div>
                       <span
                         className={`opacity-85 ${isTranslationMode ? "text-xs text-left italic font-normal" : "text-lg text-center w-full"}`}
-                        style={{ fontFamily: f.id }}
+                        style={{ fontFamily: f.id, color: isSelected ? p.selectedText : p.cardText }}
                       >
                         {previewText}
                       </span>
@@ -361,15 +352,15 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
               <div
                 className="p-3 shrink-0"
                 style={{
-                  backgroundColor: `${currentTheme.accent}10`,
+                  backgroundColor: p.modalBg,
                 }}
               >
                 <button
                   onClick={() => setCurrentView("main")}
-                  className="floating-menu-subview-btn-text w-full py-2.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 quran-raised-btn border-0"
+                  className="floating-menu-subview-btn-text w-full py-2.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 quran-raised-btn border-0 cursor-pointer"
                   style={{
-                    backgroundColor: isDarkTheme ? (currentTheme?.btnBg || "rgba(255,255,255,0.08)") : "#ffffff",
-                    color: currentTheme.text,
+                    backgroundColor: p.headerBg,
+                    color: p.headerAccent,
                     border: "none",
                   }}
                 >
@@ -382,14 +373,14 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
               <div
                 className="p-3.5 flex items-center justify-between shrink-0"
                 style={{
-                  backgroundColor: `${currentTheme.accent}15`,
+                  backgroundColor: p.headerBg,
                 }}
               >
                 <div className="flex items-center gap-2">
                   <Bookmark size={20} className="quran-3d-icon" style={{ color: iconColor }} />
                   <h3
                     className="floating-menu-subview-title font-extrabold text-xs"
-                    style={{ color: currentTheme.text }}
+                    style={{ color: p.headerAccent }}
                   >
                     {isEn ? "Bookmarks" : "العلامات المرجعية"}
                   </h3>
@@ -399,9 +390,9 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                 {bookmarks.length === 0 ? (
                   <div
                     className="flex flex-col items-center justify-center h-full gap-2 text-center"
-                    style={{ color: `${currentTheme.text}40` }}
+                    style={{ color: p.mutedText }}
                   >
-                    <Bookmark size={40} className="opacity-20 quran-3d-icon" />
+                    <Bookmark size={40} className="opacity-25 quran-3d-icon" style={{ color: p.headerAccent }} />
                     <span className="floating-menu-subview-item-title text-xs font-bold">
                       {isEn ? "No bookmarks found" : "لا توجد علامات مرجعية"}
                     </span>
@@ -416,8 +407,8 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                           key={b.id}
                           className="p-3.5 min-h-[68px] rounded-2xl quran-raised-card flex items-center justify-between group transition-all cursor-pointer border-0"
                           style={{
-                            backgroundColor: isDarkTheme ? (currentTheme?.cardBg || "rgba(255,255,255,0.06)") : "#ffffff",
-                            color: currentTheme.text,
+                            backgroundColor: p.cardBg,
+                            color: p.cardText,
                             border: "none",
                           }}
                           onClick={() => {
@@ -428,10 +419,10 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                           }}
                         >
                           <div className={`flex flex-col gap-1 flex-1 min-w-0 ${isRTL ? "text-right" : "text-left"}`}>
-                            <span className="floating-menu-subview-item-title font-extrabold text-sm leading-tight">
+                            <span className="floating-menu-subview-item-title font-extrabold text-sm leading-tight" style={{ color: p.cardText }}>
                               {isEn ? `Surah-${cleanEnName} - ${b.a}` : `سورة ${rawSurahName} - آية ${toArabic(b.a)}`}
                             </span>
-                            <span className="floating-menu-subview-item-meta text-[10px] opacity-60 font-semibold">
+                            <span className="floating-menu-subview-item-meta text-[10px] font-semibold" style={{ color: p.mutedText }}>
                               {b.date} • {b.time || ''}
                             </span>
                           </div>
@@ -440,8 +431,8 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                               e.stopPropagation();
                               if (deleteBookmark) deleteBookmark(b.id);
                             }}
-                            className="w-7 h-7 rounded-xl quran-raised-btn flex items-center justify-center transition-all border-0 shrink-0"
-                            style={{ color: `${currentTheme.text}60`, border: "none" }}
+                            className="w-7 h-7 rounded-xl quran-raised-btn flex items-center justify-center transition-all border-0 shrink-0 cursor-pointer"
+                            style={{ backgroundColor: p.closeBg, color: p.headerAccent, border: "none" }}
                           >
                             <X size={15} className="quran-3d-icon" />
                           </button>
@@ -454,16 +445,16 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
               <div
                 className="p-3 flex flex-col gap-2 shrink-0"
                 style={{
-                  backgroundColor: `${currentTheme.accent}10`,
+                  backgroundColor: p.modalBg,
                 }}
               >
                 {readingMode === "madinah" && onSaveBookmark && (
                   <button
                     onClick={() => onSaveBookmark()}
-                    className="floating-menu-subview-btn-text w-full py-2 rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 quran-raised-btn border-0 cursor-pointer"
+                    className="floating-menu-subview-btn-text w-full py-2 rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 quran-raised-btn-selected border-0 cursor-pointer"
                     style={{
-                      backgroundColor: currentTheme?.accent || "#10b981",
-                      color: currentTheme?.accentText || "#ffffff",
+                      backgroundColor: p.selectedBg,
+                      color: p.selectedText,
                       border: "none",
                     }}
                   >
@@ -473,10 +464,10 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                 )}
                 <button
                   onClick={() => setCurrentView("main")}
-                  className="floating-menu-subview-btn-text w-full py-2.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 quran-raised-btn border-0"
+                  className="floating-menu-subview-btn-text w-full py-2.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 quran-raised-btn border-0 cursor-pointer"
                   style={{
-                    backgroundColor: isDarkTheme ? (currentTheme?.btnBg || "rgba(255,255,255,0.08)") : "#ffffff",
-                    color: currentTheme.text,
+                    backgroundColor: p.headerBg,
+                    color: p.headerAccent,
                     border: "none",
                   }}
                 >
@@ -489,15 +480,15 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
               <div
                 className="p-2.5 flex items-center justify-center shrink-0"
                 style={{
-                  backgroundColor: `${currentTheme.accent}15`,
+                  backgroundColor: p.headerBg,
                 }}
               >
                 <button
                   onClick={() => handleAction(() => openModal("sajdah-card"))}
-                  className="p-2 rounded-xl transition-all flex items-center gap-2 w-full justify-center quran-raised-btn border-0"
+                  className="p-2 rounded-xl transition-all flex items-center gap-2 w-full justify-center quran-raised-btn-selected border-0 cursor-pointer"
                   style={{
-                    backgroundColor: currentTheme?.accent || "#10b981",
-                    color: "#ffffff",
+                    backgroundColor: p.selectedBg,
+                    color: p.selectedText,
                     border: "none",
                   }}
                 >
@@ -523,8 +514,8 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                         key={idx}
                         className="p-2.5 rounded-2xl quran-raised-card flex flex-col items-center gap-1 transition-all cursor-pointer border-0"
                         style={{
-                          backgroundColor: isDarkTheme ? (currentTheme?.cardBg || "rgba(255,255,255,0.06)") : "#ffffff",
-                          color: currentTheme.text,
+                          backgroundColor: p.cardBg,
+                          color: p.cardText,
                           border: "none",
                         }}
                         onClick={() => {
@@ -536,18 +527,18 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                       >
                         <div
                           className="floating-menu-subview-item-title font-bold text-[11px] text-center"
-                          style={{ fontFamily: "inherit" }}
+                          style={{ fontFamily: "inherit", color: p.cardText }}
                         >
                           {isEn ? `${idx + 1} - Surah ${SURAH_NAMES_EN[loc.s - 1] || SURAH_NAMES_AR[loc.s - 1]}` : `${toArabic(idx + 1)} - سورة ${SURAH_NAMES_AR[loc.s - 1]}`}
                         </div>
-                        <div className="floating-menu-subview-item-meta flex items-center gap-2 text-[9px] opacity-70 font-bold">
+                        <div className="floating-menu-subview-item-meta flex items-center gap-2 text-[9px] font-bold" style={{ color: p.mutedText }}>
                           <span className="flex items-center gap-1">
-                            <i className="fa-regular fa-file-lines text-[8px] quran-3d-icon"></i>
+                            <i className="fa-regular fa-file-lines text-[8px] quran-3d-icon" style={{ color: p.headerAccent }}></i>
                             {isEn ? `Ayah ${loc.a}` : `آية ${toArabic(loc.a)}`}
                           </span>
                           <span className="w-px h-2.5 bg-current opacity-20"></span>
                           <span className="flex items-center gap-1">
-                            <i className="fa-solid fa-book-open text-[8px] quran-3d-icon"></i>
+                            <i className="fa-solid fa-book-open text-[8px] quran-3d-icon" style={{ color: p.headerAccent }}></i>
                             {isEn ? `Juz ${juzNum}` : `الجزء ${toArabic(juzNum)}`}
                           </span>
                         </div>
@@ -559,15 +550,15 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
               <div
                 className="p-3 shrink-0"
                 style={{
-                  backgroundColor: `${currentTheme.accent}10`,
+                  backgroundColor: p.modalBg,
                 }}
               >
                 <button
                   onClick={() => setCurrentView("main")}
-                  className="floating-menu-subview-btn-text w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 quran-raised-btn border-0"
+                  className="floating-menu-subview-btn-text w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 quran-raised-btn border-0 cursor-pointer"
                   style={{
-                    backgroundColor: isDarkTheme ? (currentTheme?.btnBg || "rgba(255,255,255,0.08)") : "#ffffff",
-                    color: currentTheme.text,
+                    backgroundColor: p.headerBg,
+                    color: p.headerAccent,
                     border: "none",
                   }}
                 >
@@ -817,8 +808,8 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                       }}
                       className="flex-1 py-2.5 px-2.5 border-0 quran-raised-btn rounded-2xl flex items-center justify-center transition-all cursor-pointer"
                       style={{
-                        backgroundColor: isDarkTheme ? (currentTheme?.cardBg || "rgba(255,255,255,0.08)") : "#ffffff",
-                        color: sidebarIconColor,
+                        backgroundColor: p.cardBg,
+                        color: p.headerAccent,
                         border: "none",
                       }}
                       title={isEn ? "Quran Guide" : "دليل المصحف"}
@@ -832,8 +823,8 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                     onClick={() => setIsSidebarGuideOpen(true)}
                     className={`${onOpenMainGuide ? 'flex-1' : 'w-full'} py-2.5 px-2.5 border-0 quran-raised-btn rounded-2xl flex items-center justify-center transition-all cursor-pointer`}
                     style={{
-                      backgroundColor: isDarkTheme ? (currentTheme?.cardBg || "rgba(255,255,255,0.08)") : "#ffffff",
-                      color: sidebarIconColor,
+                      backgroundColor: p.cardBg,
+                      color: p.headerAccent,
                       border: "none",
                     }}
                     title={isEn ? "Sidebar Guide" : "دليل القائمة"}
@@ -874,30 +865,32 @@ const MenuSection: React.FC<{
   iconColor: string;
   titleColor?: string;
   currentTheme?: any;
+  palette?: QuranModalPalette;
   isRTL?: boolean;
-}> = ({ dataId, title, children, iconColor, titleColor = "#000000", currentTheme, isRTL = true }) => (
-  <div data-id={dataId} className="flex flex-col flex-grow mb-1">
-    <div
-      className={`py-1 px-2.5 rounded-xl mb-1 ${isRTL ? "text-right" : "text-left"} whitespace-nowrap quran-raised-card border-0`}
-      style={{
-        backgroundColor: currentTheme
-          ? `${currentTheme.accent}15`
-          : "rgba(37, 99, 235, 0.1)",
-        border: "none",
-      }}
-    >
-      <span
-        className="floating-menu-section-title text-[10.5px] font-extrabold whitespace-nowrap tracking-wide truncate block"
-        style={{ color: currentTheme ? (currentTheme.id === "deep_black" ? "#ffffff" : currentTheme.accent) : titleColor }}
+}> = ({ dataId, title, children, titleColor = "#000000", currentTheme, palette, isRTL = true }) => {
+  const p = palette || resolveQuranModalPalette(currentTheme);
+  return (
+    <div data-id={dataId} className="flex flex-col flex-grow mb-1">
+      <div
+        className={`py-1 px-2.5 rounded-xl mb-1 ${isRTL ? "text-right" : "text-left"} whitespace-nowrap quran-raised-card border-0`}
+        style={{
+          backgroundColor: p.headerBg,
+          border: "none",
+        }}
       >
-        {title}
-      </span>
+        <span
+          className="floating-menu-section-title text-[10.5px] font-extrabold whitespace-nowrap tracking-wide truncate block"
+          style={{ color: p.headerAccent || titleColor }}
+        >
+          {title}
+        </span>
+      </div>
+      <div className="flex flex-col px-0.5 gap-1 justify-evenly flex-grow">
+        {children}
+      </div>
     </div>
-    <div className="flex flex-col px-0.5 gap-1 justify-evenly flex-grow">
-      {children}
-    </div>
-  </div>
-);
+  );
+};
 
 const MenuItem: React.FC<{
   icon: React.ReactNode;
@@ -910,6 +903,7 @@ const MenuItem: React.FC<{
   isActive?: boolean;
   isDisabled?: boolean;
   currentTheme?: any;
+  palette?: QuranModalPalette;
   "data-id"?: string;
   isRTL?: boolean;
 }> = ({
@@ -923,40 +917,41 @@ const MenuItem: React.FC<{
   isActive,
   isDisabled,
   currentTheme,
+  palette,
   "data-id": dataId,
   isRTL = true,
-}) => (
-  <button
-    onClick={onClick}
-    data-id={dataId}
-    aria-disabled={isDisabled || undefined}
-    className={`floating-menu-item-btn flex items-center gap-2 py-2 px-2.5 my-0.5 rounded-2xl border-0 transition-all ${isRTL ? "text-right" : "text-left"} w-full whitespace-nowrap ${isSubItem ? "px-2 py-1.5" : ""} ${isActive ? "quran-raised-btn-selected" : "quran-raised-btn"} ${isDisabled ? "opacity-45 cursor-not-allowed" : ""}`}
-    style={{
-      backgroundColor: isActive
-        ? (currentTheme?.accent || "#10b981")
-        : (currentTheme?.btnBg || (currentTheme?.text === "#ffffff" ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.95)")),
-      color: isActive ? (currentTheme?.accentText || "#ffffff") : (currentTheme?.text || "#000000"),
-      border: "none",
-      outline: "none",
-    }}
-  >
-    <div style={{ color: isActive ? (currentTheme?.accentText || "#ffffff") : iconColor }} className="shrink-0 flex items-center justify-center">{icon}</div>
-    <span
-      className={`${isSubItem ? "floating-menu-subitem-label text-[10.5px]" : "floating-menu-item-label text-[11.5px]"} font-bold truncate flex-1 min-w-0`}
+}) => {
+  const p = palette || resolveQuranModalPalette(currentTheme);
+  const resolvedBg = isActive ? p.selectedBg : p.cardBg;
+  const resolvedText = isActive ? p.selectedText : p.cardText;
+  const resolvedIconColor = isActive ? p.selectedText : (p.headerAccent || iconColor);
+  return (
+    <button
+      onClick={onClick}
+      data-id={dataId}
+      aria-disabled={isDisabled || undefined}
+      className={`floating-menu-item-btn flex items-center gap-2 py-2 px-2.5 my-0.5 rounded-2xl border-0 transition-all ${isRTL ? "text-right" : "text-left"} w-full whitespace-nowrap ${isSubItem ? "px-2 py-1.5" : ""} ${isActive ? "quran-raised-btn-selected" : "quran-raised-btn"} ${isDisabled ? "opacity-45 cursor-not-allowed" : ""}`}
       style={{
-        color: isActive
-          ? (currentTheme?.accentText || "#ffffff")
-          : currentTheme
-            ? currentTheme.text
-            : "#000000",
+        backgroundColor: resolvedBg,
+        color: resolvedText,
+        border: "none",
+        outline: "none",
       }}
     >
-      {label}
-    </span>
-    {showChevron && (
-      <ChevronLeft size={14} className={`shrink-0 transition-transform ${isExpanded ? "-rotate-90" : ""}`} style={{ color: isActive ? "#ffffff" : iconColor }} />
-    )}
-  </button>
-);
+      <div style={{ color: resolvedIconColor }} className="shrink-0 flex items-center justify-center">{icon}</div>
+      <span
+        className={`${isSubItem ? "floating-menu-subitem-label text-[10.5px]" : "floating-menu-item-label text-[11.5px]"} font-bold truncate flex-1 min-w-0`}
+        style={{
+          color: resolvedText,
+        }}
+      >
+        {label}
+      </span>
+      {showChevron && (
+        <ChevronLeft size={14} className={`shrink-0 transition-transform ${isExpanded ? "-rotate-90" : ""}`} style={{ color: resolvedIconColor }} />
+      )}
+    </button>
+  );
+};
 
 export default FloatingMenu;

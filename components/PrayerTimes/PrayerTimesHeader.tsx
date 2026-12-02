@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { tPrayer, getLocalizedLocationName } from '../../utils/prayerTimesTranslations';
-import { useShowPageGuides } from '../../utils/guideManager';
+import { tPrayer, getLocalizedLocationName } from '../../utils/prayerAndWorship/prayerTimesTranslations';
+import { useShowPageGuides } from '../../utils/app/guideManager';
 
 import { useTheme } from '../../context/ThemeContext';
 
@@ -262,8 +262,8 @@ const PrayerTimesHeader: React.FC<PrayerTimesHeaderProps> = ({
                             onClick={onOpenNotifications}
                             className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer"
                             style={{ color: headerTextColor }}
-                            title={language === 'en' ? "Prayer Settings & Notifications" : "إعدادات الصلاة والإشعارات"}
-                            aria-label={language === 'en' ? "Prayer Settings & Notifications" : "إعدادات الصلاة والإشعارات"}
+                            title={language === 'en' ? "Prayer Settings" : "إعدادات الصلاة"}
+                            aria-label={language === 'en' ? "Prayer Settings" : "إعدادات الصلاة"}
                         >
                             <i className="text-base sm:text-lg fa-solid fa-gear"></i>
                         </button>

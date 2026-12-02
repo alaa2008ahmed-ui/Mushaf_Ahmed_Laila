@@ -3,7 +3,7 @@ import { registerBackInterceptor } from '../hooks/useBackButton';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import IslamicHistoryMemoryBottomSheet from '../components/MainMenu/IslamicHistoryMemoryBottomSheet';
-import { hijriMonths, islamicEvents } from '../data/calendarData';
+import { hijriMonths, islamicEvents } from '../data/worshipAndHistory/calendarData';
 import {
     tCalendar,
     formatCalendarNumber,
@@ -16,14 +16,14 @@ import {
     ISLAMIC_EVENTS_TRANSLATED,
     HistoricalEventLocalized,
     Language
-} from '../utils/calendarTranslations';
+} from '../utils/app/calendarTranslations';
 import { ChevronRight, ChevronLeft, Calendar as CalendarIcon, RefreshCw, ZoomIn, Copy, Share2, Check } from 'lucide-react';
-import { shareAsImage } from '../utils/shareAsImage';
+import { shareAsImage } from '../utils/share/shareAsImage';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { CALENDAR_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getCalculator3DStyles, Calculator3DStyles } from '../utils/calculator3DStyles';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getCalculator3DStyles, Calculator3DStyles } from '../utils/styles/calculator3DStyles';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 // Helper to convert hex colors to RGBA for smooth dynamic theme tints
 function hexToRgba(hex: string, alpha: number = 1): string {

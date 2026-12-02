@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { useShowPageGuides } from '../../utils/guideManager';
+import { useShowPageGuides } from '../../utils/app/guideManager';
 
 export interface SpotlightStep {
   id: string;

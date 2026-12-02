@@ -5,14 +5,14 @@ import { CheckCircle, RotateCcw, Play, Settings, X, User, Plus, Trash2, ChevronD
 import ResetConfirmModal from '../components/DailyWird/ResetConfirmModal';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { DAILY_SETTINGS_STEPS, DAILY_PROGRESS_STEPS } from '../components/Community/communityTourSteps';
-import { useShowPageGuides } from '../utils/guideManager';
-import { syncDailyWirdNotifications, getWirdDayRange } from '../utils/dailyWirdNotificationService';
+import { useShowPageGuides } from '../utils/app/guideManager';
+import { syncDailyWirdNotifications, getWirdDayRange } from '../services/dailyWirdNotificationService';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import { Preferences } from '@capacitor/preferences';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { SURAH_NAMES_AR, SURAH_NAMES_EN, toArabic } from '../components/QuranReader/constants';
-import quranMetadata from '../data/quran-metadata.json';
+import quranMetadata from '../data/quran/quran-metadata.json';
 
 interface WirdSettings {
   id: string;
@@ -29,6 +29,7 @@ interface WirdSettings {
   reminderEnabled?: boolean;
   reminderTime?: string; // e.g. "10:00"
   lastCompletedDate?: string;
+  readingMushaf?: 'vertical' | 'horizontal' | 'landscape';
 }
 
 const TOTAL_PAGES = 604;
@@ -184,6 +185,7 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
   const [tempMode, setTempMode] = useState<'days' | 'pages'>('days');
   const [tempValue, setTempValue] = useState<string>('30');
   const [tempName, setTempName] = useState<string>('');
+  const [tempReadingMushaf, setTempReadingMushaf] = useState<'vertical' | 'horizontal' | 'landscape'>('vertical');
   const [tempReminderEnabled, setTempReminderEnabled] = useState<boolean>(true);
   const [tempReminderTime, setTempReminderTime] = useState<string>('10:00');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -261,7 +263,8 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
           completedDays: sanitizedCompletedDays,
           lastPage: sanitizedLastPage,
           lastAyah: sanitizedLastAyah,
-          reminderEnabled: p.reminderEnabled !== false
+          reminderEnabled: p.reminderEnabled !== false,
+          readingMushaf: p.readingMushaf || 'vertical'
         };
       });
       const activeProfileId = parsed.activeId || (profiles.length > 0 ? profiles[0].id : null);
@@ -299,6 +302,7 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
               setTempMode(activeProfile.mode);
               setTempValue(activeProfile.value.toString());
               setTempName(activeProfile.name);
+              setTempReadingMushaf(activeProfile.readingMushaf || 'vertical');
               setCalcMethod('total');
               setShowSettings(true);
             }, 0);
@@ -393,7 +397,8 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
       lastAyah: settings?.lastAyah,
       reminderEnabled: tempReminderEnabled,
       reminderTime: tempReminderTime,
-      lastCompletedDate: settings?.lastCompletedDate
+      lastCompletedDate: settings?.lastCompletedDate,
+      readingMushaf: tempReadingMushaf
     };
 
     let newProfiles: WirdSettings[];
@@ -412,6 +417,7 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
     setTempMode('days');
     setTempValue('30');
     setTempName('');
+    setTempReadingMushaf('vertical');
     setNameError(false);
     setTempReminderEnabled(true);
     setTempReminderTime('10:00');
@@ -426,6 +432,7 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
     setTempMode(profile.mode);
     setTempValue(profile.value.toString());
     setTempName(profile.name);
+    setTempReadingMushaf(profile.readingMushaf || 'vertical');
     setNameError(false);
     setTempReminderEnabled(profile.reminderEnabled !== false);
     setTempReminderTime(profile.reminderTime || '10:00');
@@ -460,6 +467,7 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
       setTempMode(settings.mode);
       setTempValue(settings.value.toString());
       setTempName(settings.name);
+      setTempReadingMushaf(settings.readingMushaf || 'vertical');
       setNameError(false);
       setTempReminderEnabled(settings.reminderEnabled !== false);
       setTempReminderTime(settings.reminderTime || '10:00');
@@ -502,6 +510,7 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
       setTempMode('days');
       setTempValue('30');
       setTempName(settings.name);
+      setTempReadingMushaf(settings.readingMushaf || 'vertical');
       setNameError(false);
       setCalcMethod('total');
       setShowSettings(true);
@@ -530,6 +539,7 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
       setTempMode(settings.mode);
       setTempValue(settings.value.toString());
       setTempName(settings.name);
+      setTempReadingMushaf(settings.readingMushaf || 'vertical');
       setNameError(false);
       setCalcMethod('total');
       setShowSettings(true);
@@ -568,6 +578,30 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
     readingMode: 'mushaf' | 'translation' = 'mushaf'
   ) => {
     const targetPage = Math.max(1, page);
+    const chosenMushaf = settings?.readingMushaf || 'vertical';
+
+    if (chosenMushaf === 'landscape') {
+      onNavigate('quran-landscape', {
+        page: targetPage,
+        surah: initialAyah?.s,
+        ayah: initialAyah?.a,
+        isWird: true,
+        ...(isEn ? { readingMode: 'translation' } : {})
+      });
+      return;
+    }
+
+    if (chosenMushaf === 'horizontal') {
+      onNavigate('quran', {
+        page: targetPage,
+        surah: initialAyah?.s,
+        ayah: initialAyah?.a,
+        isWird: true,
+        readingMode: 'madinah'
+      });
+      return;
+    }
+
     onNavigate('quran', { 
       page: targetPage, 
       surah: initialAyah?.s, 
@@ -618,6 +652,37 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
               {isEn ? '⚠️ Please enter Khatma / User name before starting' : '⚠️ يرجى تسجيل اسم الختمة / المستخدم أولاً قبل البدء'}
             </p>
           )}
+        </div>
+
+        {/* Reading Mushaf Selector Card */}
+        <div id="wird-mushaf-container" className="space-y-1.5">
+          <label className="block text-xs font-bold opacity-80 px-1">
+            {isEn ? 'Reading Mushaf:' : 'تحديد مصحف القراءة:'}
+          </label>
+          <div className={`grid grid-cols-3 p-2 pb-2.5 rounded-2xl gap-2 border-0 overflow-visible ${recessedWellClass}`}>
+            {([
+              { id: 'vertical', ar: 'رأسي', en: 'Vertical' },
+              { id: 'horizontal', ar: 'أفقي', en: 'Horizontal' },
+              { id: 'landscape', ar: 'عرضي', en: 'Landscape' },
+            ] as const).map((option) => {
+              const isSelected = tempReadingMushaf === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setTempReadingMushaf(option.id)}
+                  className={`app-page-card border-0 py-3 rounded-xl text-sm transition-all cursor-pointer ${
+                    isSelected
+                      ? 'font-black'
+                      : `font-bold ${surfaceCardClass}`
+                  }`}
+                  style={isSelected ? { backgroundColor: primaryColor, color: btnTextColor } : undefined}
+                >
+                  {isEn ? option.en : option.ar}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Khatma Method Segmented Chips */}

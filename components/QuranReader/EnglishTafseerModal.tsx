@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { X, Copy, Check, ZoomIn, RefreshCw, ChevronDown, Share2, Volume2, VolumeX } from 'lucide-react';
 import { SURAH_NAMES_EN, toArabic } from './constants';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 
@@ -291,7 +291,7 @@ const EnglishTafseerModal: React.FC<EnglishTafseerModalProps> = React.memo(({
                         style={{ backgroundColor: p.headerBg }}
                     >
                         <div className="flex flex-col min-w-0 text-left">
-                            <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
+                            <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
                                 English Commentary
                             </span>
                             <span className={`${isLandscape ? 'text-[10px]' : 'text-[11px]'} font-bold truncate`} style={{ color: p.mutedText }}>

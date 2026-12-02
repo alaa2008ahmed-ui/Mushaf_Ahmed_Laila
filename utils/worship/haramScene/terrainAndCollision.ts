@@ -1,0 +1,768 @@
+import * as THREE from 'three';
+import { HARAM_DIMENSIONS } from '../../../data/worshipAndHistory/masjidHaram3DData';
+import {
+  BARBER_CENTER_X,
+  BARBER_CENTER_Z,
+  getKaabaSanctuaryBoundaryR,
+  getMasaGroundHeightAt,
+  MASA_RAMP_END_Z,
+  smoothstep01,
+} from './typesAndPaths';
+import type { HaramSceneContext } from './materialsAndContext';
+
+export function initGroundTerrain(ctx: HaramSceneContext): void {
+  const masaX = HARAM_DIMENSIONS.masaX;
+
+  const pointInPolyXZ = (px: number, pz: number, poly: Array<[number, number]>): boolean => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0];
+      const zi = poly[i][1];
+      const xj = poly[j][0];
+      const zj = poly[j][1];
+      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi || 1e-9) + xi) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  };
+
+  const getHaramGroundHeightAt = (x: number, z: number): number => {
+    if (x >= masaX - 14.1 && x <= masaX + 14.2 && Math.abs(z) <= 82.0) {
+      return getMasaGroundHeightAt(x, z);
+    }
+    if (x >= 54.0 && x <= 59.6 && Math.abs(z - 53.28) <= 2.85) {
+      const rampU = THREE.MathUtils.clamp((x - 54.2) / (59.4 - 54.2), 0, 1);
+      return THREE.MathUtils.lerp(0.105, ctx.layout.safaThresholdTopY, rampU);
+    }
+
+    if (
+      Math.abs(x - BARBER_CENTER_X) <= 1.62 &&
+      z >= BARBER_CENTER_Z + 2.84 &&
+      z <= BARBER_CENTER_Z + 4.36
+    ) {
+      return 0.078;
+    }
+    if (
+      Math.abs(x - BARBER_CENTER_X) <= 5.4 &&
+      Math.abs(z - BARBER_CENTER_Z) <= 3.9
+    ) {
+      return 0.06;
+    }
+
+    let baseY = 0.0;
+    const r = Math.hypot(x, z);
+    if (pointInPolyXZ(x, z, ctx.layout.safaWalkPolyXZ)) {
+      baseY = 0.105;
+    } else if (Math.abs(x) <= 58.2 && z >= -116.2 && z <= -59.6) {
+      baseY = Math.abs(x) <= 5.65 ? 0.195 : 0.15;
+    } else if (r <= 42.4) {
+      baseY = Math.abs(x) <= 2.15 && z >= 37.65 && z <= 40.95 ? 0.09 : 0.05;
+    } else if (pointInPolyXZ(x, z, ctx.layout.outerMosquePolyXZ)) {
+      baseY = 0.085;
+    }
+
+    const zones = ctx.layout.gateThresholdZones;
+    for (let i = 0; i < zones.length; i++) {
+      const t = zones[i];
+      const dx = x - t.cx;
+      const dz = z - t.cz;
+      const lx = dx * t.cosY - dz * t.sinY;
+      const lz = dx * t.sinY + dz * t.cosY;
+      if (Math.abs(lx) <= t.halfW && Math.abs(lz) <= t.halfD && t.topY > baseY) {
+        baseY = t.topY;
+      }
+    }
+    return baseY;
+  };
+
+  const isInsideHaramInterior = (x: number, z: number): boolean => {
+    if (x >= masaX - 14.2 && x <= masaX + 14.2 && Math.abs(z) <= 81.5) return true;
+    if (x >= 53.8 && x <= 59.8 && Math.abs(z - 53.28) <= 3.0) return true;
+    if (Math.hypot(x, z) <= 42.4) return true;
+    if (Math.abs(x) <= 58.5 && z >= -116.2 && z <= -59.6) return true;
+    if (pointInPolyXZ(x, z, ctx.layout.outerMosquePolyXZ)) return true;
+    return false;
+  };
+
+  ctx.terrain.getHaramGroundHeightAt = getHaramGroundHeightAt;
+  ctx.terrain.isInsideHaramInterior = isInsideHaramInterior;
+}
+
+export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
+  const masaX = HARAM_DIMENSIONS.masaX;
+  const { getHaramGroundHeightAt } = ctx.terrain;
+  const {
+    kaabaMesh,
+    parapet,
+    hatimWall,
+    matafGroup,
+    fahdWingGroup,
+    masaGroup,
+    expGroup,
+    minaretsGroup,
+    gatesGroup,
+    landmarksGroup,
+    umbBaseInst,
+    umbMastInst,
+    umbCanopyInst,
+    umbCapInst,
+    lampPoleInst,
+  } = ctx.objs;
+  const {
+    centralColStations,
+    expColCoords,
+    minaretPlacements,
+    wallBayCoords,
+    curbCoords,
+    gateJambObbs,
+    colmanRacks,
+    drinkingFountains,
+    pillarPositions,
+    umbrellaPositions,
+    plazaLampCoords,
+  } = ctx.layout;
+
+  const _visRaycaster = new THREE.Raycaster();
+  _visRaycaster.layers.set(0);
+  const _visDir = new THREE.Vector3();
+  const labelOccluderRoots: THREE.Object3D[] = [
+    kaabaMesh,
+    parapet,
+    hatimWall,
+    matafGroup,
+    fahdWingGroup,
+    masaGroup,
+    expGroup,
+    minaretsGroup,
+    gatesGroup,
+    landmarksGroup,
+  ];
+  const cameraOccluderRoots: THREE.Object3D[] = [
+    ...labelOccluderRoots,
+    umbBaseInst,
+    umbMastInst,
+    umbCanopyInst,
+    umbCapInst,
+    lampPoleInst,
+  ];
+
+  const isObjectHierarchyVisible = (obj: THREE.Object3D | null): boolean => {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  };
+  const isValidOccluderMesh = (obj: THREE.Object3D): boolean => {
+    if (!isObjectHierarchyVisible(obj)) return false;
+    if (obj.userData && obj.userData.ignoreCameraOcclusion) return false;
+    const mesh = obj as THREE.Mesh;
+    const mat = mesh.material;
+    const m = Array.isArray(mat) ? mat[0] : mat;
+    if (!m || !m.visible) return false;
+    if (m.transparent && (m.opacity ?? 1) < 0.75) return false;
+    return true;
+  };
+  const isWorldPointVisible = (
+    cameraPos: THREE.Vector3,
+    targetPoint: THREE.Vector3,
+    clearanceMargin = 0.65
+  ): boolean => {
+    _visDir.subVectors(targetPoint, cameraPos);
+    const dist = _visDir.length();
+    if (dist <= Math.max(0.25, clearanceMargin + 0.1)) return true;
+    _visDir.divideScalar(dist);
+    _visRaycaster.set(cameraPos, _visDir);
+    _visRaycaster.near = 0.25;
+    _visRaycaster.far = dist - clearanceMargin;
+    const hits = _visRaycaster.intersectObjects(labelOccluderRoots, true);
+    for (let i = 0; i < hits.length; i++) {
+      if (!isValidOccluderMesh(hits[i].object)) {
+        continue;
+      }
+      return false;
+    }
+    return true;
+  };
+
+  const _occDir = new THREE.Vector3();
+  const _occRight = new THREE.Vector3();
+  const _occTestStart = new THREE.Vector3();
+  const _occTestEnd = new THREE.Vector3();
+  const _occCandPos = new THREE.Vector3();
+  const _occBestPos = new THREE.Vector3();
+  const _occHitPos = new THREE.Vector3();
+  const _occWorldUp = new THREE.Vector3(0, 1, 0);
+  const _occYawOffsets = [
+    0, 0.24, -0.24, 0.48, -0.48, 0.76, -0.76, 1.08, -1.08, 1.45, -1.45, 1.9, -1.9, 2.4, -2.4,
+    Math.PI,
+  ];
+  const _occYOffsets = [0, 0.85, -0.45, 1.75];
+  const _occDistScales = [1.0, 0.78, 0.58];
+
+  const measureOcclusionAlongRay = (
+    startPt: THREE.Vector3,
+    endPt: THREE.Vector3,
+    nearSkip = 0.28,
+    endSkip = 0.18
+  ): number => {
+    _occDir.subVectors(endPt, startPt);
+    const dist = _occDir.length();
+    if (dist <= nearSkip + endSkip + 0.1) return Infinity;
+    _occDir.divideScalar(dist);
+    _visRaycaster.set(startPt, _occDir);
+    _visRaycaster.near = nearSkip;
+    _visRaycaster.far = dist - endSkip;
+    const hits = _visRaycaster.intersectObjects(cameraOccluderRoots, true);
+    for (let i = 0; i < hits.length; i++) {
+      if (!isValidOccluderMesh(hits[i].object)) continue;
+      return hits[i].distance;
+    }
+    return Infinity;
+  };
+
+  const measureCameraFrustumClearance = (
+    focusPt: THREE.Vector3,
+    camPt: THREE.Vector3
+  ): number => {
+    _occDir.subVectors(camPt, focusPt);
+    const dist = _occDir.length();
+    if (dist < 0.5) return Infinity;
+    _occRight.crossVectors(_occDir, _occWorldUp);
+    if (_occRight.lengthSq() < 1e-4) {
+      _occRight.set(1, 0, 0);
+    } else {
+      _occRight.normalize();
+    }
+
+    let minHitDist = measureOcclusionAlongRay(focusPt, camPt, 0.3, 0.15);
+    if (minHitDist < Infinity) return minHitDist;
+
+    for (let s = -1; s <= 1; s += 2) {
+      _occTestStart.copy(focusPt).addScaledVector(_occRight, s * 0.36);
+      _occTestEnd.copy(camPt).addScaledVector(_occRight, s * 0.72);
+      const sideHit = measureOcclusionAlongRay(_occTestStart, _occTestEnd, 0.3, 0.12);
+      if (sideHit < minHitDist) minHitDist = sideHit;
+    }
+    if (minHitDist < Infinity) return minHitDist;
+
+    _occTestStart.set(focusPt.x, focusPt.y + 0.38, focusPt.z);
+    _occTestEnd.set(camPt.x, camPt.y + 0.35, camPt.z);
+    const topHit = measureOcclusionAlongRay(_occTestStart, _occTestEnd, 0.3, 0.12);
+    if (topHit < minHitDist) minHitDist = topHit;
+
+    return minHitDist;
+  };
+
+  const resolveTourCameraOcclusion = (
+    focusPoint: THREE.Vector3,
+    desiredCamPos: THREE.Vector3,
+    outCamPos = new THREE.Vector3(),
+    minDist = 3.6,
+    preferredCamPos?: THREE.Vector3,
+    centerRayOnly = false
+  ): THREE.Vector3 => {
+    const directHitDist = centerRayOnly
+      ? measureOcclusionAlongRay(focusPoint, desiredCamPos, 0.3, 0.15)
+      : measureCameraFrustumClearance(focusPoint, desiredCamPos);
+    if (directHitDist === Infinity) {
+      return outCamPos.copy(desiredCamPos);
+    }
+
+    const baseDx = desiredCamPos.x - focusPoint.x;
+    const baseDz = desiredCamPos.z - focusPoint.z;
+    const baseHorizR = Math.hypot(baseDx, baseDz);
+    const baseDist = Math.hypot(baseHorizR, desiredCamPos.y - focusPoint.y);
+    if (baseDist < 0.5) {
+      return outCamPos.copy(desiredCamPos);
+    }
+
+    const baseAzimuth = Math.atan2(baseDx, baseDz);
+    const baseDy = desiredCamPos.y - focusPoint.y;
+    const minGroundFloorY = Math.max(1.85, focusPoint.y - 0.35);
+    const maxCandY =
+      baseHorizR < 10.5 && desiredCamPos.y <= 4.5
+        ? Math.min(focusPoint.y + 3.2, 4.45)
+        : focusPoint.y + 8.5;
+
+    let bestScore = Infinity;
+    let foundClear = false;
+
+    if (directHitDist > minDist + 1.15) {
+      const pullDist = directHitDist - 1.15;
+      const pullFrac = pullDist / baseDist;
+      _occCandPos.set(
+        focusPoint.x + baseDx * pullFrac,
+        Math.max(minGroundFloorY, focusPoint.y + baseDy * pullFrac),
+        focusPoint.z + baseDz * pullFrac
+      );
+      if (measureCameraFrustumClearance(focusPoint, _occCandPos) === Infinity) {
+        foundClear = true;
+        _occBestPos.copy(_occCandPos);
+        const prefCost = preferredCamPos ? _occCandPos.distanceTo(preferredCamPos) * 0.55 : 0;
+        bestScore = (1 - pullFrac) * 6.5 + prefCost;
+      }
+    }
+
+    for (let dIdx = 0; dIdx < _occDistScales.length; dIdx++) {
+      const distScale = _occDistScales[dIdx];
+      const candDist = Math.max(minDist, baseDist * distScale);
+      const scaleFactor = candDist / baseDist;
+      const horizR = Math.max(2.6, baseHorizR * scaleFactor);
+      const distPenalty = (1 - scaleFactor) * 8.0;
+
+      if (foundClear && dIdx > 0 && bestScore < distPenalty) break;
+
+      for (let yIdx = 0; yIdx < _occYOffsets.length; yIdx++) {
+        const yOff = _occYOffsets[yIdx];
+        const candY = Math.max(minGroundFloorY, focusPoint.y + baseDy * distScale + yOff);
+        if (candY > maxCandY) continue;
+        const yPenalty = Math.abs(yOff) * 1.4;
+
+        for (let aIdx = 0; aIdx < _occYawOffsets.length; aIdx++) {
+          const yawOff = _occYawOffsets[aIdx];
+          if (dIdx === 0 && yIdx === 0 && aIdx === 0) continue;
+          const az = baseAzimuth + yawOff;
+          _occCandPos.set(
+            focusPoint.x + Math.sin(az) * horizR,
+            candY,
+            focusPoint.z + Math.cos(az) * horizR
+          );
+
+          if (measureCameraFrustumClearance(focusPoint, _occCandPos) === Infinity) {
+            const prefCost = preferredCamPos ? _occCandPos.distanceTo(preferredCamPos) * 0.55 : 0;
+            const flipPenalty = preferredCamPos && Math.abs(yawOff) > 1.6 ? 4.0 : 0;
+            const score = distPenalty + yPenalty + Math.abs(yawOff) * 3.8 + prefCost + flipPenalty;
+            if (!foundClear || score < bestScore) {
+              foundClear = true;
+              bestScore = score;
+              _occBestPos.copy(_occCandPos);
+            }
+          }
+        }
+      }
+    }
+
+    if (foundClear) {
+      return outCamPos.copy(_occBestPos);
+    }
+
+    const minSafeFrac = Math.min(0.95, Math.max(0.45, 2.3 / baseDist));
+    const safeFrac = THREE.MathUtils.clamp((directHitDist - 0.95) / baseDist, minSafeFrac, 0.95);
+    _occHitPos.set(
+      focusPoint.x + baseDx * safeFrac,
+      Math.max(minGroundFloorY, focusPoint.y + baseDy * safeFrac),
+      focusPoint.z + baseDz * safeFrac
+    );
+    return outCamPos.copy(_occHitPos);
+  };
+
+  // =========================================================================
+  // 11F. UNIFIED 2D ARCHITECTURAL OBSTACLE & WALL/COLUMN COLLISION RESOLVER
+  // =========================================================================
+  interface WallAabb {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  }
+  interface WallObb {
+    cx: number;
+    cz: number;
+    halfW: number;
+    halfD: number;
+    cosR: number;
+    sinR: number;
+  }
+  interface PillarCircle {
+    x: number;
+    z: number;
+    r: number;
+  }
+
+  const staticAabbs: WallAabb[] = [
+    { minX: -3.68, maxX: 3.68, minZ: -4.18, maxZ: 4.18 },
+    { minX: -1.45, maxX: 1.45, minZ: 40.75, maxZ: 41.65 },
+    { minX: 2.5, maxX: 3.9, minZ: 40.45, maxZ: 42.75 },
+    { minX: -78.8, maxX: -77.2, minZ: -1.5, maxZ: 16.0 },
+    { minX: -78.8, maxX: -77.2, minZ: 32.0, maxZ: 45.0 },
+    { minX: -76.0, maxX: -62.0, minZ: -1.8, maxZ: -0.2 },
+    { minX: -76.0, maxX: -43.0, minZ: 44.2, maxZ: 45.8 },
+    { minX: 36.8, maxX: 41.6, minZ: 57.1, maxZ: 58.5 },
+    { minX: 50.2, maxX: 53.0, minZ: 57.1, maxZ: 58.5 },
+    { minX: 36.3, maxX: 37.7, minZ: 49.8, maxZ: 58.4 },
+    { minX: masaX + 13.3, maxX: masaX + 14.7, minZ: -80.8, maxZ: -30.6 },
+    { minX: masaX + 13.3, maxX: masaX + 14.7, minZ: -25.6, maxZ: -4.4 },
+    { minX: masaX + 13.3, maxX: masaX + 14.7, minZ: 4.4, maxZ: 25.6 },
+    { minX: masaX + 13.3, maxX: masaX + 14.7, minZ: 30.6, maxZ: 80.8 },
+    { minX: masaX - 14.1, maxX: masaX - 4.6, minZ: 80.0, maxZ: 81.6 },
+    { minX: masaX + 4.6, maxX: masaX + 14.1, minZ: 80.0, maxZ: 81.6 },
+    { minX: masaX - 14.1, maxX: masaX - 4.6, minZ: -81.6, maxZ: -80.0 },
+    { minX: masaX + 4.6, maxX: masaX + 14.1, minZ: -81.6, maxZ: -80.0 },
+    { minX: masaX - 2.8, maxX: masaX - 2.5, minZ: -57.0, maxZ: -6.0 },
+    { minX: masaX + 2.5, maxX: masaX + 2.8, minZ: -57.0, maxZ: -6.0 },
+    { minX: masaX - 2.8, maxX: masaX - 2.5, minZ: 6.0, maxZ: 57.0 },
+    { minX: masaX + 2.5, maxX: masaX + 2.8, minZ: 6.0, maxZ: 57.0 },
+    { minX: -58.0, maxX: -29.0, minZ: -116.9, maxZ: -115.1 },
+    { minX: -23.0, maxX: -8.5, minZ: -116.9, maxZ: -115.1 },
+    { minX: 8.5, maxX: 23.0, minZ: -116.9, maxZ: -115.1 },
+    { minX: 29.0, maxX: 58.0, minZ: -116.9, maxZ: -115.1 },
+    { minX: -58.9, maxX: -57.1, minZ: -83.0, maxZ: -60.0 },
+    { minX: -58.9, maxX: -57.1, minZ: -116.0, maxZ: -89.0 },
+    { minX: 57.1, maxX: 58.9, minZ: -83.0, maxZ: -74.0 },
+    { minX: 57.1, maxX: 58.9, minZ: -116.0, maxZ: -89.0 },
+    { minX: -58.0, maxX: -41.6, minZ: -60.8, maxZ: -59.2 },
+    { minX: -36.4, maxX: -23.0, minZ: -60.8, maxZ: -59.2 },
+    { minX: 20.0, maxX: 39.4, minZ: -60.8, maxZ: -59.2 },
+    { minX: 44.6, maxX: 51.2, minZ: -60.8, maxZ: -59.2 },
+    { minX: BARBER_CENTER_X - 5.65, maxX: BARBER_CENTER_X + 5.65, minZ: BARBER_CENTER_Z - 4.25, maxZ: BARBER_CENTER_Z - 3.6 },
+    { minX: BARBER_CENTER_X - 5.65, maxX: BARBER_CENTER_X - 5.05, minZ: BARBER_CENTER_Z - 4.2, maxZ: BARBER_CENTER_Z + 4.2 },
+    { minX: BARBER_CENTER_X + 5.05, maxX: BARBER_CENTER_X + 5.65, minZ: BARBER_CENTER_Z - 4.2, maxZ: BARBER_CENTER_Z + 4.2 },
+    { minX: BARBER_CENTER_X - 5.65, maxX: BARBER_CENTER_X - 1.75, minZ: BARBER_CENTER_Z + 3.65, maxZ: BARBER_CENTER_Z + 4.25 },
+    { minX: BARBER_CENTER_X + 1.75, maxX: BARBER_CENTER_X + 5.65, minZ: BARBER_CENTER_Z + 3.65, maxZ: BARBER_CENTER_Z + 4.25 },
+  ];
+
+  [-62, -71].forEach((fx) => {
+    [7, 16, 32, 40].forEach((fz) => {
+      staticAabbs.push({ minX: fx - 0.78, maxX: fx + 0.78, minZ: fz - 0.78, maxZ: fz + 0.78 });
+    });
+  });
+
+  for (let i = 0; i < 27; i++) {
+    const pz = -76.96 + i * 5.92;
+    if (i !== 4 && i !== 22) {
+      staticAabbs.push(
+        { minX: masaX - 13.15 - 0.72, maxX: masaX - 13.15 + 0.72, minZ: pz - 0.72, maxZ: pz + 0.72 }
+      );
+    }
+    staticAabbs.push(
+      { minX: masaX + 13.15 - 0.72, maxX: masaX + 13.15 + 0.72, minZ: pz - 0.72, maxZ: pz + 0.72 }
+    );
+    const isSafaViewingBay = i >= 23 && i <= 25;
+    const isMarwahViewingBay = i >= 1 && i <= 3;
+    const isDefinedPortal = i === 4 || i === 22;
+    if (isSafaViewingBay || isMarwahViewingBay) {
+      staticAabbs.push(
+        { minX: masaX - 14.0 - 0.52, maxX: masaX - 14.0 + 0.52, minZ: pz - 2.96, maxZ: pz - 2.15 },
+        { minX: masaX - 14.0 - 0.52, maxX: masaX - 14.0 + 0.52, minZ: pz + 2.15, maxZ: pz + 2.96 }
+      );
+    } else if (isDefinedPortal) {
+      staticAabbs.push(
+        { minX: masaX - 14.0 - 0.68, maxX: masaX - 14.0 + 0.68, minZ: pz - 2.96, maxZ: pz - 1.84 },
+        { minX: masaX - 14.0 - 0.68, maxX: masaX - 14.0 + 0.68, minZ: pz + 1.84, maxZ: pz + 2.96 }
+      );
+    } else {
+      staticAabbs.push({
+        minX: masaX - 14.65,
+        maxX: masaX - 13.55,
+        minZ: pz - 2.97,
+        maxZ: pz + 2.97,
+      });
+    }
+  }
+
+  centralColStations.forEach((cz) => {
+    [-2.65, 2.65].forEach((ox) => {
+      const cx = masaX + ox;
+      staticAabbs.push({ minX: cx - 0.54, maxX: cx + 0.54, minZ: cz - 0.54, maxZ: cz + 0.54 });
+    });
+  });
+
+  expColCoords.forEach(([cx, cz]) => {
+    staticAabbs.push({ minX: cx - 0.98, maxX: cx + 0.98, minZ: cz - 0.98, maxZ: cz + 0.98 });
+  });
+
+  minaretPlacements.forEach(({ x: mx, z: mz, tier }) => {
+    const half = tier === 'colossal' ? 2.4 : tier === 'classic' ? 1.85 : 1.3;
+    staticAabbs.push({ minX: mx - half, maxX: mx + half, minZ: mz - half, maxZ: mz + half });
+  });
+
+  const staticObbs: WallObb[] = [];
+  const pushObb = (cx: number, cz: number, halfW: number, halfD: number, rotY: number) => {
+    staticObbs.push({ cx, cz, halfW, halfD, cosR: Math.cos(rotY), sinR: Math.sin(rotY) });
+  };
+  wallBayCoords.forEach(([wx, wz, ry, bayW]) => {
+    pushObb(wx, wz, bayW * 0.5, 0.72, ry);
+  });
+  curbCoords.forEach(([cx, cz, ry]) => {
+    pushObb(cx, cz, 2.1, 0.28, ry);
+  });
+  gateJambObbs.forEach((g) => {
+    pushObb(g.cx, g.cz, g.halfW, g.halfD, g.rotY);
+  });
+  colmanRacks.forEach((r) => {
+    pushObb(r.x, r.z, 1.06, 0.34, r.rotY);
+  });
+  drinkingFountains.forEach((f) => {
+    pushObb(f.x, f.z, 1.06, 0.34, f.rotY);
+  });
+  [
+    [-74, 68, Math.PI / 5],
+    [91, 82, -Math.PI / 6],
+    [-84, -74, Math.PI / 2],
+    [96, -94, Math.PI / 2],
+  ].forEach(([px, pz, ry]) => {
+    pushObb(px, pz, 5.05, 3.3, ry);
+  });
+
+  const staticCircles: PillarCircle[] = [
+    { x: 11.5, z: -0.6, r: 1.95 },
+    { x: -4.275, z: -4.45, r: 0.42 },
+    { x: 4.275, z: -4.45, r: 0.42 },
+    { x: masaX, z: 71.8, r: 4.5 },
+    { x: masaX, z: -71.8, r: 4.5 },
+  ];
+  pillarPositions.forEach(([px, pz]) => {
+    staticCircles.push({ x: px, z: pz, r: 0.94 });
+  });
+  umbrellaPositions.forEach(([ux, uz]) => {
+    staticCircles.push({ x: ux, z: uz, r: 1.38 });
+  });
+  plazaLampCoords.forEach(([lx, lz]) => {
+    staticCircles.push({ x: lx, z: lz, r: 0.34 });
+  });
+
+  const resolveArchitectureCollision = (pos: THREE.Vector3, bodyRadius: number) => {
+    let x = pos.x;
+    let z = pos.z;
+
+    for (let iter = 0; iter < 2; iter++) {
+      const hdx = x;
+      const hdz = z + 4.45;
+      if (hdz <= 0) {
+        const hd = Math.hypot(hdx, hdz);
+        if (hd > 0.001 && hd > 3.9 - bodyRadius && hd < 4.65 + bodyRadius) {
+          const targetR = hd < 4.275 ? 3.9 - bodyRadius : 4.65 + bodyRadius;
+          x = (hdx / hd) * targetR;
+          z = -4.45 + (hdz / hd) * targetR;
+        }
+      }
+
+      for (let i = 0; i < staticAabbs.length; i++) {
+        const b = staticAabbs[i];
+        if (
+          x + bodyRadius <= b.minX ||
+          x - bodyRadius >= b.maxX ||
+          z + bodyRadius <= b.minZ ||
+          z - bodyRadius >= b.maxZ
+        ) {
+          continue;
+        }
+        const cx = THREE.MathUtils.clamp(x, b.minX, b.maxX);
+        const cz = THREE.MathUtils.clamp(z, b.minZ, b.maxZ);
+        const dx = x - cx;
+        const dz = z - cz;
+        const distSq = dx * dx + dz * dz;
+        if (distSq > 1e-6) {
+          const dist = Math.sqrt(distSq);
+          if (dist < bodyRadius) {
+            const push = (bodyRadius - dist) / dist;
+            x += dx * push;
+            z += dz * push;
+          }
+        } else {
+          const penL = x - b.minX;
+          const penR = b.maxX - x;
+          const penT = z - b.minZ;
+          const penB = b.maxZ - z;
+          const minPen = Math.min(penL, penR, penT, penB);
+          if (minPen === penL) x = b.minX - bodyRadius;
+          else if (minPen === penR) x = b.maxX + bodyRadius;
+          else if (minPen === penT) z = b.minZ - bodyRadius;
+          else z = b.maxZ + bodyRadius;
+        }
+      }
+
+      for (let i = 0; i < staticObbs.length; i++) {
+        const o = staticObbs[i];
+        const rx = x - o.cx;
+        const rz = z - o.cz;
+        const maxReach = o.halfW + o.halfD + bodyRadius;
+        if (Math.abs(rx) > maxReach || Math.abs(rz) > maxReach) continue;
+
+        const lx = rx * o.cosR - rz * o.sinR;
+        const lz = rx * o.sinR + rz * o.cosR;
+        if (Math.abs(lx) >= o.halfW + bodyRadius || Math.abs(lz) >= o.halfD + bodyRadius) {
+          continue;
+        }
+        const clx = THREE.MathUtils.clamp(lx, -o.halfW, o.halfW);
+        const clz = THREE.MathUtils.clamp(lz, -o.halfD, o.halfD);
+        const dlx = lx - clx;
+        const dlz = lz - clz;
+        const dSq = dlx * dlx + dlz * dlz;
+        let nlx = lx;
+        let nlz = lz;
+        if (dSq > 1e-6) {
+          const d = Math.sqrt(dSq);
+          if (d < bodyRadius) {
+            const push = (bodyRadius - d) / d;
+            nlx += dlx * push;
+            nlz += dlz * push;
+          }
+        } else {
+          const penW = o.halfW - Math.abs(lx);
+          const penD = o.halfD - Math.abs(lz);
+          if (penW < penD) {
+            nlx = (lx >= 0 ? 1 : -1) * (o.halfW + bodyRadius);
+          } else {
+            nlz = (lz >= 0 ? 1 : -1) * (o.halfD + bodyRadius);
+          }
+        }
+        x = o.cx + (nlx * o.cosR + nlz * o.sinR);
+        z = o.cz + (-nlx * o.sinR + nlz * o.cosR);
+      }
+
+      for (let i = 0; i < staticCircles.length; i++) {
+        const c = staticCircles[i];
+        const dx = x - c.x;
+        const dz = z - c.z;
+        const minD = c.r + bodyRadius;
+        if (Math.abs(dx) >= minD || Math.abs(dz) >= minD) continue;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minD * minD) {
+          const d = Math.sqrt(dSq);
+          if (d > 1e-4) {
+            const s = minD / d;
+            x = c.x + dx * s;
+            z = c.z + dz * s;
+          } else {
+            z = c.z + minD;
+          }
+        }
+      }
+    }
+
+    pos.x = x;
+    pos.z = z;
+  };
+
+  const _walkResolveOut = new THREE.Vector3();
+  const resolveWalkCollision = (
+    x: number,
+    z: number,
+    bodyRadius = 0.72,
+    out = _walkResolveOut
+  ): THREE.Vector3 => {
+    out.set(
+      THREE.MathUtils.clamp(x, -110, 120),
+      0,
+      THREE.MathUtils.clamp(z, -160, 122)
+    );
+    resolveArchitectureCollision(out, bodyRadius);
+    out.y = getHaramGroundHeightAt(out.x, out.z);
+    return out;
+  };
+
+  const resolveMatafCollisions = (
+    pos: THREE.Vector3,
+    minHeroDist: number,
+    avoidStationaryHero: boolean
+  ) => {
+    const clearObstacleOutward = (ox: number, oz: number, minDist: number) => {
+      const dx = pos.x - ox;
+      const dz = pos.z - oz;
+      if (dx * dx + dz * dz >= minDist * minDist) return;
+      const r = Math.hypot(pos.x, pos.z) || 1;
+      const rx = pos.x / r;
+      const rz = pos.z / r;
+      const proj = ox * rx + oz * rz;
+      const perpSq = Math.max(0, ox * ox + oz * oz - proj * proj);
+      const radClear = Math.sqrt(Math.max(0, minDist * minDist - perpSq));
+      const rOut = proj + radClear + 0.04;
+      if (rOut > r) {
+        pos.x = rx * rOut;
+        pos.z = rz * rOut;
+      }
+    };
+
+    clearObstacleOutward(11.5, -0.6, 2.55);
+
+    if (avoidStationaryHero) {
+      const heroState = ctx.hero.state;
+      const dx = pos.x - heroState.x;
+      const dz = pos.z - heroState.z;
+      const dist = Math.hypot(dx, dz);
+      const softZone = minHeroDist + 1.25;
+      if (dist < softZone) {
+        const rPos = Math.hypot(pos.x, pos.z) || 1;
+        const rx = pos.x / rPos;
+        const rz = pos.z / rPos;
+        const yieldMag = smoothstep01(softZone, minHeroDist * 0.45, dist) * (minHeroDist * 0.85);
+        pos.x += rx * yieldMag;
+        pos.z += rz * yieldMag;
+      }
+      clearObstacleOutward(heroState.x, heroState.z, minHeroDist);
+    }
+
+    const rFinal = Math.hypot(pos.x, pos.z) || 1;
+    const thetaFinal = Math.atan2(pos.z, pos.x);
+    const minSanctuaryR = getKaabaSanctuaryBoundaryR(thetaFinal) + 0.72;
+    if (rFinal < minSanctuaryR) {
+      const rx = pos.x / rFinal;
+      const rz = pos.z / rFinal;
+      pos.x = rx * minSanctuaryR;
+      pos.z = rz * minSanctuaryR;
+    }
+
+    clearObstacleOutward(11.5, -0.6, 2.45);
+  };
+
+  const resolveMasaCollisions = (
+    pos: THREE.Vector3,
+    isGoingNorth: boolean,
+    minHeroDist: number,
+    avoidStationaryHero: boolean,
+    maxExtentZ = MASA_RAMP_END_Z
+  ) => {
+    const inCorridor = Math.abs(pos.z) < 57.5;
+    const minX = inCorridor ? (isGoingNorth ? 77.15 : 61.7) : 62.2;
+    const maxX = inCorridor ? (isGoingNorth ? 85.1 : 69.65) : 84.6;
+    pos.x = THREE.MathUtils.clamp(pos.x, minX, maxX);
+    pos.z = THREE.MathUtils.clamp(pos.z, -maxExtentZ, maxExtentZ);
+
+    if (!avoidStationaryHero) return;
+
+    const heroState = ctx.hero.state;
+    const dx = pos.x - heroState.x;
+    const dz = pos.z - heroState.z;
+    const dist = Math.hypot(dx, dz);
+    const softZone = minHeroDist + 1.4;
+
+    if (dist < softZone) {
+      const spaceLeft = pos.x - minX;
+      const spaceRight = maxX - pos.x;
+      const latDir =
+        Math.abs(dx) > 0.25
+          ? Math.sign(dx)
+          : spaceRight >= spaceLeft
+            ? 1
+            : -1;
+      const yieldFactor = smoothstep01(softZone, minHeroDist * 0.35, dist);
+      pos.x = THREE.MathUtils.clamp(pos.x + latDir * yieldFactor * 2.0, minX, maxX);
+
+      const dx2 = pos.x - heroState.x;
+      const dz2 = pos.z - heroState.z;
+      const d2 = Math.hypot(dx2, dz2);
+      if (d2 < minHeroDist) {
+        const needZ = Math.sqrt(Math.max(0, minHeroDist * minHeroDist - dx2 * dx2));
+        let signZ = dz2 >= 0 ? 1 : -1;
+        if (heroState.z > maxExtentZ - 1.0) signZ = -1;
+        else if (heroState.z < -maxExtentZ + 1.0) signZ = 1;
+        let candZ = heroState.z + signZ * needZ;
+        if (candZ > maxExtentZ || candZ < -maxExtentZ) {
+          candZ = THREE.MathUtils.clamp(heroState.z - signZ * needZ, -maxExtentZ, maxExtentZ);
+        }
+        pos.z = candZ;
+      }
+    }
+  };
+
+  ctx.terrain.isWorldPointVisible = isWorldPointVisible;
+  ctx.terrain.resolveTourCameraOcclusion = resolveTourCameraOcclusion;
+  ctx.terrain.resolveArchitectureCollision = resolveArchitectureCollision;
+  ctx.terrain.resolveWalkCollision = resolveWalkCollision;
+  ctx.terrain.resolveMatafCollisions = resolveMatafCollisions;
+  ctx.terrain.resolveMasaCollisions = resolveMasaCollisions;
+}

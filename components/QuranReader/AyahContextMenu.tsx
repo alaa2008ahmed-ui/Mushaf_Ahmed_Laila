@@ -40,7 +40,7 @@ const AyahContextMenu: React.FC<AyahContextMenuProps> = ({
         }}>
             <div 
                 dir={dir}
-                className={`ayah-context-menu modal-skinned madinah-enlarged-popup ${isLandscape ? 'w-[54%] max-w-[330px] max-h-[85%]' : 'w-full max-w-[325px] max-h-[78dvh]'} rounded-3xl flex flex-col pointer-events-auto overflow-hidden border-0 ${p.isDark ? 'quran-3d-dark' : ''}`} 
+                className={`ayah-context-menu modal-skinned madinah-enlarged-popup settings-3d-adia-scope ${p.isDark ? 'settings-3d-dark quran-3d-dark' : ''} ${isLandscape ? 'w-[54%] max-w-[330px] max-h-[85%]' : 'w-full max-w-[325px] max-h-[78dvh]'} rounded-3xl flex flex-col pointer-events-auto overflow-hidden border-0`} 
                 style={{ 
                     fontFamily: p.fontFamily,
                     backgroundColor: p.modalBg,
@@ -75,9 +75,16 @@ const AyahContextMenu: React.FC<AyahContextMenuProps> = ({
                     </div>
                 </div>
 
-                <div className={`${isLandscape ? 'p-2.5 pt-1.5 pb-3 space-y-2.5' : 'p-3.5 pt-2 pb-4 space-y-4'} overflow-y-auto flex-1 min-h-0 custom-scrollbar`}>
+                <div className={`${isLandscape ? 'p-2.5 pt-1.5 pb-3 space-y-2.5' : 'p-3.5 pt-2 pb-4 space-y-3.5'} overflow-y-auto flex-1 min-h-0 custom-scrollbar`}>
                     {/* Colors Section */}
                     <div className={isLandscape ? "space-y-2.5" : "space-y-3"}>
+                        <div
+                            className={`${isLandscape ? 'p-2.5 rounded-xl' : 'p-3.5 rounded-2xl'} border-0 quran-raised-card`}
+                            style={{
+                                backgroundColor: p.cardBg,
+                                color: p.cardText,
+                            }}
+                        >
                         <div className={`grid grid-cols-3 ${isLandscape ? 'gap-2' : 'gap-3'}`}>
                             {[
                                 { id: 'textColor', label: isEn ? 'Text' : 'النص', icon: <Type size={14} /> },
@@ -134,12 +141,14 @@ const AyahContextMenu: React.FC<AyahContextMenuProps> = ({
                                 );
                             })}
                         </div>
+                        </div>
 
                         {ayahContextColorField && (
                             <div 
                                 className={`${isLandscape ? 'p-2.5 rounded-2xl' : 'p-3.5 rounded-2xl'} border-0 quran-raised-card`}
                                 style={{
-                                    backgroundColor: p.subtleBg,
+                                    backgroundColor: p.cardBg,
+                                    color: p.cardText,
                                 }}
                             >
                                 <div className={`flex justify-between items-center ${isLandscape ? 'mb-1.5' : 'mb-2.5'}`}>

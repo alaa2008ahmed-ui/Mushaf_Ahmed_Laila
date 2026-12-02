@@ -5,9 +5,9 @@ import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { VOICE_CONTROL_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 const VoiceControlPage: React.FC<{ onBack: () => void, onNavigate: (pageId: string) => void }> = ({ onBack, onNavigate }) => {
     const { theme, themeKey, isNightMode, homeThemeVariant } = useTheme();

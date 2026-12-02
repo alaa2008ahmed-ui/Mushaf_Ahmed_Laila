@@ -1,25 +1,26 @@
 import { create } from 'zustand';
 import { App as CapacitorApp } from '@capacitor/app';
-import { RECITERS, SURAH_LIST } from '../data/listenQuranData';
+import { RECITERS, SURAH_LIST } from '../data/listenQuran/listenQuranData';
 import { ARABIC_READERS } from '../components/QuranReader/constants';
 import {
   CACHE_KEY,
   normalizeUrl,
   simplifyName,
   getAvailableSurahsForReader,
-} from '../utils/listenQuranUtils';
+} from '../utils/quran/listenQuranUtils';
 import { useAudioStore } from './useAudioStore';
 import {
   registerListenInterruptionHandlers,
   clearAllListenInterruptions,
   acquireListenInterruption,
   releaseListenInterruption,
-} from '../utils/listenAudioCoordinator';
+} from '../utils/audio/listenAudioCoordinator';
 import {
   setNativeQuranPlaybackActive,
   addNativeQuranStopListener,
   addNativeAdhanStateListener,
-} from '../utils/silentMode';
+} from '../utils/notifications/silentMode';
+import { getEffectiveNotificationLanguage } from '../utils/notifications/appNotificationSettings';
 
 export const LISTEN_STORAGE_KEY = 'listen_quran_state_v7';
 export const FLOATING_LISTEN_BTN_ENABLED_KEY = 'listen_floating_btn_enabled';
@@ -294,7 +295,8 @@ const syncMediaSessionAndNativeService = (
   }
 
   // 2. Sync Android native MediaPlayback Foreground Service so minimizing keeps playing
-  setNativeQuranPlaybackActive(activePlaying, surahName, reciterName, isArabic).catch(
+  const isNotifArabic = getEffectiveNotificationLanguage(isArabic ? 'ar' : 'en') === 'ar';
+  setNativeQuranPlaybackActive(activePlaying, surahName, reciterName, isNotifArabic).catch(
     () => {}
   );
 };

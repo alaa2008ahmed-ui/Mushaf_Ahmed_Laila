@@ -3,13 +3,13 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { usePrayerTimes, getCalculationParams } from '../context/PrayerTimesContext';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { showGlobalAppToast } from '../utils/appNotificationSettings';
-import { getCalculator3DStyles } from '../utils/calculator3DStyles';
+import { showGlobalAppToast } from '../utils/notifications/appNotificationSettings';
+import { getCalculator3DStyles } from '../utils/styles/calculator3DStyles';
 import { 
     CALCULATION_METHOD_OPTIONS, 
     ASR_MADHAB_OPTIONS, 
     HIGH_LATITUDE_RULE_OPTIONS
-} from '../data/prayerTimesData';
+} from '../data/prayerAndApp/prayerTimesData';
 
 interface PrayerCalculationSettingsProps {
     onBack: () => void;

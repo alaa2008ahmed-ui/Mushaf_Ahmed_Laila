@@ -51,6 +51,7 @@
     "@kazishariar/hisnul-muslim-data": "^1.0.2",
     "@tailwindcss/typography": "^0.5.19",
     "@types/express": "^5.0.6",
+    "@types/three": "^0.187.0",
     "adhan": "^4.4.3",
     "capacitor-voice-recorder": "^7.0.6",
     "clsx": "^2.1.1",
@@ -66,6 +67,7 @@
     "jszip": "^3.10.2",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.577.0",
+    "maplibre-gl": "^6.19.0",
     "moment-hijri": "^3.0.0",
     "motion": "^12.38.0",
     "qrcode": "^1.5.4",
@@ -77,6 +79,7 @@
     "react-virtuoso": "^4.18.4",
     "suncalc": "^1.9.0",
     "tailwind-merge": "^3.5.0",
+    "three": "^0.187.0",
     "tsx": "^4.23.15",
     "zustand": "^5.0.11"
   },

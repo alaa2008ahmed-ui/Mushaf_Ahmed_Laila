@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { RefreshCw } from 'lucide-react';
-import { getCalculator3DStyles } from '../../utils/calculator3DStyles';
+import { getCalculator3DStyles } from '../../utils/styles/calculator3DStyles';
 
 const ZakatCalculator: React.FC = () => {
     const { theme, themeKey, isNightMode, homeThemeVariant } = useTheme();

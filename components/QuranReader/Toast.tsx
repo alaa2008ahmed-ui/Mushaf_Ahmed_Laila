@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { showGlobalAppToast } from '../../utils/appNotificationSettings';
+import { showGlobalAppToast } from '../../utils/notifications/appNotificationSettings';
 
 interface ToastProps {
     message: string;

@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { tPrayer } from '../../utils/prayerTimesTranslations';
+import { tPrayer } from '../../utils/prayerAndWorship/prayerTimesTranslations';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import {
     searchLocalLocations,
     searchOnlineLocations,
     mergeLocationResults,
     LocationSearchSuggestion
-} from '../../utils/locationSearchService';
+} from '../../services/locationSearchService';
 import { Search, MapPin, Globe2, Building2, X, Loader2 } from 'lucide-react';
 
 interface PrayerTimesDateSearchProps {

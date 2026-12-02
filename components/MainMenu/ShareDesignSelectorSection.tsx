@@ -7,9 +7,11 @@ import {
   ShareDesignId,
   getSelectedShareDesign,
   setSelectedShareDesign,
-} from '../../utils/shareAsImage';
-import { SHARE_DESIGN_CHANGE_EVENT, ShareDesignMeta } from '../../utils/shareCardDesigns';
-import { showGlobalAppToast } from '../../utils/appNotificationSettings';
+} from '../../utils/share/shareAsImage';
+import { SHARE_DESIGN_CHANGE_EVENT, ShareDesignMeta } from '../../utils/share/shareCardDesigns';
+import { isScenicShareDesignId } from '../../utils/share/shareCardDesignsScenic';
+import { isBreathtakingShareDesignId } from '../../utils/share/shareCardDesignsBreathtaking';
+import { showGlobalAppToast } from '../../utils/notifications/appNotificationSettings';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -21,7 +23,7 @@ interface ShareDesignSelectorSectionProps {
 
 const THUMB_RENDER_SCALE = 0.2; // 216x384 (>2.3x retina for 80-91px cards)
 const FULL_PREVIEW_RENDER_SCALE = 1; // Crisp 1080x1920 fullscreen preview
-const THUMB_LS_PREFIX = 'share_design_thumbs_v7_';
+const THUMB_LS_PREFIX = 'share_design_thumbs_v8_';
 
 const thumbCache = new Map<string, string>();
 const fullPreviewCache = new Map<string, string>();
@@ -190,9 +192,25 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
 }) => {
   const { theme, themeKey, isNightMode: ctxNightMode, homeThemeVariant } = useTheme();
   const [selectedId, setSelectedId] = useState<ShareDesignId>(() => getSelectedShareDesign());
+  const [designFilter, setDesignFilter] = useState<'all' | 'scenic' | 'breathtaking' | 'islamic'>('all');
   const [thumbs, setThumbs] = useState<Record<string, string>>(() => getCachedThumbsSnapshot(isEn));
   const [zoomedIndex, setZoomedIndex] = useState<number | null>(null);
   const [fullPreviews, setFullPreviews] = useState<Record<string, string>>({});
+
+  const visibleDesigns = React.useMemo(() => {
+    if (designFilter === 'scenic') {
+      return SHARE_CARD_DESIGNS.filter((d) => isScenicShareDesignId(d.id));
+    }
+    if (designFilter === 'breathtaking') {
+      return SHARE_CARD_DESIGNS.filter((d) => isBreathtakingShareDesignId(d.id));
+    }
+    if (designFilter === 'islamic') {
+      return SHARE_CARD_DESIGNS.filter(
+        (d) => !isScenicShareDesignId(d.id) && !isBreathtakingShareDesignId(d.id)
+      );
+    }
+    return SHARE_CARD_DESIGNS;
+  }, [designFilter]);
 
   const isNightActive = Boolean(isNightMode || ctxNightMode);
   const isBlackTheme =
@@ -301,6 +319,12 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
       if (settleTimer !== null) window.clearTimeout(settleTimer);
     };
   }, [selectedId, isEn, centerSelectedStripItem]);
+
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    strip.scrollTo({ left: 0, behavior: 'auto' });
+  }, [designFilter]);
 
   // Hydrate immediately and pre-warm thumbnails as soon as Settings mounts (before user taps Share Designs)
   useEffect(() => {
@@ -653,10 +677,35 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
           >
             {isEn ? 'Share Designs' : 'تصاميم المشاركه'}
           </h3>
+          <div className="flex items-center gap-1 flex-nowrap w-full overflow-x-auto no-scrollbar">
+            {([
+              { id: 'all', label: isEn ? 'All' : 'الكل' },
+              { id: 'scenic', label: isEn ? 'Landscapes' : 'مناظر طبيعية' },
+              { id: 'breathtaking', label: isEn ? 'Breathtaking Views' : 'مناظر خلابة' },
+              { id: 'islamic', label: isEn ? 'Islamic Art' : 'زخارف إسلامية' },
+            ] as const).map((tab) => {
+              const active = designFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setDesignFilter(tab.id)}
+                  className="px-1.5 sm:px-2.5 py-1 rounded-xl text-[9.5px] sm:text-[11px] font-extrabold border cursor-pointer transition-all active:scale-95 whitespace-nowrap shrink-0"
+                  style={{
+                    backgroundColor: active ? themeAccentColor : surfaceBg,
+                    color: active ? '#FFFFFF' : textPrimary,
+                    borderColor: active ? themeAccentColor : dividerColor,
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
           <div className="app-3d-divider" />
         </div>
 
-        {/* Inner 3D Card containing the Horizontal Showcase Strip of all 10 Islamic Share Card Designs */}
+        {/* Inner 3D Card containing the 2-Row Compact Preview Grid of Share Card Designs */}
         <div className="mt-3 p-2.5 sm:p-3 rounded-2xl white-3d-card-btn shadow-xs border-0 hover:!transform-none active:!transform-none">
             <div
               ref={stripRef}
@@ -669,10 +718,12 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
               onWheel={() => {
                 userTouchedStripRef.current = true;
               }}
-              className="flex items-stretch gap-2.5 overflow-x-auto py-0.5 px-0.5 no-scrollbar snap-x snap-mandatory"
+              className="grid grid-rows-2 grid-flow-col auto-cols-[54px] sm:auto-cols-[62px] gap-2 overflow-x-auto py-0.5 px-0.5 no-scrollbar snap-x snap-mandatory"
               dir={isEn ? 'ltr' : 'rtl'}
             >
-            {SHARE_CARD_DESIGNS.map((design, idx) => {
+            {visibleDesigns.map((design) => {
+              const globalIdx = SHARE_CARD_DESIGNS.findIndex((d) => d.id === design.id);
+              const idx = globalIdx >= 0 ? globalIdx : 0;
               const isSelected = selectedId === design.id;
               const thumbUrl = thumbs[design.id];
 
@@ -682,7 +733,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                   ref={(el) => {
                     stripItemRefs.current[design.id] = el;
                   }}
-                  className="snap-center shrink-0 w-[80px] sm:w-[91px] flex flex-col"
+                  className="snap-center w-full flex flex-col"
                 >
                   <div
                     role="button"
@@ -698,7 +749,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                         setZoomedIndex(idx);
                       }
                     }}
-                    className={`relative w-full p-1 rounded-xl transition-all cursor-pointer white-3d-card-btn ${
+                    className={`relative w-full p-0.5 rounded-lg transition-all cursor-pointer white-3d-card-btn ${
                       isSelected ? 'ring-2 ring-offset-1' : ''
                     }`}
                     style={
@@ -711,9 +762,9 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                     aria-pressed={isSelected}
                     aria-label={isEn ? design.nameEn : design.nameAr}
                   >
-                    {/* 9:16 Live Canvas Preview Thumbnail (50% compact size) */}
+                    {/* 9:16 Compact Canvas Preview Thumbnail */}
                     <div
-                      className="relative w-full aspect-[9/16] rounded-lg overflow-hidden shadow-inner flex items-center justify-center"
+                      className="relative w-full aspect-[9/16] rounded-md overflow-hidden shadow-inner flex items-center justify-center"
                       style={{
                         background: `linear-gradient(155deg, ${design.previewColors[0]} 0%, ${design.previewColors[1]} 55%, ${design.previewColors[2]} 100%)`,
                       }}
@@ -728,21 +779,21 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                           decoding="sync"
                         />
                       ) : (
-                        <Sparkles className="w-4 h-4 opacity-60 animate-pulse" />
+                        <Sparkles className="w-3.5 h-3.5 opacity-60 animate-pulse" />
                       )}
 
                       {/* Active Checkmark Badge */}
                       {isSelected && (
                         <span
-                          className={`prayer-done-badge absolute top-1.5 ${
-                            isEn ? 'right-1.5' : 'left-1.5'
-                          } w-5 h-5 rounded-full flex items-center justify-center shadow-md`}
+                          className={`prayer-done-badge absolute top-1 ${
+                            isEn ? 'right-1' : 'left-1'
+                          } w-4 h-4 rounded-full flex items-center justify-center shadow-md`}
                           style={{
                             backgroundColor: isNightMode ? '#10b981' : themeAccentColor,
                             color: '#FFFFFF',
                           }}
                         >
-                          <Check size={11} strokeWidth={3} />
+                          <Check size={9} strokeWidth={3} />
                         </span>
                       )}
                     </div>

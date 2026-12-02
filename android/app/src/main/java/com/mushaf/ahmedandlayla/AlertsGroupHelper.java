@@ -93,7 +93,10 @@ public class AlertsGroupHelper {
             }
 
             SharedPreferences prefs = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-            String appLang = prefs.getString("app_language", "ar");
+            String notifLockLang = prefs.getString("notification_lock_lang", null);
+            String appLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+                ? notifLockLang.trim()
+                : prefs.getString("app_language", "ar");
             boolean isArabic = !"en".equalsIgnoreCase(appLang);
 
             // --- 1. Manage Prayer Alerts Card Summary (Card 2: ID 8980) ---

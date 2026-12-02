@@ -1,9 +1,9 @@
 import React from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { HISN_ALMUSLIM_CATEGORIES, HISN_ALMUSLIM_DATA } from '../../data/hisnAlmuslimData';
-import { HISN_CATEGORIES_EN, HISN_ITEMS_EN } from '../../data/hisnAlmuslimTranslationsEn';
-import { getModernFlatTokens, hexToRgba } from '../../utils/flatDesignTokens';
+import { HISN_ALMUSLIM_CATEGORIES, HISN_ALMUSLIM_DATA } from '../../data/adhkarAndDuas/hisnAlmuslimData';
+import { HISN_CATEGORIES_EN, HISN_ITEMS_EN } from '../../data/adhkarAndDuas/hisnAlmuslimTranslationsEn';
+import { getModernFlatTokens, hexToRgba } from '../../utils/styles/flatDesignTokens';
 
 interface CategoryListProps {
     onSelectCategory: (category: any) => void;

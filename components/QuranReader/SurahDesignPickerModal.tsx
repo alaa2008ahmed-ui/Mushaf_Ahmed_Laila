@@ -91,7 +91,7 @@ const SurahDesignPickerModal: FC<SurahDesignPickerModalProps> = ({
                         style={{ backgroundColor: p.headerBg }}
                     >
                         <div className="flex items-center gap-2.5">
-                            <span className={`${isLandscape ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
+                            <span className={`quran-modal-header-title ${isLandscape ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
                                 {isEn ? "Page Frame & Header Design" : "إطارات وزخارف ورأس الصفحة"}
                             </span>
                             <span 

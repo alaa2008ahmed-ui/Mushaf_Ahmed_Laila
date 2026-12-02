@@ -1,31 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import { Check, Smartphone, AppWindow, ShieldCheck, Zap } from 'lucide-react';
-import { toArabic, THEMES, isDarkQuranTheme } from './constants';
-import { getMadinahThemePalette } from './MadinahFrameSVG';
+import { toArabic, THEMES } from './constants';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 import { IslamicTimePickerModal } from '../Common/IslamicTimePickerModal';
 import { usePrayerTimes } from '../../context/PrayerTimesContext';
 import PrayerAlertVolumeSlider from '../PrayerTimes/PrayerAlertVolumeSlider';
-import { setupNotifications } from '../../utils/notifications';
+import { setupNotifications } from '../../utils/notifications/notifications';
 import { useNotificationSettings, PhoneNotificationSettings } from '../../hooks/useNotificationSettings';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { syncWidgetThemeColors } from '../../utils/widgetUtils';
+import { syncWidgetThemeColors } from '../../utils/notifications/widgetUtils';
 import { WidgetDesignPreview } from '../PrayerTimes/WidgetDesignPreview';
 import { Preferences } from '@capacitor/preferences';
 import { Capacitor } from '@capacitor/core';
 import NotificationToneSelector, { NotificationToneState } from '../PrayerTimes/NotificationToneSelector';
-import { getActiveNotificationTone, setActiveNotificationTone } from '../../utils/prayerTimesUtils';
+import { getActiveNotificationTone, setActiveNotificationTone } from '../../utils/prayerAndWorship/prayerTimesUtils';
 import {
   setNativePersistentNotificationEnabled,
   checkNativeBatteryOptimization,
-  requestNativeBatteryOptimization
-} from '../../utils/silentMode';
+  requestNativeBatteryOptimization,
+  setNativeNotificationLanguage
+} from '../../utils/notifications/silentMode';
 import {
     getAppNotificationSettings,
     saveAppNotificationSettings,
     APP_NOTIFICATION_CHANGE_EVENT,
-    AppNotificationSettings
-} from '../../utils/appNotificationSettings';
+    AppNotificationSettings,
+    NOTIFICATION_LOCK_LANG_KEY,
+    NOTIFICATION_LOCK_LANG_CHANGE_EVENT,
+    getNotificationLockLanguage
+} from '../../utils/notifications/appNotificationSettings';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 
 const toEnglishDigits = (val: string | number): string =>
@@ -200,32 +204,25 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
 
     const { theme, themeKey, homeThemeVariant, isNightMode } = useTheme();
     const activeReaderTheme = isFromQuranReader ? (propCurrentTheme || THEMES.black) : null;
-    const readerPalette = activeReaderTheme ? getMadinahThemePalette(activeReaderTheme) : null;
-    const readerIsDark = activeReaderTheme ? isDarkQuranTheme(activeReaderTheme) : false;
-    const readerIsDeepBlack = activeReaderTheme?.id === 'deep_black';
+    const readerModalPalette = activeReaderTheme ? resolveQuranModalPalette(activeReaderTheme) : null;
+    const readerIsDark = readerModalPalette ? readerModalPalette.isDark : false;
     const isBlackTheme = isFromQuranReader
         ? readerIsDark
         : (themeKey === 'deep_black' || theme?.bgColor === '#000000' || theme?.name === 'اسود' || theme?.name === 'black');
 
     const themeStyles = (() => {
-        if (isFromQuranReader && activeReaderTheme && readerPalette) {
-            const accent = readerIsDeepBlack
-                ? '#e4e4e7'
-                : (readerPalette.primary || activeReaderTheme?.accent || '#b45309');
-            const selectedBg = readerIsDeepBlack ? '#3f3f46' : accent;
-            const selectedText = isNotifHexDark(selectedBg) ? '#ffffff' : '#09090b';
+        if (isFromQuranReader && readerModalPalette) {
+            const accent = readerModalPalette.headerAccent;
             return {
-                modalBg: readerPalette.frameBg,
-                modalText: readerIsDark ? '#f8fafc' : readerPalette.bannerText,
-                cardBg: readerIsDark
-                    ? (activeReaderTheme?.cardBg && !activeReaderTheme.cardBg.startsWith('rgba') ? activeReaderTheme.cardBg : '#141418')
-                    : (readerPalette.cartoucheFill || '#ffffff'),
+                modalBg: readerModalPalette.modalBg,
+                modalText: readerModalPalette.modalText,
+                cardBg: readerModalPalette.cardBg,
                 cardBorder: readerIsDark ? 'rgba(255, 255, 255, 0.16)' : `${accent}44`,
-                text: readerIsDark ? '#f8fafc' : readerPalette.bannerText,
-                subtext: readerIsDark ? '#a1a1aa' : readerPalette.metaText,
-                accent: accent,
-                btnBg: selectedBg,
-                btnText: selectedText
+                text: readerModalPalette.cardText,
+                subtext: readerModalPalette.mutedText,
+                accent: readerModalPalette.selectedBg,
+                btnBg: readerModalPalette.selectedBg,
+                btnText: readerModalPalette.selectedText
             };
         }
         if (isBlackTheme || themeKey === 'deep_black') {
@@ -344,6 +341,9 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
         return (saved === 'ar' || saved === 'en') ? saved : null;
     });
 
+    // Phone notifications language lock: 'ar' | 'en' | null (both disabled by default -> follow app language)
+    const [notifLockLang, setNotifLockLang] = useState<'ar' | 'en' | null>(() => getNotificationLockLanguage());
+
     // Widget theme lock: boolean (disabled / false by default)
     const [widgetLockTheme, setWidgetLockTheme] = useState<boolean>(() => {
         return localStorage.getItem('widget_lock_theme') === 'true';
@@ -396,6 +396,35 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
             showToast(isEn ? 'Widgets follow app language' : 'لغة الودجت تتبع لغة التطبيق');
         }
         window.dispatchEvent(new CustomEvent('widget-settings-changed'));
+    };
+
+    const applyNotificationLanguageLock = async (next: 'ar' | 'en' | null) => {
+        setNotifLockLang(next);
+        if (next) {
+            localStorage.setItem(NOTIFICATION_LOCK_LANG_KEY, next);
+            await Preferences.set({ key: NOTIFICATION_LOCK_LANG_KEY, value: next }).catch(() => {});
+            showToast(next === 'ar'
+                ? (isEn ? 'Notifications locked to Arabic' : 'تم تثبيت لغة الإشعارات: العربية')
+                : (isEn ? 'Notifications locked to English' : 'تم تثبيت لغة الإشعارات: الإنجليزية')
+            );
+        } else {
+            localStorage.removeItem(NOTIFICATION_LOCK_LANG_KEY);
+            await Preferences.remove({ key: NOTIFICATION_LOCK_LANG_KEY }).catch(() => {});
+            showToast(isEn ? 'Notifications follow app language' : 'لغة الإشعارات تتبع لغة التطبيق');
+        }
+        window.dispatchEvent(new CustomEvent(NOTIFICATION_LOCK_LANG_CHANGE_EVENT));
+        await setNativeNotificationLanguage(next).catch(() => {});
+        setupNotifications(phoneSettings).catch(() => {});
+    };
+
+    const handleToggleNotificationArabic = async () => {
+        const next = notifLockLang === 'ar' ? null : 'ar';
+        await applyNotificationLanguageLock(next);
+    };
+
+    const handleToggleNotificationEnglish = async () => {
+        const next = notifLockLang === 'en' ? null : 'en';
+        await applyNotificationLanguageLock(next);
     };
 
     const handleToggleWidgetTheme = async () => {
@@ -565,8 +594,8 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                     ? '#881337' 
                     : '#b45309')));
 
-    const notifPageBg = isFromQuranReader && readerPalette
-        ? readerPalette.frameBg
+    const notifPageBg = isFromQuranReader && readerModalPalette
+        ? readerModalPalette.modalBg
         : (isBlackTheme 
             ? '#000000' 
             : (theme?.bgColor && theme.bgColor.toLowerCase() !== '#ffffff' 
@@ -579,9 +608,9 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             ? '#FFF1F2' 
                             : '#FEF9C3')))));
 
-    const topBarBg = isFromQuranReader && readerPalette ? readerPalette.frameBg : themeTopBarBg;
-    const topBarText = isFromQuranReader && readerPalette
-        ? (readerIsDark ? '#f8fafc' : readerPalette.bannerText)
+    const topBarBg = isFromQuranReader && readerModalPalette ? readerModalPalette.modalBg : themeTopBarBg;
+    const topBarText = isFromQuranReader && readerModalPalette
+        ? readerModalPalette.headerAccent
         : undefined;
 
     const cardSurfaceBg = isFromQuranReader
@@ -593,21 +622,21 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     const cardSubTextColor = isFromQuranReader
         ? themeStyles.subtext
         : (isBlackTheme ? '#a1a1aa' : '#475569');
-    const innerBtnBg = isFromQuranReader
-        ? (readerIsDark ? '#18181b' : '#ffffff')
+    const innerBtnBg = isFromQuranReader && readerModalPalette
+        ? readerModalPalette.closeBg
         : (isBlackTheme ? '#27272a' : '#f8fafc');
     const checkCircleOffBg = isBlackTheme ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
     const checkIconColor = isFromQuranReader
         ? themeStyles.btnText
         : (isBlackTheme ? '#000000' : '#ffffff');
 
-    const readerCssVars: React.CSSProperties = isFromQuranReader && readerPalette
+    const readerCssVars: React.CSSProperties = isFromQuranReader && readerModalPalette
         ? ({
               '--qr-bg': notifPageBg,
-              '--qr-modal-bg': topBarBg,
-              '--qr-modal-text': topBarText,
-              '--qr-header-bg': topBarBg,
-              '--qr-header-text': topBarText,
+              '--qr-modal-bg': notifPageBg,
+              '--qr-modal-text': readerModalPalette.modalText,
+              '--qr-header-bg': readerModalPalette.headerBg,
+              '--qr-header-text': readerModalPalette.headerAccent,
               '--qr-text': cardTextColor,
               '--qr-card-bg': cardSurfaceBg,
               '--qr-card-text': cardTextColor,
@@ -615,15 +644,17 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
               '--qr-accent-text': themeStyles.btnText,
               '--qr-flat-accent': themeStyles.accent,
               '--qr-flat-surface': cardSurfaceBg,
-              '--qr-flat-border-strong': readerIsDark ? 'rgba(255, 255, 255, 0.28)' : `${themeStyles.accent}99`,
-              '--qr-flat-border-subtle': readerIsDark ? 'rgba(255, 255, 255, 0.16)' : `${themeStyles.accent}44`,
+              '--qr-flat-border-strong': readerIsDark ? 'rgba(255, 255, 255, 0.28)' : `${readerModalPalette.headerAccent}99`,
+              '--qr-flat-border-subtle': readerIsDark ? 'rgba(255, 255, 255, 0.16)' : `${readerModalPalette.headerAccent}44`,
               '--madinah-menu-bg': notifPageBg,
-              '--madinah-topbar-bg': topBarBg,
+              '--madinah-topbar-bg': notifPageBg,
               '--madinah-menu-surface': cardSurfaceBg,
-              '--madinah-menu-text': topBarText,
-              '--madinah-menu-border': themeStyles.accent,
-              '--madinah-menu-border-strong': readerIsDark ? 'rgba(255, 255, 255, 0.28)' : `${themeStyles.accent}99`,
-              '--madinah-menu-border-subtle': readerIsDark ? 'rgba(255, 255, 255, 0.16)' : `${themeStyles.accent}44`,
+              '--madinah-menu-header-bg': readerModalPalette.headerBg,
+              '--madinah-menu-text': cardTextColor,
+              '--madinah-menu-icon-text': readerModalPalette.headerAccent,
+              '--madinah-menu-border': readerModalPalette.headerAccent,
+              '--madinah-menu-border-strong': readerIsDark ? 'rgba(255, 255, 255, 0.28)' : `${readerModalPalette.headerAccent}99`,
+              '--madinah-menu-border-subtle': readerIsDark ? 'rgba(255, 255, 255, 0.16)' : `${readerModalPalette.headerAccent}44`,
               '--madinah-menu-accent': themeStyles.accent,
           } as React.CSSProperties)
         : {};
@@ -651,9 +682,9 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                 <div className="pt-2.5 px-3 pb-1.5 shrink-0">
                     <div
                         className="py-1.5 px-3 rounded-xl flex items-center justify-between gap-2 quran-raised-card border-0"
-                        style={{ backgroundColor: isFromQuranReader ? topBarBg : cardSurfaceBg, color: isFromQuranReader ? topBarText : cardTextColor }}
+                        style={{ backgroundColor: isFromQuranReader && readerModalPalette ? readerModalPalette.headerBg : cardSurfaceBg, color: isFromQuranReader ? topBarText : cardTextColor }}
                     >
-                        <h1 className="text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif" }}>
+                        <h1 className="quran-modal-header-title text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif", color: isFromQuranReader ? topBarText : cardTextColor }}>
                             {activeTab === 'app' ? (isEn ? 'App Notifications' : 'إشعارات التطبيق') : (phoneTabTitle || (isEn ? 'Phone Notifications' : 'إشعارات الهاتف'))}
                         </h1>
                         <button
@@ -693,7 +724,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                         {/* Title in center */}
                         <div className="text-center px-12 min-w-0">
                             <h1
-                                className="app-top-bar__title text-lg sm:text-xl font-cairo truncate"
+                                className="app-top-bar__title quran-modal-header-title text-lg sm:text-xl font-cairo truncate"
                                 style={isFromQuranReader ? { color: topBarText, fontFamily: "'Cairo', sans-serif" } : { fontFamily: "'Cairo', sans-serif" }}
                             >
                                 {activeTab === 'app' ? (isEn ? 'App Notifications' : 'إشعارات التطبيق') : (phoneTabTitle || (isEn ? 'Phone Notifications' : 'إشعارات الهاتف'))}
@@ -780,6 +811,16 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                                 <PrayerAlertVolumeSlider 
                                     volume={alertVolume}
                                     onChange={(val) => setAlertVolume(val)}
+                                    currentTonePath={(() => {
+                                        const tones = config?.tones;
+                                        if (tones) {
+                                            for (const key of ['dhuhr', 'fajr', 'asr', 'maghrib', 'isha']) {
+                                                const data = tones[key]?.data;
+                                                if (data && data !== 'none') return data;
+                                            }
+                                        }
+                                        return '/assets/audio/takbeer1.mp3';
+                                    })()}
                                     primaryColor={themeStyles.accent}
                                     secondaryColor={themeStyles.subtext}
                                     cardBorderColor={themeStyles.cardBorder}
@@ -924,6 +965,55 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                                             }}
                                         >
                                             {widgetLockLang === 'en' && <Check className="w-3 h-3 stroke-[3] quran-3d-icon" />}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Phone Notifications Language Section */}
+                            <div className="space-y-2.5 pt-1 overflow-visible">
+                                <h4 className="font-bold text-xs sm:text-sm opacity-90 flex items-center gap-2 px-1" style={{ color: themeStyles.accent }}>
+                                    <span>{isEn ? 'Phone Notifications Language' : 'لغة إشعارات الهاتف'}</span>
+                                </h4>
+
+                                <div className="grid grid-cols-2 gap-3 overflow-visible">
+                                    <div
+                                        onClick={handleToggleNotificationArabic}
+                                        className="py-3 px-3.5 rounded-2xl transition-all cursor-pointer flex items-center justify-between gap-2 app-page-card tasbeeh-pressable border-0"
+                                        style={{ 
+                                            backgroundColor: cardSurfaceBg, 
+                                            color: cardTextColor
+                                        }}
+                                    >
+                                        <span className="font-bold text-xs" style={{ color: cardTextColor }}>{isEn ? 'Lock Arabic' : 'تثبيت العربية'}</span>
+                                        <div 
+                                            className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors shrink-0 app-3d-checkbox ${notifLockLang === 'ar' ? 'app-3d-checkbox-checked' : ''}`}
+                                            style={{
+                                                backgroundColor: notifLockLang === 'ar' ? themeStyles.accent : checkCircleOffBg,
+                                                color: notifLockLang === 'ar' ? checkIconColor : 'transparent'
+                                            }}
+                                        >
+                                            {notifLockLang === 'ar' && <Check className="w-3 h-3 stroke-[3] quran-3d-icon" />}
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        onClick={handleToggleNotificationEnglish}
+                                        className="py-3 px-3.5 rounded-2xl transition-all cursor-pointer flex items-center justify-between gap-2 app-page-card tasbeeh-pressable border-0"
+                                        style={{ 
+                                            backgroundColor: cardSurfaceBg, 
+                                            color: cardTextColor
+                                        }}
+                                    >
+                                        <span className="font-bold text-xs" style={{ color: cardTextColor }}>{isEn ? 'Lock English' : 'تثبيت الإنجليزية'}</span>
+                                        <div 
+                                            className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors shrink-0 app-3d-checkbox ${notifLockLang === 'en' ? 'app-3d-checkbox-checked' : ''}`}
+                                            style={{
+                                                backgroundColor: notifLockLang === 'en' ? themeStyles.accent : checkCircleOffBg,
+                                                color: notifLockLang === 'en' ? checkIconColor : 'transparent'
+                                            }}
+                                        >
+                                            {notifLockLang === 'en' && <Check className="w-3 h-3 stroke-[3] quran-3d-icon" />}
                                         </div>
                                     </div>
                                 </div>

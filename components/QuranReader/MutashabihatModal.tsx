@@ -16,11 +16,11 @@ import {
   MutashabihGroup,
   getMutashabihatForAyah,
   cleanSingleWord
-} from '../../data/mutashabihatData';
+} from '../../data/quran/mutashabihatData';
 import { useLanguage } from '../../context/LanguageContext';
 import { SURAH_NAMES_AR, SURAH_NAMES_EN, toArabic } from './constants';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 
 interface MutashabihatModalProps {
@@ -256,7 +256,7 @@ const MutashabihatModal: React.FC<MutashabihatModalProps> = React.memo(({
           >
             <div className="flex flex-col min-w-0 text-start">
               <div className="flex items-center gap-2 min-w-0">
-                <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
+                <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
                   {isEn ? "Verse Concordance & Mutashabihat" : "المتشابهات اللفظية والنظائر"}
                 </span>
                 {activeGroup.verses.length > 0 && (

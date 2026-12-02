@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { toEnglishNumerals } from '../utils/tasbeehUtils';
-import { DEFAULT_PHRASES } from '../data/tasbeehData';
+import { toEnglishNumerals } from '../utils/prayerAndWorship/tasbeehUtils';
+import { DEFAULT_PHRASES } from '../data/adhkarAndDuas/tasbeehData';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import TasbeehHeader from '../components/Tasbeeh/TasbeehHeader';
 import TasbeehControls from '../components/Tasbeeh/TasbeehControls';
@@ -10,11 +10,11 @@ import TasbeehCounter from '../components/Tasbeeh/TasbeehCounter';
 import ThreeDButton from '../components/Tasbeeh/ThreeDButton';
 import TasbeehModals from '../components/Tasbeeh/TasbeehModals';
 import { Check } from 'lucide-react';
-import { tTasbeeh } from '../utils/tasbeehTranslations';
+import { tTasbeeh } from '../utils/prayerAndWorship/tasbeehTranslations';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { TASBEEH_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 const PHRASES_STORAGE_KEY = 'mushaf_user_tasbeeh_phrases';
 const SETTINGS_STORAGE_KEY = 'mushaf_tasbeeh_settings';

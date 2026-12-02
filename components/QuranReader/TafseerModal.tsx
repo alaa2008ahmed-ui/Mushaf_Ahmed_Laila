@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Volume2, VolumeX, Copy, Check, Share2, ZoomIn, ChevronDown, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 import { toArabic } from './constants';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 
@@ -188,7 +188,7 @@ const TafseerModal: React.FC<TafseerModalProps> = ({
                         style={{ backgroundColor: p.headerBg }}
                     >
                         <div className="flex flex-col min-w-0 text-start">
-                            <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
+                            <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
                                 {badgeCategoryTitle}
                             </span>
                             {sourceSubTitle && (

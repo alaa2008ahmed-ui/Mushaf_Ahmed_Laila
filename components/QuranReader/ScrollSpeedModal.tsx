@@ -80,7 +80,7 @@ const ScrollSpeedModal: FC<ScrollSpeedModalProps> = ({
                             backgroundColor: p.headerBg,
                         }}
                     >
-                        <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
+                        <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
                             {isEn ? 'Auto-Scroll Speed (Minutes)' : 'وقت التمرير (بالدقائق)'}
                         </span>
                         <button

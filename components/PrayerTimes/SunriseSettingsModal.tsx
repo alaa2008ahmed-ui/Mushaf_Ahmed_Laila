@@ -5,12 +5,12 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { SunriseAlertsConfig, DEFAULT_SUNRISE_ALERTS } from '../../context/PrayerTimesContext';
-import { tPrayer } from '../../utils/prayerTimesTranslations';
-import { applyOffset, formatTime12_EN } from '../../utils/prayerTimesUtils';
+import { tPrayer } from '../../utils/prayerAndWorship/prayerTimesTranslations';
+import { applyOffset, formatTime12_EN } from '../../utils/prayerAndWorship/prayerTimesUtils';
 import { CommunitySpotlightGuide, getGuideSeen } from '../Community/CommunitySpotlightGuide';
 import { SUNRISE_SETTINGS_MODAL_STEPS } from '../Community/communityTourSteps';
 import { IslamicTimePickerModal } from '../Common/IslamicTimePickerModal';
-import { useShowPageGuides } from '../../utils/guideManager';
+import { useShowPageGuides } from '../../utils/app/guideManager';
 
 interface SunriseSettingsModalProps {
     isOpen: boolean;

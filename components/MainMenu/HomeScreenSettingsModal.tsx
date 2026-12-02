@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { BookCheck, Sparkles, Presentation } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { getTawafCounterState, saveTawafCounterState, subscribeTawafCounter, TawafCounterState } from '../../utils/tawafCounterStorage';
+import { getTawafCounterState, saveTawafCounterState, subscribeTawafCounter, TawafCounterState } from '../../utils/prayerAndWorship/tawafCounterStorage';
 import NotificationSettingsModal from '../QuranReader/NotificationSettingsModal';
 import SettingsModal from '../QuranReader/SettingsModal';
 import FontSelectModal from '../QuranReader/FontSelectModal';
@@ -15,16 +15,18 @@ import ApprovedSourcesModal from './ApprovedSourcesModal';
 import WhatsNewModal from './WhatsNewModal';
 import InteractiveAppTourModal from './InteractiveAppTourModal';
 import ShareDesignSelectorSection from './ShareDesignSelectorSection';
-import { READERS, ARABIC_READERS, MEMORIZATION_READERS, SURAH_INFO, THEMES, DEFAULT_SETTINGS, getValidReaderForMode } from '../QuranReader/constants';
+import SmartEngineSettingsSection from './SmartEngineSettingsSection';
+import { READERS, ARABIC_READERS, MEMORIZATION_READERS, SURAH_INFO, THEMES, DEFAULT_SETTINGS, getValidReaderForMode, normalizeQuranFontId } from '../QuranReader/constants';
 import { QuranDownloadModal, TafsirDownloadModal } from '../QuranReader/DownloadModals';
-import { quranData as rawQuranData } from '../../utils/quranData';
-import { RECITERS, SURAH_LIST } from '../../data/listenQuranData';
-import { getQuranThemeIdForLayout } from '../../utils/quranThemeHelper';
+import { quranData as rawQuranData } from '../../utils/quran/quranData';
+import { RECITERS, SURAH_LIST } from '../../data/listenQuran/listenQuranData';
+import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
 import { normalizeMadinahFrameDesign, getSurahHeaderDesignForFrame } from '../QuranReader/madinahFrameDesigns';
-import { syncClusterSettings, getMadinahSettings, saveMadinahSettings } from '../../utils/quranClusterSync';
-import { getShowPageGuides, setShowPageGuides } from '../../utils/guideManager';
-import { showGlobalAppToast } from '../../utils/appNotificationSettings';
+import { syncClusterSettings, getClusterSettings, getMadinahSettings, saveMadinahSettings } from '../../utils/quran/quranClusterSync';
+import { getShowPageGuides, setShowPageGuides } from '../../utils/app/guideManager';
+import { showGlobalAppToast } from '../../utils/notifications/appNotificationSettings';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
+import { isTourPreviewMode } from '../../utils/app/tourPreviewMode';
 import {
   useListenQuranStore,
   isFloatingListenButtonEnabled,
@@ -92,12 +94,13 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
   // Sub-dialog states for full-screen pages
   const [showAppNotificationModal, setShowAppNotificationModal] = useState<boolean>(false);
   const [showPhoneNotificationModal, setShowPhoneNotificationModal] = useState<boolean>(false);
-  const [activeReadingSettingsMode, setActiveReadingSettingsMode] = useState<'mushaf' | 'madinah' | null>(null);
+  const [activeReadingSettingsMode, setActiveReadingSettingsMode] = useState<'mushaf' | 'madinah' | 'landscape' | null>(null);
   const [showQuranDownloadMenu, setShowQuranDownloadMenu] = useState<boolean>(false);
   const [showTafsirDownloadModal, setShowTafsirDownloadModal] = useState<boolean>(false);
   const [showApprovedSourcesModal, setShowApprovedSourcesModal] = useState<boolean>(false);
   const [showWhatsNewModal, setShowWhatsNewModal] = useState<boolean>(false);
   const [showInteractiveTourModal, setShowInteractiveTourModal] = useState<boolean>(false);
+  const [showSmartInsightsModal, setShowSmartInsightsModal] = useState<boolean>(false);
   const [activeDownloadType, setActiveDownloadType] = useState<'mushaf' | 'listen' | 'memorization' | null>(null);
   const [activeQuranSubModal, setActiveQuranSubModal] = useState<string | null>(null);
 
@@ -267,18 +270,48 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
     }
   };
 
-  // Helper for Quran / Madinah reading settings
-  const currentSettingsMode: 'mushaf' | 'madinah' = activeReadingSettingsMode || 'mushaf';
-  const currentModeSuffix = currentSettingsMode === 'madinah' ? '_madinah_v' : '';
+  // Helper for Quran / Madinah / Landscape reading settings
+  const isStorageLandscape = activeReadingSettingsMode === 'landscape';
+  const resolveLandscapeReadingMode = (): 'mushaf' | 'madinah' | 'bilingual' | 'translation' => {
+    try {
+      if (isEn) {
+        const savedEn = localStorage.getItem('quran_reading_mode_en_v2_h');
+        if (savedEn === 'bilingual' || savedEn === 'translation' || savedEn === 'madinah') {
+          return savedEn;
+        }
+        return 'translation';
+      }
+      const modernSaved = localStorage.getItem('quran_reading_mode_ar_h');
+      if (modernSaved === 'mushaf' || modernSaved === 'madinah' || modernSaved === 'bilingual') {
+        return modernSaved;
+      }
+      const legacySaved =
+        localStorage.getItem('last_arabic_reading_mode_h') ||
+        localStorage.getItem('last_reading_mode_h');
+      if (legacySaved === 'mushaf' || legacySaved === 'madinah' || legacySaved === 'bilingual') {
+        return legacySaved;
+      }
+    } catch {}
+    return 'mushaf';
+  };
+
+  const currentSettingsMode: 'mushaf' | 'madinah' | 'bilingual' | 'translation' =
+    activeReadingSettingsMode === 'landscape'
+      ? resolveLandscapeReadingMode()
+      : (activeReadingSettingsMode || 'mushaf');
+
+  const currentOrient = isStorageLandscape ? 'h' : 'v';
+  const currentModeSuffix =
+    currentSettingsMode === 'mushaf' ? `_${currentOrient}` : `_${currentSettingsMode}_${currentOrient}`;
 
   const getQuranCurrentSettings = () => {
     try {
       if (currentSettingsMode === 'madinah') {
-        const madinahSaved = getMadinahSettings(false);
+        const madinahSaved = getMadinahSettings(isStorageLandscape);
         return madinahSaved ? { ...DEFAULT_SETTINGS, ...madinahSaved } : DEFAULT_SETTINGS;
       }
-      const saved = localStorage.getItem('quran_settings');
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
+      const modeSaved = getClusterSettings('unified', currentSettingsMode, isStorageLandscape);
+      return modeSaved ? { ...DEFAULT_SETTINGS, ...modeSaved } : DEFAULT_SETTINGS;
     } catch {
       return DEFAULT_SETTINGS;
     }
@@ -287,29 +320,22 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
   const activeQuranThemeId = getQuranThemeIdForLayout(currentModeSuffix, undefined, currentSettingsMode) || 'black';
   const activeQuranTheme = THEMES[activeQuranThemeId as keyof typeof THEMES] || THEMES.black;
 
-  const updateActiveReadingSubModalSettings = (updates: Record<string, any>, shouldSyncClusterDesign = false) => {
+  const updateActiveReadingSubModalSettings = (updates: Record<string, any>, _shouldSyncClusterDesign = false) => {
     try {
       if (currentSettingsMode === 'madinah') {
-        const cur = getMadinahSettings(false) || {};
+        const cur = getMadinahSettings(isStorageLandscape) || {};
         const next = { ...cur, ...updates };
-        saveMadinahSettings(next);
+        saveMadinahSettings(next, { isLandscape: isStorageLandscape });
         return;
       }
-      const saved = localStorage.getItem('quran_settings');
-      const cur = saved ? JSON.parse(saved) : {};
+      const cur = getClusterSettings('unified', currentSettingsMode, isStorageLandscape) || {};
       const next = { ...cur, ...updates };
-      localStorage.setItem('quran_settings', JSON.stringify(next));
-      if (shouldSyncClusterDesign) {
-        syncClusterSettings('unified', next, false);
-      } else {
-        window.dispatchEvent(new Event('settings-change'));
-      }
+      syncClusterSettings('unified', next, isStorageLandscape, { readingMode: currentSettingsMode });
     } catch {}
   };
 
   const handleSelectFont = (fontId: string) => {
     updateActiveReadingSubModalSettings({ fontFamily: fontId });
-    setActiveQuranSubModal(null);
   };
 
   const handleSelectReciter = (readerId: string) => {
@@ -351,6 +377,7 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
     showApprovedSourcesModal,
     showWhatsNewModal,
     showInteractiveTourModal,
+    showSmartInsightsModal,
     onClose
   });
   backStateRef.current = {
@@ -364,6 +391,7 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
     showApprovedSourcesModal,
     showWhatsNewModal,
     showInteractiveTourModal,
+    showSmartInsightsModal,
     onClose
   };
 
@@ -422,7 +450,12 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
         setShowWhatsNewModal(false);
         return true;
       }
-      // 11. If on the main settings screen, close settings modal
+      // 11. If Smart Engine Insights modal is open
+      if (s.showSmartInsightsModal) {
+        setShowSmartInsightsModal(false);
+        return true;
+      }
+      // 12. If on the main settings screen, close settings modal
       s.onClose();
       return true;
     };
@@ -431,9 +464,9 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
     return unregister;
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   return (
+    <>
+      {isOpen && (
       <div
         id="home-screen-settings-modal"
         className="fixed inset-0 z-[999999] flex flex-col font-cairo select-none overflow-hidden"
@@ -558,6 +591,17 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
                 >
                   <h4 className="text-base sm:text-lg font-black truncate">
                     {isEn ? 'Horizontal Reading Settings' : 'إعدادات القراءة الأفقية'}
+                  </h4>
+                </button>
+
+                {/* Card 3: Landscape Reading Settings (3D menu here, flat in Landscape page) */}
+                <button
+                  type="button"
+                  onClick={() => setActiveReadingSettingsMode('landscape')}
+                  className="w-full text-start p-3.5 sm:p-4 rounded-2xl transition-all active:scale-[0.98] cursor-pointer flex items-center justify-between white-3d-card-btn shadow-xs border-0"
+                >
+                  <h4 className="text-base sm:text-lg font-black truncate">
+                    {isEn ? 'Landscape Reading Settings' : 'إعدادات القراءة العرضية'}
                   </h4>
                 </button>
               </div>
@@ -801,6 +845,18 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
               </div>
             </div>
 
+            {/* Grouped Large Card: Smart Adaptive Engine */}
+            <SmartEngineSettingsSection
+              isEn={isEn}
+              isNightMode={isNightMode}
+              isBlackTheme={isBlackTheme}
+              themeAccentColor={themeAccentColor}
+              pageBgColor={pageBgColor}
+              showInsightsModal={showSmartInsightsModal}
+              setShowInsightsModal={setShowSmartInsightsModal}
+              onHomeClose={onClose}
+            />
+
             {/* Latest App Updates / What's New Button */}
             <button
               type="button"
@@ -888,7 +944,7 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
           />
         )}
 
-        {/* Full-Screen Child Page 3: Reading Settings (Mushaf / Madinah) */}
+        {/* Full-Screen Child Page 3: Reading Settings (Vertical / Horizontal / Landscape in 3D style) */}
         {activeReadingSettingsMode && (
           <SettingsModal
             onClose={() => setActiveReadingSettingsMode(null)}
@@ -901,8 +957,10 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
             }}
             showToast={showGlobalAppToast}
             isLandscape={false}
-            readingMode={activeReadingSettingsMode}
+            storageLandscape={isStorageLandscape}
+            readingMode={currentSettingsMode}
             modeSuffix={currentModeSuffix}
+            isFromHomeScreenSettings={true}
           />
         )}
 
@@ -911,7 +969,7 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
           <FontSelectModal
             isOpen={true}
             onClose={() => setActiveQuranSubModal(null)}
-            currentFontId={getQuranCurrentSettings().fontFamily}
+            currentFontId={normalizeQuranFontId(getQuranCurrentSettings().fontFamily, currentSettingsMode)}
             onSelect={handleSelectFont}
             isLandscape={false}
             readingMode={currentSettingsMode}
@@ -1147,13 +1205,16 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
           isOpen={showWhatsNewModal}
           onClose={() => setShowWhatsNewModal(false)}
         />
-
-        {/* Full-Screen Interactive App Tour Showcase */}
-        <InteractiveAppTourModal
-          isOpen={showInteractiveTourModal}
-          onClose={() => setShowInteractiveTourModal(false)}
-        />
       </div>
+      )}
+
+      {/* Full-Screen Interactive App Tour Showcase (pre-warmed for instant launch) */}
+      <InteractiveAppTourModal
+        isOpen={showInteractiveTourModal}
+        preload={!isTourPreviewMode()}
+        onClose={() => setShowInteractiveTourModal(false)}
+      />
+    </>
   );
 };
 

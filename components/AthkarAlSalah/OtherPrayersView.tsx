@@ -4,9 +4,9 @@ import {
     OTHER_PRAYER_CATEGORIES,
     OtherPrayerCategory,
     OtherPrayerItem,
-} from '../../data/otherPrayersData';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+} from '../../data/adhkarAndDuas/otherPrayersData';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 
 interface OtherPrayersViewProps {
     theme: any;

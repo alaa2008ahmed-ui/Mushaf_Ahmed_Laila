@@ -1,9 +1,9 @@
 import React, { useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import { Check } from 'lucide-react';
-import { APP_GLOBAL_TOAST_EVENT } from '../../utils/appNotificationSettings';
+import { APP_GLOBAL_TOAST_EVENT } from '../../utils/notifications/appNotificationSettings';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { getToast3DStyles } from '../../utils/toast3DStyles';
+import { getToast3DStyles } from '../../utils/styles/toast3DStyles';
 
 export const GlobalAppToast: React.FC = () => {
   const { isRTL } = useLanguage();

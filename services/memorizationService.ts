@@ -1,5 +1,5 @@
-import { PRESET_MEMORIZATION_PLANS } from '../utils/quranMemorizationUtils';
-import { quranData as quranJsonData } from '../utils/quranData';
+import { PRESET_MEMORIZATION_PLANS } from '../utils/quran/quranMemorizationUtils';
+import { quranData as quranJsonData } from '../utils/quran/quranData';
 
 export type MasteryLevel = 'perfect' | 'good' | 'needs_work';
 

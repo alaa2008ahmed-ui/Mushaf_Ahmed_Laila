@@ -114,7 +114,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ page, onBack, onNavigate, navPara
         return <DivineMiracles onBack={onBack} onNavigate={onNavigate} navParams={navParams} />;
       case 'home':
       default:
-        return <MainMenu onNavigate={onNavigate} />;
+        return <MainMenu onNavigate={onNavigate} navParams={navParams} />;
     }
 };
 

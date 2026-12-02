@@ -17,16 +17,16 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { getAyahsInRange } from '../utils/quranMemorizationUtils';
+import { getAyahsInRange } from '../utils/quran/quranMemorizationUtils';
 import { SURAH_NAMES_AR, toArabic } from '../components/QuranReader/constants';
 import { SURAH_NAMES_EN } from './Memorization';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import MemorizationQuizModal from '../components/Memorization/MemorizationQuizModal';
 import MemorizationPreviewModal from '../components/Memorization/MemorizationPreviewModal';
 import { Haptics, NotificationType } from '@capacitor/haptics';
-import { acquireListenInterruption, releaseListenInterruption } from '../utils/listenAudioCoordinator';
-import { getCalculator3DStyles } from '../utils/calculator3DStyles';
-import { hexToRgba } from '../utils/flatDesignTokens';
+import { acquireListenInterruption, releaseListenInterruption } from '../utils/audio/listenAudioCoordinator';
+import { getCalculator3DStyles } from '../utils/styles/calculator3DStyles';
+import { hexToRgba } from '../utils/styles/flatDesignTokens';
 
 interface MemorizationSessionProps {
   onBack: () => void;

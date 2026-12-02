@@ -62,11 +62,6 @@ public class AutoSilentPlugin extends Plugin {
     protected void handleOnResume() {
         super.handleOnResume();
         activePluginRef = new WeakReference<>(this);
-        Context ctx = getContext();
-        if (ctx != null) {
-            PrayerSilentReceiver.reconcileState(ctx);
-            notifySilentStateChanged(ctx);
-        }
     }
 
     @Override
@@ -717,7 +712,7 @@ public class AutoSilentPlugin extends Plugin {
                 if (clamped <= 0) {
                     stopToneInternal();
                 } else if (previewMediaPlayer.isPlaying()) {
-                    float scaled = AdhanPlaybackService.computeScaledVolume(clamped);
+                    float scaled = AdhanPlaybackService.applyPhoneMatchedAlarmVolume(context, null, clamped);
                     previewMediaPlayer.setVolume(scaled, scaled);
                 }
             } catch (Exception ignored) {}
@@ -761,11 +756,10 @@ public class AutoSilentPlugin extends Plugin {
                 return;
             }
 
-            float vol = AdhanPlaybackService.computeScaledVolume(volPercent);
+            float vol = AdhanPlaybackService.applyPhoneMatchedAlarmVolume(getContext(), null, volPercent);
             android.media.AudioAttributes alarmAttrs = new android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_ALARM)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setFlags(android.media.AudioAttributes.FLAG_AUDIBILITY_ENFORCED)
                 .build();
 
             Context ctx = getContext();
@@ -870,6 +864,7 @@ public class AutoSilentPlugin extends Plugin {
             } catch (Exception ignored) {}
             previewMediaPlayer = null;
         }
+        AdhanPlaybackService.restorePhoneAlarmVolumeIfIdle(getContext());
     }
 
     private static final String CUSTOM_PHONE_CHANNEL_PREFIX = "athkar_channel_phone_";
@@ -903,7 +898,11 @@ public class AutoSilentPlugin extends Plugin {
 
                     if (nm.getNotificationChannel(channelId) == null) {
                         SharedPreferences storage = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-                        boolean isArabic = !"en".equalsIgnoreCase(storage.getString("app_language", "ar"));
+                        String notifLockLang = storage.getString("notification_lock_lang", null);
+                        String effectiveNotifLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+                            ? notifLockLang.trim()
+                            : storage.getString("app_language", "ar");
+                        boolean isArabic = !"en".equalsIgnoreCase(effectiveNotifLang);
 
                         String safeTitle = (toneTitle != null && !toneTitle.trim().isEmpty())
                             ? toneTitle.trim()
@@ -1032,7 +1031,11 @@ public class AutoSilentPlugin extends Plugin {
 
             if (toneName == null || toneName.trim().isEmpty()) {
                 SharedPreferences storage = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-                boolean isArabic = !"en".equalsIgnoreCase(storage.getString("app_language", "ar"));
+                String notifLockLang = storage.getString("notification_lock_lang", null);
+                String effectiveNotifLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+                    ? notifLockLang.trim()
+                    : storage.getString("app_language", "ar");
+                boolean isArabic = !"en".equalsIgnoreCase(effectiveNotifLang);
                 toneName = isArabic ? "نغمة من الهاتف" : "Phone Tone";
             }
 
@@ -1125,12 +1128,17 @@ public class AutoSilentPlugin extends Plugin {
         SharedPreferences prefs = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
         prefs.edit().putString("app_language", language).apply();
 
+        String notifLockLang = prefs.getString("notification_lock_lang", null);
+        String effectiveNotifLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+            ? notifLockLang.trim()
+            : language;
+
         applyAppLocale(context, language);
 
         if (context instanceof MainActivity) {
             final MainActivity activity = (MainActivity) context;
             activity.runOnUiThread(() -> {
-                activity.createAdhanNotificationChannels("ar".equalsIgnoreCase(language));
+                activity.createAdhanNotificationChannels("ar".equalsIgnoreCase(effectiveNotifLang));
                 activity.updateDynamicShortcuts("ar".equalsIgnoreCase(language));
             });
         }
@@ -1141,6 +1149,47 @@ public class AutoSilentPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("success", true);
         ret.put("language", language);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setNotificationLanguage(PluginCall call) {
+        String language = call.getString("language", null);
+        Context context = getContext();
+        if (context == null) {
+            call.resolve();
+            return;
+        }
+
+        SharedPreferences prefs = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = prefs.edit();
+        if (language != null && ("ar".equalsIgnoreCase(language.trim()) || "en".equalsIgnoreCase(language.trim()))) {
+            editor.putString("notification_lock_lang", language.trim().toLowerCase());
+        } else {
+            editor.remove("notification_lock_lang");
+        }
+        editor.apply();
+
+        String notifLockLang = prefs.getString("notification_lock_lang", null);
+        String effectiveNotifLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+            ? notifLockLang.trim()
+            : prefs.getString("app_language", "ar");
+        final boolean isNotifArabic = !"en".equalsIgnoreCase(effectiveNotifLang);
+
+        if (context instanceof MainActivity) {
+            final MainActivity activity = (MainActivity) context;
+            activity.runOnUiThread(() -> {
+                activity.createAdhanNotificationChannels(isNotifArabic);
+            });
+        }
+
+        PersistentPrayerNotification.update(context);
+        DailyWirdAlarmReceiver.scheduleNextAlarms(context);
+        AlertsGroupHelper.updateGroupSummary(context, null);
+
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        ret.put("language", notifLockLang);
         call.resolve(ret);
     }
 
@@ -1191,18 +1240,37 @@ public class AutoSilentPlugin extends Plugin {
     @PluginMethod
     public void setStatusBarStyle(PluginCall call) {
         boolean isDark = Boolean.TRUE.equals(call.getBoolean("isDark", false));
+        String bgColorHex = call.getString("bgColor", null);
+        Integer parsedBgColor = null;
+        if (bgColorHex != null && !bgColorHex.trim().isEmpty()) {
+            try {
+                parsedBgColor = android.graphics.Color.parseColor(bgColorHex.trim());
+            } catch (Exception ignored) {}
+        }
+        int effectiveBgColor = parsedBgColor != null
+            ? parsedBgColor.intValue()
+            : (isDark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
+
         Context context = getContext();
         if (context != null) {
             try {
                 SharedPreferences prefs = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-                if (prefs.getBoolean("status_bar_is_dark", false) != isDark) {
-                    prefs.edit().putBoolean("status_bar_is_dark", isDark).apply();
+                boolean prevDark = prefs.getBoolean("status_bar_is_dark", false);
+                int prevBg = prefs.getInt(
+                    "window_bg_color_int",
+                    prevDark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE
+                );
+                if (prevDark != isDark || prevBg != effectiveBgColor) {
+                    prefs.edit()
+                        .putBoolean("status_bar_is_dark", isDark)
+                        .putInt("window_bg_color_int", effectiveBgColor)
+                        .apply();
                 }
             } catch (Exception ignored) {}
         }
 
         if (getActivity() != null) {
-            MainActivity.applyStatusBarStyle(getActivity(), isDark);
+            MainActivity.applyStatusBarStyle(getActivity(), isDark, effectiveBgColor);
         }
 
         JSObject ret = new JSObject();
@@ -1226,11 +1294,24 @@ public class AutoSilentPlugin extends Plugin {
     public static void applyAppLocale(Context context, String language) {
         if (context == null || language == null || language.trim().isEmpty()) return;
         try {
-            java.util.Locale locale = new java.util.Locale(language.trim());
+            String targetLang = language.trim();
+            java.util.Locale currentDefault = java.util.Locale.getDefault();
+            android.content.res.Resources res = context.getResources();
+            android.content.res.Configuration currentCfg = res.getConfiguration();
+            java.util.Locale currentResLocale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                ? (currentCfg.getLocales().isEmpty() ? null : currentCfg.getLocales().get(0))
+                : currentCfg.locale;
+
+            boolean defaultMatches = currentDefault != null && targetLang.equalsIgnoreCase(currentDefault.getLanguage());
+            boolean resMatches = currentResLocale != null && targetLang.equalsIgnoreCase(currentResLocale.getLanguage());
+            if (defaultMatches && resMatches) {
+                return;
+            }
+
+            java.util.Locale locale = new java.util.Locale(targetLang);
             java.util.Locale.setDefault(locale);
 
-            android.content.res.Resources res = context.getResources();
-            android.content.res.Configuration config = new android.content.res.Configuration(res.getConfiguration());
+            android.content.res.Configuration config = new android.content.res.Configuration(currentCfg);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
                 config.setLocale(locale);
                 config.setLayoutDirection(locale);

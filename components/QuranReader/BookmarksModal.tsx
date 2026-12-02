@@ -50,7 +50,7 @@ const BookmarksModal: React.FC<BookmarksModalProps> = ({ bookmarks, quranData, o
                         }}
                     >
                         <div className="flex items-center gap-2">
-                            <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
+                            <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
                                 {isEn ? "Bookmarks" : "الإشارات المرجعية"}
                             </span>
                             <span className={`${isLandscape ? 'text-[10px] px-2' : 'text-xs px-2.5'} py-0.5 rounded-full font-bold`} style={{ backgroundColor: p.isDark ? 'rgba(255, 255, 255, 0.14)' : `${p.headerAccent}22`, color: p.headerAccent }}>

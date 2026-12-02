@@ -2,12 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { usePrayerTimes, computeTimesSync } from '../../context/PrayerTimesContext';
-import { checkSupportsDST, applyOffset } from '../../utils/prayerTimesUtils';
-import { recordAppVisit } from '../../utils/favoriteAppsManager';
+import { checkSupportsDST, applyOffset } from '../../utils/prayerAndWorship/prayerTimesUtils';
+import { recordAppVisit } from '../../utils/app/favoriteAppsManager';
 import {
   PrayerScheduleSnapshot,
   resolveContextualReminder
-} from '../../utils/islamicOccasionsEngine';
+} from '../../utils/app/islamicOccasionsEngine';
 
 interface SmartSeasonalStripProps {
   onNavigate: (pageId: string, params?: any) => void;

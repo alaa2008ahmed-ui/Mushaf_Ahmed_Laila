@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Volume2, ChevronDown, Check, X, Music, Play, Square } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { tPrayer, getToneDisplayName } from '../../utils/prayerTimesTranslations';
-import { playNotificationSound, stopNotificationSound } from '../../utils/prayerTimesUtils';
+import { tPrayer, getToneDisplayName } from '../../utils/prayerAndWorship/prayerTimesTranslations';
+import { playNotificationSound, stopNotificationSound } from '../../utils/prayerAndWorship/prayerTimesUtils';
 
 interface ToneSelectorProps {
     currentEditingKey: string | null;

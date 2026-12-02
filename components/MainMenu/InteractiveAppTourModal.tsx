@@ -9,7 +9,6 @@ import {
   Sun,
   Moon,
   Languages,
-  CheckCircle2,
   Sparkles,
   Layers,
   Loader2,
@@ -20,17 +19,22 @@ import {
 } from 'lucide-react';
 import { useLanguage, Language } from '../../context/LanguageContext';
 import { useTheme, restoreHomeThemeDOMInstantly } from '../../context/ThemeContext';
-import { APP_TOUR_SLIDES, TourSlide } from '../../data/appTourSlidesData';
+import { APP_TOUR_SLIDES, TourSlide } from '../../data/prayerAndApp/appTourSlidesData';
 import {
   captureRealAppTourSnapshots,
   downloadStandaloneTourHtml,
-} from '../../utils/standaloneTourHtmlExport';
-import { showGlobalAppToast } from '../../utils/appNotificationSettings';
+  prewarmTourExportAssets,
+} from '../../utils/share/standaloneTourHtmlExport';
+import { showGlobalAppToast } from '../../utils/notifications/appNotificationSettings';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
+import { preloadQpcAndMadinahStartup } from '../../utils/quran/qpcMadinahData';
+
+import { isTourPreviewMode } from '../../utils/app/tourPreviewMode';
 
 interface InteractiveAppTourModalProps {
   isOpen: boolean;
   onClose: () => void;
+  preload?: boolean;
 }
 
 const PHONE_SCREEN_WIDTH = 390;
@@ -76,6 +80,7 @@ function findPrimaryScrollContainer(root: HTMLElement, viewWin: Window): HTMLEle
 export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = ({
   isOpen,
   onClose,
+  preload = false,
 }) => {
   const { language, setLanguage } = useLanguage();
   const { theme, themeKey, isNightMode, setNightModeActive, homeThemeVariant } = useTheme();
@@ -100,6 +105,8 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const phoneSlotRef = useRef<HTMLDivElement | null>(null);
+  const desktopCardRef = useRef<HTMLDivElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
   const initialPrefsRef = useRef<{ lang: Language; night: boolean } | null>(null);
   const activeCloseHandlerRef = useRef<() => void>(() => {});
   const isPlayingRef = useRef(isPlaying);
@@ -156,9 +163,25 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
     return () => mq.removeEventListener('change', syncViewport);
   }, []);
 
-  // Fixed preview iframe URL built once per modal open; slide transitions use instant postMessage
+  const isNestedTourPreview = useMemo(() => isTourPreviewMode(), []);
+  const [preloadAllowed, setPreloadAllowed] = useState(false);
+
+  useEffect(() => {
+    if (isNestedTourPreview) return;
+    if (isOpen) {
+      setPreloadAllowed(true);
+      return;
+    }
+    if (!preload) return;
+    const timer = window.setTimeout(() => setPreloadAllowed(true), 250);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, preload, isNestedTourPreview]);
+
+  const shouldMount = (isOpen || (preload && preloadAllowed)) && !isNestedTourPreview;
+
+  // Fixed preview iframe URL built once while mounted/preloaded; slide transitions use instant postMessage
   const iframeSrc = useMemo(() => {
-    if (!isOpen || typeof window === 'undefined') return '';
+    if (!shouldMount || typeof window === 'undefined') return '';
     const firstSlide = APP_TOUR_SLIDES[0];
     const params = new URLSearchParams();
     params.set('tourPreview', '1');
@@ -168,10 +191,13 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
     params.set('tourVariant', homeThemeVariant || 'gold');
     return `${window.location.pathname}?${params.toString()}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [shouldMount]);
 
   // Capture user's original language & night mode when opening, restore cleanly on close
   useEffect(() => {
+    if (!shouldMount) {
+      setIsIframeReady(false);
+    }
     if (isOpen) {
       initialPrefsRef.current = { lang: language, night: isNightMode };
       setCurrentIndex(0);
@@ -181,20 +207,22 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
       setIsMobileFullscreen(false);
       setShowFullscreenControls(false);
       setShowMobileDetailsSheet(false);
-      setIsIframeReady(false);
       document.body.classList.add('tour-showcase-open');
+      preloadQpcAndMadinahStartup([1, 2], { skipIdleAllPages: true });
     } else {
       document.body.classList.remove('tour-showcase-open');
+      setCurrentIndex(0);
+      setProgressPct(0);
+      setShowSlidesDrawer(false);
       setIsMobileFullscreen(false);
       setShowFullscreenControls(false);
       setShowMobileDetailsSheet(false);
-      setIsIframeReady(false);
     }
     return () => {
       document.body.classList.remove('tour-showcase-open');
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, shouldMount]);
 
   const handleCloseTour = useCallback(() => {
     setIsPlaying(false);
@@ -246,7 +274,7 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
 
   // Measure available phone slot with ResizeObserver to scale the 390x780 mobile frame cleanly
   useEffect(() => {
-    if (!isOpen || isMobileFullscreen) return;
+    if (!shouldMount || isMobileFullscreen) return;
     const el = phoneSlotRef.current;
     if (!el) return;
 
@@ -292,9 +320,9 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
     } catch {}
   }, [activeSlide, language, isNightMode, homeThemeVariant]);
 
-  // Listen for iframe readiness signal
+  // Listen for iframe readiness signal (active during preload & open)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!shouldMount) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.source !== iframeRef.current?.contentWindow) return;
@@ -304,13 +332,34 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [isOpen]);
+  }, [shouldMount]);
 
   // Push slide/language/theme changes immediately into the live mobile iframe
   useEffect(() => {
-    if (!isOpen || !isIframeReady) return;
+    if (!shouldMount || !isIframeReady) return;
     syncIframeState();
-  }, [isOpen, isIframeReady, syncIframeState]);
+  }, [shouldMount, isOpen, isIframeReady, syncIframeState]);
+
+  // Background prewarm fonts, CSS rules, and initial icons so HTML export runs fast on demand
+  useEffect(() => {
+    if (!shouldMount || !isIframeReady) return;
+    const timer = window.setTimeout(() => {
+      try {
+        prewarmTourExportAssets(iframeRef.current?.contentDocument);
+      } catch {}
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [shouldMount, isIframeReady]);
+
+  // Reset feature list scroll position to top whenever switching screens or opening mobile details
+  useEffect(() => {
+    if (desktopCardRef.current) {
+      desktopCardRef.current.scrollTop = 0;
+    }
+    if (mobileSheetRef.current) {
+      mobileSheetRef.current.scrollTop = 0;
+    }
+  }, [currentIndex, showMobileDetailsSheet]);
 
   // Pause auto-scroll on manual scroll inside iframe & toggle fullscreen overlay controls on screen tap
   useEffect(() => {
@@ -374,7 +423,7 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
     goToSlide(currentIndex + 1);
   }, [currentIndex, goToSlide]);
 
-  // Smooth Auto-Scroll + Auto-Advance engine operating inside the same-origin mobile iframe
+  // Smooth Auto-Scroll + Horizontal Page-Turn + Auto-Advance engine operating inside the same-origin mobile iframe
   useEffect(() => {
     if (!isOpen || !isPlaying || !isIframeReady) return;
 
@@ -389,6 +438,66 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
       if (cancelled) return;
       const doc = iframeRef.current?.contentDocument;
       const viewWin = iframeRef.current?.contentWindow;
+      const slide = APP_TOUR_SLIDES[currentIndex];
+      const isHorizontalMushafSlide = slide?.id === 'quran-horizontal';
+
+      if (isHorizontalMushafSlide && doc && viewWin) {
+        const activePageEl =
+          doc.querySelectorAll('.madinah-pager-slide')?.[1]?.querySelector('.madinah-qpc-page') ||
+          doc.querySelector('.madinah-qpc-page');
+        const currentPageNum = Number(activePageEl?.getAttribute('data-page') || 1);
+        const turnsNeeded = currentPageNum >= 3 ? 0 : currentPageNum === 2 ? 1 : 2;
+        const durationMs = turnsNeeded > 0 ? Math.max(3600, turnsNeeded * 2500) : 2200;
+        const startTime = performance.now();
+        let triggeredTurns = 0;
+
+        const dispatchHorizontalTurn = () => {
+          try {
+            viewWin.dispatchEvent(
+              new viewWin.KeyboardEvent('keydown', {
+                key: 'ArrowLeft',
+                bubbles: true,
+                cancelable: true,
+              })
+            );
+          } catch {}
+        };
+
+        const animateHorizontal = (now: number) => {
+          if (cancelled) return;
+          const elapsed = now - startTime;
+          const rawT = Math.min(1, elapsed / durationMs);
+          setProgressPct(Math.round(rawT * 100));
+
+          if (turnsNeeded === 2) {
+            if (triggeredTurns === 0 && rawT >= 0.30) {
+              triggeredTurns = 1;
+              dispatchHorizontalTurn();
+            } else if (triggeredTurns === 1 && rawT >= 0.66) {
+              triggeredTurns = 2;
+              dispatchHorizontalTurn();
+            }
+          } else if (turnsNeeded === 1) {
+            if (triggeredTurns === 0 && rawT >= 0.45) {
+              triggeredTurns = 1;
+              dispatchHorizontalTurn();
+            }
+          }
+
+          if (rawT < 1) {
+            rafId = requestAnimationFrame(animateHorizontal);
+          } else {
+            dwellEndTimer = window.setTimeout(() => {
+              if (cancelled) return;
+              setCurrentIndex((prev) => (prev + 1) % APP_TOUR_SLIDES.length);
+            }, 950);
+          }
+        };
+
+        rafId = requestAnimationFrame(animateHorizontal);
+        return;
+      }
+
       const scroller = doc?.body && viewWin ? findPrimaryScrollContainer(doc.body, viewWin) : null;
 
       if (scroller) {
@@ -430,7 +539,7 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
       };
 
       rafId = requestAnimationFrame(animate);
-    }, 850);
+    }, 450);
 
     return () => {
       cancelled = true;
@@ -499,7 +608,7 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
     }
   }, [isExportingHtml, isIframeReady, isPlaying, language, isNightMode, homeThemeVariant, isEn, syncIframeState]);
 
-  if (!isOpen) return null;
+  if (!shouldMount) return null;
 
   const featuresList = isEn ? activeSlide.featuresEn : activeSlide.featuresAr;
   const activeSlideTitle = isEn ? activeSlide.titleEn : activeSlide.titleAr;
@@ -535,28 +644,38 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
 
       <div className="app-3d-divider" />
 
-      {/* Top 3 Practical Features */}
+      {/* All Verified Screen Features (Vertically Stacked & Scrollable) */}
       <div className="space-y-2.5">
-        <div className="flex items-center gap-2 text-xs sm:text-sm font-black" style={{ color: isBlackTheme ? '#fbbf24' : themeAccentColor }}>
-          <Sparkles size={16} />
-          <span>
-            {isEn ? 'Top 3 Features on This Screen' : 'أبرز ٣ مميزات عملية في هذه الصفحة'}
+        <div
+          className="flex items-center justify-between gap-2 text-xs sm:text-sm font-black"
+          style={{ color: isBlackTheme ? '#fbbf24' : themeAccentColor }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles size={16} className="shrink-0" />
+            <span>
+              {isEn
+                ? 'All Features & Capabilities on This Screen'
+                : 'جميع المميزات والخصائص في هذه الصفحة'}
+            </span>
+          </div>
+          <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-black golden-3d-inset">
+            {featuresList.length}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5">
+        <div className="flex flex-col gap-2.5">
           {featuresList.map((feature, idx) => (
             <div
               key={idx}
               className="p-3 sm:p-3.5 rounded-2xl white-3d-card-btn flex items-start gap-3"
             >
-              <CheckCircle2
-                size={18}
-                strokeWidth={2.4}
-                className="shrink-0 mt-0.5"
-                style={{ color: isBlackTheme ? '#f59e0b' : themeAccentColor }}
-              />
-              <span className="text-xs sm:text-sm font-extrabold leading-relaxed">
+              <span
+                className="w-6 h-6 rounded-lg golden-3d-inset flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-black"
+                style={{ color: isBlackTheme ? '#fbbf24' : themeAccentColor }}
+              >
+                {idx + 1}
+              </span>
+              <span className="text-xs sm:text-sm font-extrabold leading-relaxed flex-1">
                 {feature}
               </span>
             </div>
@@ -602,7 +721,11 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
   return (
     <div
       id="interactive-app-tour-modal"
-      className="fixed inset-0 z-[9999999] flex flex-col font-cairo select-none overflow-hidden"
+      className={
+        isOpen
+          ? 'fixed inset-0 z-[9999999] flex flex-col font-cairo select-none overflow-hidden'
+          : 'fixed inset-0 -z-50 flex flex-col font-cairo select-none overflow-hidden opacity-0 pointer-events-none invisible'
+      }
       style={{
         backgroundColor: pageBgColor,
         color: isBlackTheme ? '#FFFFFF' : '#1E1B18',
@@ -612,25 +735,26 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
         paddingRight: isMobileFullscreen ? '0px' : 'env(safe-area-inset-right, 0px)',
       }}
       dir={isEn ? 'ltr' : 'rtl'}
+      aria-hidden={!isOpen}
     >
       {/* ==================== TOP HEADER BAR ==================== */}
       {isMobileViewport ? (
         /* MOBILE TOP BAR: Strictly ONE clean single row */
         !isMobileFullscreen && (
           <header className="shrink-0 w-full px-3 pt-2.5 pb-1 z-30">
-            <div className="w-full px-2.5 py-2 rounded-2xl white-3d-container-card flex items-center justify-between gap-2">
+            <div className="w-full px-2 py-1.5 rounded-2xl white-3d-container-card flex items-center justify-between gap-1.5">
               <button
                 type="button"
                 onClick={handleCloseTour}
-                className="w-9 h-9 rounded-xl white-3d-card-btn flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-8 h-8 rounded-xl white-3d-card-btn flex items-center justify-center shrink-0 cursor-pointer"
                 title={isEn ? 'Close Tour' : 'إغلاق العرض والعودة للإعدادات'}
                 aria-label={isEn ? 'Close Tour' : 'إغلاق'}
               >
-                <X size={18} strokeWidth={2.5} />
+                <X size={17} strokeWidth={2.5} />
               </button>
 
               <div
-                className="min-w-0 flex-1 text-xs sm:text-sm font-black truncate"
+                className="min-w-0 flex-1 text-[12px] sm:text-sm font-black leading-snug break-words"
                 style={{ color: isBlackTheme ? '#fbbf24' : themeAccentColor }}
                 title={activeSlideTitle}
               >
@@ -704,7 +828,7 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
                       : `الجولة التعريفية التلقائية • ${activeSlideCategory}`}
                   </div>
                   <div
-                    className="text-sm sm:text-base font-black truncate leading-snug"
+                    className="text-sm sm:text-base font-black leading-snug"
                     style={{ color: isBlackTheme ? '#fbbf24' : themeAccentColor }}
                     title={activeSlideTitle}
                   >
@@ -1032,12 +1156,6 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
                       </span>
                     </button>
                   )}
-
-                  {!isIframeReady && (
-                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/20 backdrop-blur-xs">
-                      <Loader2 size={28} className="animate-spin text-amber-500" />
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -1137,8 +1255,10 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
               onClick={() => setShowMobileDetailsSheet(false)}
             >
               <div
-                className="w-full max-w-lg max-h-full rounded-t-3xl white-3d-container-card p-4 flex flex-col gap-3 overflow-y-auto no-scrollbar modal-sheet-safe-bottom shadow-2xl"
+                ref={mobileSheetRef}
+                className="w-full max-w-lg max-h-full rounded-t-3xl white-3d-container-card p-4 flex flex-col gap-3 overflow-y-auto tour-scroll-visible overscroll-contain modal-sheet-safe-bottom shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
+                onTouchStart={handleManualInteractionPause}
               >
                 <div className="flex items-center justify-between gap-2 pb-1">
                   <div className="flex items-center gap-2 text-xs font-black opacity-80">
@@ -1276,20 +1396,19 @@ export const InteractiveAppTourModal: React.FC<InteractiveAppTourModalProps> = (
                       }}
                     />
                   )}
-
-                  {!isIframeReady && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/20 backdrop-blur-xs">
-                      <Loader2 size={28} className="animate-spin text-amber-500" />
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
           </section>
 
           {/* Feature Spotlight Skeuomorphic Card */}
-          <section className="min-h-0 flex flex-col justify-center">
-            <div className="p-4 sm:p-6 rounded-3xl white-3d-container-card flex flex-col gap-4 max-h-full overflow-y-auto no-scrollbar">
+          <section className="min-h-0 h-full flex flex-col justify-center">
+            <div
+              ref={desktopCardRef}
+              onWheel={handleManualInteractionPause}
+              onTouchStart={handleManualInteractionPause}
+              className="p-4 sm:p-6 rounded-3xl white-3d-container-card flex flex-col gap-4 max-h-full overflow-y-auto tour-scroll-visible overscroll-contain"
+            >
               {renderSpotlightBody(false)}
             </div>
           </section>

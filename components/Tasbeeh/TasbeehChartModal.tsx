@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Zap } from 'lucide-react';
 import { Theme } from '../../context/themes';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatTasbeehNumber, tTasbeeh } from '../../utils/tasbeehTranslations';
+import { formatTasbeehNumber, tTasbeeh } from '../../utils/prayerAndWorship/tasbeehTranslations';
 import moment from 'moment-hijri';
 
 interface TasbeehChartModalProps {

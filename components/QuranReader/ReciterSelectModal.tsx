@@ -3,8 +3,8 @@ import { READERS, ReaderItem, ReadingMode, getReadersForMode, isEnglishReader, T
 import { Search, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { getQuranThemeIdForLayout } from '../../utils/quranThemeHelper';
-import { getReciterDisplayName, tListen } from '../../utils/listenQuranTranslations';
+import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
+import { getReciterDisplayName, tListen } from '../../utils/quran/listenQuranTranslations';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 

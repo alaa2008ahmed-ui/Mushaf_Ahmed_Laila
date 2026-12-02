@@ -13,10 +13,10 @@ import {
     updateAndroidWidget,
     syncWidgetThemeColors,
     getWidgetThemePalette
-} from '../../utils/widgetUtils';
+} from '../../utils/notifications/widgetUtils';
 import { Check, Sparkles, Smartphone, Layers, Clock, RefreshCw, ZoomIn, Info, Sliders, Palette, Eye, X } from 'lucide-react';
 import { Preferences } from '@capacitor/preferences';
-import { getToast3DStyles } from '../../utils/toast3DStyles';
+import { getToast3DStyles } from '../../utils/styles/toast3DStyles';
 
 interface WidgetDesignPreviewProps {
     onClose?: () => void;

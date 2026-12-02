@@ -31,7 +31,10 @@ public class MainActivity extends BridgeActivity {
     public static volatile long pendingShortcutSeq = 0L;
     public static volatile long lastConsumedShortcutSeq = 0L;
     private static volatile boolean currentStatusBarIsDark = false;
+    private static volatile int currentWindowBgColor = android.graphics.Color.WHITE;
     private static volatile Boolean lastAppliedStatusBarIsDark = null;
+    private static volatile int lastAppliedBgColor = 0;
+    private static volatile boolean hasAppliedBgColor = false;
     private static volatile int lastAppliedWindowHash = 0;
     private static volatile boolean splashFullscreenActive = false;
     private volatile float lastSafeTopCss = 0f;
@@ -41,6 +44,8 @@ public class MainActivity extends BridgeActivity {
     private volatile float fallbackStatusBarCss = 0f;
     private volatile boolean initialInsetsCaptured = false;
     private int lastAdhanConsumedKeyCode = KeyEvent.KEYCODE_UNKNOWN;
+    private final android.os.Handler resumeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable deferredResumeTask = null;
 
     private static synchronized long nextShortcutSeq() {
         long now = System.currentTimeMillis();
@@ -95,7 +100,13 @@ public class MainActivity extends BridgeActivity {
 
         android.content.SharedPreferences prefs = getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
         String appLang = prefs.getString("app_language", "ar");
+        String notifLockLang = prefs.getString("notification_lock_lang", null);
+        String notifLang = (notifLockLang != null && !notifLockLang.trim().isEmpty()) ? notifLockLang.trim() : appLang;
         currentStatusBarIsDark = prefs.getBoolean("status_bar_is_dark", false);
+        currentWindowBgColor = prefs.getInt(
+            "window_bg_color_int",
+            currentStatusBarIsDark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE
+        );
         if (splashFullscreenActive) {
             applySplashFullscreenState(this, true);
         } else {
@@ -103,7 +114,7 @@ public class MainActivity extends BridgeActivity {
         }
         AutoSilentPlugin.applyAppLocale(this, appLang);
         
-        createAdhanNotificationChannels("ar".equalsIgnoreCase(appLang));
+        createAdhanNotificationChannels("ar".equalsIgnoreCase(notifLang));
         updateDynamicShortcuts("ar".equalsIgnoreCase(appLang));
         DailyWirdAlarmReceiver.scheduleNextAlarms(this);
         AdhanAlarmReceiver.rescheduleSavedAlarms(this);
@@ -113,7 +124,20 @@ public class MainActivity extends BridgeActivity {
         // Preserve all Capacitor BridgeWebChromeClient capabilities (file chooser, camera, photo gallery)
         // while ensuring native Android permissions are requested if not already granted.
         if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+            android.webkit.WebView webView = this.bridge.getWebView();
+            webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                webView.getSettings().setOffscreenPreRaster(true);
+            }
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            if (!splashFullscreenActive) {
+                webView.setBackgroundColor(currentWindowBgColor);
+            } else {
+                webView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                if (webView.getParent() instanceof View) {
+                    ((View) webView.getParent()).setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                }
+            }
             this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -213,11 +237,15 @@ public class MainActivity extends BridgeActivity {
                 decorView.setPadding(0, 0, 0, 0);
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                window.setBackgroundDrawable(
-                    new android.graphics.drawable.ColorDrawable(
-                        currentStatusBarIsDark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE
-                    )
-                );
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    try {
+                        activity.setTranslucent(false);
+                    } catch (Throwable ignored) {}
+                }
+                int surfaceColor = currentWindowBgColor != 0
+                    ? currentWindowBgColor
+                    : (currentStatusBarIsDark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
+                syncNativeSurfaceColors(activity, surfaceColor);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     if (controller != null) {
                         controller.show(WindowInsetsCompat.Type.systemBars());
@@ -230,23 +258,63 @@ public class MainActivity extends BridgeActivity {
                     decorView.setSystemUiVisibility(flags);
                 }
                 lastAppliedStatusBarIsDark = null;
-                applyStatusBarStyle(activity, currentStatusBarIsDark);
+                applyStatusBarStyle(activity, currentStatusBarIsDark, surfaceColor);
                 ViewCompat.requestApplyInsets(decorView);
             }
         } catch (Exception ignored) {}
     }
 
+    private static void syncNativeSurfaceColors(final Activity activity, final int bgColorInt) {
+        if (activity == null || splashFullscreenActive) return;
+        try {
+            final int windowHash = System.identityHashCode(activity);
+            if (hasAppliedBgColor && lastAppliedBgColor == bgColorInt && lastAppliedWindowHash == windowHash) {
+                return;
+            }
+            lastAppliedBgColor = bgColorInt;
+            hasAppliedBgColor = true;
+            Window window = activity.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bgColorInt));
+                View decorView = window.getDecorView();
+                if (decorView != null) {
+                    decorView.setBackgroundColor(bgColorInt);
+                }
+            }
+            if (activity instanceof BridgeActivity) {
+                com.getcapacitor.Bridge b = ((BridgeActivity) activity).getBridge();
+                if (b != null && b.getWebView() != null) {
+                    b.getWebView().setBackgroundColor(bgColorInt);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
     public static void applyStatusBarStyle(final Activity activity, final boolean isDarkTheme) {
+        applyStatusBarStyle(
+            activity,
+            isDarkTheme,
+            isDarkTheme ? android.graphics.Color.BLACK : android.graphics.Color.WHITE
+        );
+    }
+
+    public static void applyStatusBarStyle(final Activity activity, final boolean isDarkTheme, final int bgColorInt) {
         currentStatusBarIsDark = isDarkTheme;
+        currentWindowBgColor = bgColorInt;
         if (activity == null) return;
         if (splashFullscreenActive) {
             lastAppliedStatusBarIsDark = null;
+            hasAppliedBgColor = false;
             return;
         }
         final int windowHash = System.identityHashCode(activity);
-        if (lastAppliedStatusBarIsDark != null
-                && lastAppliedStatusBarIsDark.booleanValue() == isDarkTheme
-                && lastAppliedWindowHash == windowHash) {
+        final boolean statusBarChanged = lastAppliedStatusBarIsDark == null
+            || lastAppliedStatusBarIsDark.booleanValue() != isDarkTheme
+            || lastAppliedWindowHash != windowHash;
+        final boolean bgChanged = !hasAppliedBgColor
+            || lastAppliedBgColor != bgColorInt
+            || lastAppliedWindowHash != windowHash;
+        if (!statusBarChanged && !bgChanged) {
             return;
         }
         lastAppliedStatusBarIsDark = isDarkTheme;
@@ -254,6 +322,8 @@ public class MainActivity extends BridgeActivity {
 
         activity.runOnUiThread(() -> {
             try {
+                syncNativeSurfaceColors(activity, bgColorInt);
+                if (!statusBarChanged) return;
                 Window window = activity.getWindow();
                 if (window == null) return;
                 View decorView = window.getDecorView();
@@ -454,11 +524,16 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        if (deferredResumeTask != null) {
+            resumeHandler.removeCallbacks(deferredResumeTask);
+            deferredResumeTask = null;
+        }
         if (isFinishing()) {
             QuranPlaybackKeepAliveService.stopService(this);
         }
         if (lastAppliedWindowHash == System.identityHashCode(this)) {
             lastAppliedStatusBarIsDark = null;
+            hasAppliedBgColor = false;
             lastAppliedWindowHash = 0;
         }
         super.onDestroy();
@@ -469,18 +544,37 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         if (splashFullscreenActive) {
             applySplashFullscreenState(this, true);
+        } else {
+            syncNativeSurfaceColors(this, currentWindowBgColor);
         }
         // NOTE: Never re-process getIntent() or re-dispatch shortcuts in onResume()!
         // Resuming from background/Recents must always keep the user on the exact page they left.
-        android.content.SharedPreferences prefs = getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-        String appLang = prefs.getString("app_language", "ar");
-        AutoSilentPlugin.applyAppLocale(this, appLang);
-        PersistentPrayerNotification.update(this);
-        AlertsGroupHelper.updateGroupSummary(this, (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE));
-        updateDynamicShortcuts("ar".equalsIgnoreCase(appLang));
-        DailyWirdAlarmReceiver.scheduleNextAlarms(this);
-        PrayerSilentReceiver.reconcileState(this);
-        AutoSilentPlugin.notifySilentStateChanged(this);
+        // Defer non-visual notification/alarm/shortcut reconciliation past the first resumed frame
+        // so returning from background renders instantaneously with zero frame delay or flash.
+        if (deferredResumeTask != null) {
+            resumeHandler.removeCallbacks(deferredResumeTask);
+        }
+        deferredResumeTask = () -> {
+            if (isFinishing() || isDestroyed()) return;
+            final Context appCtx = getApplicationContext();
+            new Thread(() -> {
+                try {
+                    android.content.SharedPreferences prefs = appCtx.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
+                    String appLang = prefs.getString("app_language", "ar");
+                    PersistentPrayerNotification.update(appCtx);
+                    AlertsGroupHelper.updateGroupSummary(appCtx, (NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE));
+                    updateDynamicShortcuts("ar".equalsIgnoreCase(appLang));
+                    DailyWirdAlarmReceiver.scheduleNextAlarms(appCtx);
+                    PrayerSilentReceiver.reconcileState(appCtx);
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            AutoSilentPlugin.notifySilentStateChanged(MainActivity.this);
+                        }
+                    });
+                } catch (Exception ignored) {}
+            }, "mushaf-resume-sync").start();
+        };
+        resumeHandler.postDelayed(deferredResumeTask, 300);
     }
 
     @Override
@@ -710,8 +804,11 @@ public class MainActivity extends BridgeActivity {
 
     public void createAdhanNotificationChannels() {
         android.content.SharedPreferences prefs = getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-        String appLang = prefs.getString("app_language", "ar");
-        createAdhanNotificationChannels("ar".equalsIgnoreCase(appLang));
+        String notifLockLang = prefs.getString("notification_lock_lang", null);
+        String notifLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+            ? notifLockLang.trim()
+            : prefs.getString("app_language", "ar");
+        createAdhanNotificationChannels("ar".equalsIgnoreCase(notifLang));
     }
 
     public void createAdhanNotificationChannels(boolean isArabic) {

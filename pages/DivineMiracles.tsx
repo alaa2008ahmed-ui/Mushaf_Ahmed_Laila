@@ -3,12 +3,12 @@ import {
     DIVINE_MIRACLES_DATA, 
     DIVINE_MIRACLES_CATEGORIES, 
     DivineMiracleItem 
-} from '../data/divineMiraclesData';
+} from '../data/islamicEncyclopedia/divineMiracles/divineMiraclesData';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { shareAsImage } from '../utils/shareAsImage';
+import { shareAsImage } from '../utils/share/shareAsImage';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { markPageAsSeen } from '../utils/badgeManager';
+import { markPageAsSeen } from '../utils/app/badgeManager';
 import { 
     ZoomIn, 
     ArrowLeft, 
@@ -20,8 +20,8 @@ import {
 } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { DIVINE_MIRACLES_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 interface DivineMiraclesProps {
     onBack?: () => void;

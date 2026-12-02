@@ -11,20 +11,31 @@ const PORT = Number(process.env.PORT) || 3000;
 async function startServer() {
   const app = express();
 
-  let viteServer: { close: () => Promise<void> } | null = null;
+  let vitePromise: Promise<{ middlewares: any; close: () => Promise<void> }> | null = null;
 
   if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: false,
-        ws: false,
-      },
-      appType: 'spa',
+    vitePromise = (async () => {
+      const { createServer: createViteServer } = await import('vite');
+      return createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: false,
+          ws: false,
+        },
+        appType: 'spa',
+      });
+    })();
+
+    vitePromise.catch((err) => {
+      console.error('Failed to initialize Vite dev server:', err);
+      process.exit(1);
     });
-    viteServer = vite;
-    app.use(vite.middlewares);
+
+    app.use((req, res, next) => {
+      vitePromise!
+        .then((vite) => vite.middlewares(req, res, next))
+        .catch(next);
+    });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
@@ -39,9 +50,10 @@ async function startServer() {
 
   const shutdown = async () => {
     httpServer.close();
-    if (viteServer) {
+    if (vitePromise) {
       try {
-        await viteServer.close();
+        const vite = await vitePromise;
+        await vite.close();
       } catch {
         // ignore close errors
       }

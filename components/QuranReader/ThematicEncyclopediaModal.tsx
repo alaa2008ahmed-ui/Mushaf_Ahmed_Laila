@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronDown, ZoomIn, Copy, Check, Share2, Volume2, VolumeX, BookOpen, Search, ExternalLink, X } from 'lucide-react';
-import { THEMATIC_CATEGORIES, ThematicCategory, ThematicConcept, ThematicVerse } from '../../data/thematicQuranData';
+import { THEMATIC_CATEGORIES, ThematicCategory, ThematicConcept, ThematicVerse } from '../../data/quran/thematicQuranData';
 import { useLanguage } from '../../context/LanguageContext';
 import { SURAH_NAMES_EN, toArabic } from './constants';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 
 interface ThematicEncyclopediaModalProps {
@@ -177,7 +177,7 @@ const ThematicEncyclopediaModal: React.FC<ThematicEncyclopediaModalProps> = ({
             className={`${isLandscape ? 'py-1.5 px-3 rounded-xl' : 'py-2.5 px-3.5 rounded-2xl'} flex items-center justify-between gap-2 quran-raised-card border-0`}
             style={{ backgroundColor: p.headerBg }}
           >
-            <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
+            <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
               {isEn ? "Thematic Quranic Encyclopedia" : "الموسوعة والفهرس الموضوعي للقرآن"}
             </span>
             <button 

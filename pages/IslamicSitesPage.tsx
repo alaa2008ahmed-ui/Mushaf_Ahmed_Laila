@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { ISLAMIC_SITES_DATA, IslamicSite } from '../data/islamicSitesData';
+import { ISLAMIC_SITES_DATA, IslamicSite } from '../data/worshipAndHistory/islamicSitesData';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { shareAsImage } from '../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../utils/ttsEngine';
-import { markPageAsSeen } from '../utils/badgeManager';
+import { shareAsImage } from '../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../utils/audio/ttsEngine';
+import { markPageAsSeen } from '../utils/app/badgeManager';
 import { Search, Copy, Share2, ExternalLink, Check, ZoomIn, Volume2, VolumeX, ChevronDown } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { ISLAMIC_SITES_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 interface IslamicSitesPageProps {
     onBack: () => void;

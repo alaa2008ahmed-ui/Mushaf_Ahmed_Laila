@@ -1,14 +1,19 @@
 import React, { createContext, useState, useContext, useEffect, useLayoutEffect, useMemo, useCallback, ReactNode } from 'react';
 import { presetThemes, Theme } from './themes';
-import { syncWidgetThemeColors } from '../utils/widgetUtils';
+import { syncWidgetThemeColors } from '../utils/notifications/widgetUtils';
 import { getQuranThemeForLayout, THEMES as QURAN_THEMES, applyQuranThemeForHomeVariant, isDarkQuranTheme } from '../components/QuranReader/constants';
-import { syncCurrentSplashImage } from '../utils/splashThemeHelper';
-import { syncSystemStatusBar } from '../utils/statusBar';
+import { syncCurrentSplashImage } from '../utils/styles/splashThemeHelper';
+import { syncSystemStatusBar } from '../utils/styles/statusBar';
 import {
     setSelectedShareDesign,
     getShareDesignForHomeVariant,
-} from '../utils/shareCardDesigns';
-import { isTourPreviewMode, getTourPreviewInitParams } from '../utils/tourPreviewMode';
+} from '../utils/share/shareCardDesigns';
+import { isTourPreviewMode, getTourPreviewInitParams } from '../utils/app/tourPreviewMode';
+import {
+    recordSmartColorChoice,
+    SMART_COLOR_PROPAGATE_EVENT,
+    isSmartFeatureActive,
+} from '../services/smartEngine/smartEngineService';
 
 interface ThemeContextType {
     theme: Theme;
@@ -81,15 +86,17 @@ export const restoreHomeThemeDOMInstantly = () => {
 
         root.classList.remove('quran-context', 'quran-page-active');
         body.classList.remove('quran-context', 'quran-page-active');
-        body.style.removeProperty('background-color');
 
         const isNight = localStorage.getItem('night_mode_active_modern') === 'true' || localStorage.getItem('night_mode_active') === 'true';
         const variant = (localStorage.getItem('modern_home_theme_variant') as any) || 'gold';
+        const surfaceBg = isNight ? '#000000' : '#FFFFFF';
 
         syncModernDOMClasses(isNight, variant);
-        body.style.backgroundColor = isNight ? '#000000' : '#FFFFFF';
+        root.style.setProperty('--app-surface-bg', surfaceBg);
+        root.style.backgroundColor = surfaceBg;
+        body.style.backgroundColor = surfaceBg;
         body.style.backgroundImage = 'none';
-        syncSystemStatusBar(isNight, '#FFFFFF', `modern:${isNight ? 'night' : variant}`);
+        syncSystemStatusBar(isNight, surfaceBg, `modern:${isNight ? 'night' : variant}`);
     } catch (e) {}
 };
 
@@ -152,7 +159,7 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
         setCurrentPageState(prev => (prev === pageId ? prev : pageId));
     }, [isTourPreview, isNightMode, homeThemeVariant]);
 
-    const applyHomeThemeVariant = (variant: 'gold' | 'sky' | 'emerald' | 'burgundy', syncShareDesign = true) => {
+    const applyHomeThemeVariant = useCallback((variant: 'gold' | 'sky' | 'emerald' | 'burgundy', syncShareDesign = true, skipRecord = false) => {
         setHomeThemeVariantState(variant);
         try {
             if (!isTourPreview) {
@@ -165,6 +172,9 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
                 if (syncShareDesign && !effectiveNight) {
                     setSelectedShareDesign(getShareDesignForHomeVariant(variant, false));
                 }
+                if (!skipRecord) {
+                    recordSmartColorChoice('theme_variant', variant);
+                }
             } else {
                 syncModernDOMClasses(isNightMode, variant);
             }
@@ -174,11 +184,34 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
             window.dispatchEvent(new Event('theme-change'));
             window.dispatchEvent(new Event('settings-change'));
         }, 0);
-    };
+    }, [isTourPreview, isNightMode]);
 
     const setHomeThemeVariant = (variant: 'gold' | 'sky' | 'emerald' | 'burgundy') => {
-        applyHomeThemeVariant(variant, true);
+        applyHomeThemeVariant(variant, true, false);
     };
+
+    useEffect(() => {
+        if (isTourPreview) return;
+        const handleSmartColorPropagate = (e: Event) => {
+            if (!isSmartFeatureActive('autoColorSync')) return;
+            const detail = (e as CustomEvent)?.detail;
+            const variant = detail?.variant;
+            if (variant === 'gold' || variant === 'sky' || variant === 'emerald' || variant === 'burgundy') {
+                if (detail?.forceLight && isNightMode) {
+                    try {
+                        localStorage.setItem('night_mode_active_modern', 'false');
+                        localStorage.setItem('night_mode_active', 'false');
+                    } catch {}
+                    setIsNightMode(false);
+                }
+                applyHomeThemeVariant(variant, true, true);
+            }
+        };
+        window.addEventListener(SMART_COLOR_PROPAGATE_EVENT, handleSmartColorPropagate);
+        return () => {
+            window.removeEventListener(SMART_COLOR_PROPAGATE_EVENT, handleSmartColorPropagate);
+        };
+    }, [isTourPreview, isNightMode, applyHomeThemeVariant]);
 
     useEffect(() => {
         if (isTourPreview) return;
@@ -205,6 +238,7 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
             setSelectedShareDesign(
                 active ? 'obsidian_gold' : getShareDesignForHomeVariant(homeThemeVariant, false)
             );
+            recordSmartColorChoice('night_mode', String(active));
         }
         syncModernDOMClasses(active, homeThemeVariant);
         setIsNightMode(active);
@@ -224,6 +258,7 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
             setSelectedShareDesign(
                 nextVal ? 'obsidian_gold' : getShareDesignForHomeVariant(homeThemeVariant, false)
             );
+            recordSmartColorChoice('night_mode', String(nextVal));
         }
         syncModernDOMClasses(nextVal, homeThemeVariant);
 
@@ -323,6 +358,7 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
         }
 
         let quranBg = '#ffffff';
+        let pageSurfaceBg = isNightMode ? '#000000' : (isHub ? '#FFFFFF' : (theme.bgColor || '#FFFFFF'));
         if (videoBg) videoBg.style.display = 'none';
         if (pageKey === 'quran') {
             document.body.style.backgroundImage = 'none';
@@ -332,12 +368,16 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
             const quranThemeObj = QURAN_THEMES[quranThemeId as keyof typeof QURAN_THEMES];
             const isDarkQuran = quranThemeId === 'deep_black';
             quranBg = (quranThemeObj && quranThemeObj.bg) ? quranThemeObj.bg : (isDarkQuran ? '#000000' : '#ffffff');
+            pageSurfaceBg = quranBg;
+            root.style.setProperty('--app-surface-bg', quranBg);
+            root.style.setProperty('background-color', quranBg, 'important');
             document.body.style.setProperty('background-color', quranBg, 'important');
         } else {
             document.documentElement.classList.remove('quran-page-active');
             document.body.classList.remove('quran-page-active');
-            document.body.style.removeProperty('background-color');
-            document.body.style.backgroundColor = isNightMode ? '#000000' : (isHub ? '#FFFFFF' : (theme.bgColor || '#FFFFFF'));
+            root.style.setProperty('--app-surface-bg', pageSurfaceBg);
+            root.style.setProperty('background-color', pageSurfaceBg, '');
+            document.body.style.setProperty('background-color', pageSurfaceBg, '');
             document.body.style.backgroundImage = 'none';
         }
 
@@ -429,7 +469,7 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
             } else {
                 shouldUseLightStatusBarIcons = isNightMode || isBlackTheme || Boolean(isDark);
             }
-            syncSystemStatusBar(shouldUseLightStatusBarIcons, '#FFFFFF', activeThemeKey);
+            syncSystemStatusBar(shouldUseLightStatusBarIcons, pageSurfaceBg, `${activeThemeKey}:${pageSurfaceBg}`);
         }
     }, [theme, currentPage, homeThemeVariant, isNightMode, isTourPreview]);
 

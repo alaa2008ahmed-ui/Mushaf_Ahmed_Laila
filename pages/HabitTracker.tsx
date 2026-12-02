@@ -1,25 +1,25 @@
 import React, { useEffect, useLayoutEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { ChevronRight, ChevronLeft, CheckCircle, Clock, Heart, BookOpen, Plus, Minus, Medal, Award, Star, Trash2, Sparkles, Calendar, RotateCcw, Check, X } from 'lucide-react';
-import { markPageAsSeen } from '../utils/badgeManager';
+import { markPageAsSeen } from '../utils/app/badgeManager';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { WORSHIP_MENTOR_PAGE_STEPS } from '../components/Community/communityTourSteps';
 import moment from 'moment-hijri';
 import { useHabitTracker, HabitCategory, defaultRecord, CustomHabit, HABIT_WEIGHTS } from '../hooks/useHabitTracker';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useShowPageGuides } from '../utils/guideManager';
+import { useShowPageGuides } from '../utils/app/guideManager';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
-import { getActiveNotificationSoundFileName } from '../utils/prayerTimesUtils';
+import { getActiveNotificationSoundFileName } from '../utils/prayerAndWorship/prayerTimesUtils';
 import Confetti from 'react-dom-confetti';
-import HabitArchive from '../components/HabitArchive';
-import WeeklyAchievementModal from '../components/WeeklyAchievementModal';
-import CustomHabitModal from '../components/CustomHabitModal';
-import { gregorianMonths, hijriMonths } from '../data/calendarData';
-import { hexToRgba } from '../utils/flatDesignTokens';
-import { getCalculator3DStyles } from '../utils/calculator3DStyles';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import HabitArchive from '../components/HabitTracker/HabitArchive';
+import WeeklyAchievementModal from '../components/HabitTracker/WeeklyAchievementModal';
+import CustomHabitModal from '../components/HabitTracker/CustomHabitModal';
+import { gregorianMonths, hijriMonths } from '../data/worshipAndHistory/calendarData';
+import { hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getCalculator3DStyles } from '../utils/styles/calculator3DStyles';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 const HIJRI_MONTHS_EN = [
   'Muharram', 'Safar', 'Rabi I', 'Rabi II', 'Jumada I', 'Jumada II',

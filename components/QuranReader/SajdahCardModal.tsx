@@ -1,11 +1,12 @@
 import React, { FC, useState, useEffect } from 'react';
 import { Volume2, VolumeX, Copy, Check, Share2, ZoomIn, ChevronDown } from 'lucide-react';
-import { toArabic, isDarkQuranTheme } from './constants';
+import { toArabic } from './constants';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
-import { hexToRgba, getModernFlatTokens } from '../../utils/flatDesignTokens';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
+import { getModernFlatTokens } from '../../utils/styles/flatDesignTokens';
 
 const SAJDAH_DUAS_TEXT = `"سَجَدَ وَجْهِي لِلَّذِي خَلَقَهُ، وَشَقَّ سَمْعَهُ وَبَصَرَهُ، بِحَوْلِهِ وَقُوَّتِهِ".\n\n"اللَّهُمَّ اكْتُبْ لِي بِهَا عِنْدَكَ أَجْرًا، وَضَعْ عَنِّي بِهَا وِزْرًا، وَاجْعَلْهَا لِي عِنْدَكَ ذُخْرًا، وَتَقَبَّلْهَا مِنِّي كَمَا تَقَبَّلْتَهَا مِنْ عَبْدِكَ دَاوُدَ".`;
 
@@ -87,7 +88,10 @@ const SajdahCardModal: FC<{
     const { language } = useLanguage();
     const tokens = getModernFlatTokens(theme, themeKey);
     const isEn = language === 'en';
-    const isDark = isDarkQuranTheme(currentTheme) || tokens.isDark;
+    const p = resolveQuranModalPalette(
+        currentTheme || (tokens.isDark ? { id: tokens.isDeepBlack ? 'deep_black' : 'night_sky', isDark: true } : undefined)
+    );
+    const isDark = p.isDark;
 
     const [copied, setCopied] = useState(false);
     const [playingText, setPlayingText] = useState<string | null>(null);
@@ -103,7 +107,7 @@ const SajdahCardModal: FC<{
 
     if (!info.show) return null;
 
-    const accentColor = tokens.isDeepBlack ? '#FBBF24' : tokens.primaryColor;
+    const accentColor = p.headerAccent;
     const surahDisplay = info.surah
         ? (info.surah.includes('سورة') || info.surah.includes('سُورَة') ? info.surah : `سورة ${info.surah}`)
         : '';
@@ -111,10 +115,10 @@ const SajdahCardModal: FC<{
         ? `سجدة التلاوة • ${surahDisplay} (${toArabic(info.ayah)})`
         : 'أحكام ودعاء سجود التلاوة';
 
-    const sheetBgColor = isDark ? '#1E293B' : '#FFFFFF';
-    const sheetTextColor = isDark ? '#F8FAFC' : tokens.textColor;
-    const innerBoxBgColor = isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(248, 250, 252, 0.96)';
-    const actionBtnBgColor = isDark ? '#1E293B' : '#FFFFFF';
+    const sheetBgColor = p.modalBg;
+    const sheetTextColor = p.modalText;
+    const innerBoxBgColor = p.cardBg;
+    const actionBtnBgColor = p.cardBg;
 
     const isPlaying = playingText === SAJDAH_DUAS_TEXT;
 
@@ -210,7 +214,7 @@ const SajdahCardModal: FC<{
                         <span
                             className="app-3d-badge px-3.5 py-1 rounded-full text-xs font-bold font-cairo"
                             style={{
-                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : hexToRgba(accentColor, 0.12),
+                                backgroundColor: p.headerBg,
                                 color: accentColor,
                                 fontFamily: "'Cairo', sans-serif"
                             }}
@@ -239,6 +243,7 @@ const SajdahCardModal: FC<{
                             className="mt-2.5 p-3.5 rounded-2xl app-inner-3d-box border-0 font-semibold font-cairo leading-loose"
                             style={{
                                 backgroundColor: innerBoxBgColor,
+                                color: p.cardText,
                                 fontFamily: "'Cairo', sans-serif"
                             }}
                         >
@@ -257,6 +262,7 @@ const SajdahCardModal: FC<{
                             className="grid grid-cols-2 gap-x-4 gap-y-2 p-4 rounded-2xl app-inner-3d-box border-0 font-cairo"
                             style={{
                                 backgroundColor: innerBoxBgColor,
+                                color: p.cardText,
                                 fontSize: `${Math.max(13, fontSize - 2)}px`,
                                 fontFamily: "'Cairo', sans-serif"
                             }}
@@ -309,6 +315,7 @@ const SajdahCardModal: FC<{
                                             className="mt-2.5 p-3.5 rounded-2xl app-inner-3d-box border-0 font-semibold font-cairo leading-loose"
                                             style={{
                                                 backgroundColor: innerBoxBgColor,
+                                                color: p.cardText,
                                                 fontFamily: "'Cairo', sans-serif"
                                             }}
                                         >
@@ -318,6 +325,7 @@ const SajdahCardModal: FC<{
                                             className="mt-2.5 p-3.5 rounded-2xl app-inner-3d-box border-0 font-semibold font-cairo leading-loose"
                                             style={{
                                                 backgroundColor: innerBoxBgColor,
+                                                color: p.cardText,
                                                 fontFamily: "'Cairo', sans-serif"
                                             }}
                                         >
@@ -349,8 +357,8 @@ const SajdahCardModal: FC<{
                         onClick={handlePlayAudio}
                         className="app-page-card border-0 w-11 h-11 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0"
                         style={{
-                            backgroundColor: isPlaying ? hexToRgba(accentColor, 0.16) : actionBtnBgColor,
-                            color: isPlaying ? '#EF4444' : sheetTextColor
+                            backgroundColor: isPlaying ? p.headerBg : actionBtnBgColor,
+                            color: isPlaying ? '#EF4444' : accentColor
                         }}
                         title={isEn ? (isPlaying ? 'Stop audio' : 'Play audio') : (isPlaying ? 'إيقاف الصوت' : 'استماع صوتي')}
                     >
@@ -364,7 +372,7 @@ const SajdahCardModal: FC<{
                         className="app-page-card border-0 w-11 h-11 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0"
                         style={{
                             backgroundColor: actionBtnBgColor,
-                            color: sheetTextColor
+                            color: accentColor
                         }}
                         title={isEn ? 'Share Image' : 'مشاركة كصورة'}
                     >
@@ -378,7 +386,7 @@ const SajdahCardModal: FC<{
                         className="app-page-card border-0 w-11 h-11 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0"
                         style={{
                             backgroundColor: copied ? '#10B981' : actionBtnBgColor,
-                            color: copied ? '#FFFFFF' : sheetTextColor
+                            color: copied ? '#FFFFFF' : accentColor
                         }}
                         title={isEn ? 'Copy text' : 'نسخ النص'}
                     >
@@ -392,7 +400,7 @@ const SajdahCardModal: FC<{
                         className="app-page-card border-0 w-11 h-11 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0"
                         style={{
                             backgroundColor: actionBtnBgColor,
-                            color: sheetTextColor
+                            color: accentColor
                         }}
                         title={isEn ? 'Enlarge font size' : 'تكبير حجم الخط'}
                     >
@@ -405,8 +413,8 @@ const SajdahCardModal: FC<{
                         onClick={handleCloseModal}
                         className="app-page-card border-0 w-11 h-11 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0"
                         style={{
-                            backgroundColor: actionBtnBgColor,
-                            color: sheetTextColor
+                            backgroundColor: p.closeBg,
+                            color: accentColor
                         }}
                         title={isEn ? 'Hide list' : 'إخفاء القائمة'}
                     >

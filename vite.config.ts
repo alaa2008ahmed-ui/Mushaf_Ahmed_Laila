@@ -87,7 +87,15 @@ export default defineConfig(() => {
         hmr: false,
         ws: false as const,
         watch: {
-          ignored: ['**/android/**', '**/dist/**', '**/public/**', '**/data/fonts/**'],
+          ignored: [
+            '**/android/**',
+            '**/dist/**',
+            '**/public/**',
+            '**/data/fonts/**',
+            '**/data/qpc-v1-*.json',
+            '**/data/quran/quran-*.json',
+            '**/data/asbabNuzulData/**',
+          ],
         },
       },
       optimizeDeps: {

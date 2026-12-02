@@ -1,27 +1,10 @@
 import React, { FC, useEffect, useMemo } from 'react';
 import { X } from 'lucide-react';
-import { FONTS, ENGLISH_FONTS, FontItem, ReadingMode, THEMES } from './constants';
+import { FONTS, ENGLISH_FONTS, FONT_NAMES_EN, FontItem, ReadingMode, THEMES, normalizeQuranFontId } from './constants';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { resolveQuranModalPalette } from './modalThemeUtils';
-
-const FONT_NAMES_EN: Record<string, string> = {
-    "نسخ": "Naskh",
-    "نسخ حديث": "Modern Naskh",
-    "تراثي": "Traditional",
-    "ثلوث": "Thuluth",
-    "رقعة": "Ruq'ah",
-    "ورش": "Warsh",
-    "حفص": "Hafs",
-    "خط المصحف": "Mushaf Font",
-    "قطيبة": "Katibeh",
-    "قلم": "Qalam",
-    "كوفي": "Kufi",
-    "مجمع الملك فهد": "King Fahd Complex",
-    "مجود": "Mujawwad",
-    "ميرزا": "Mirza"
-};
 
 const resolveFallbackTheme = (themeKey: string, isNightMode: boolean, homeThemeVariant: string) => {
     if (isNightMode || themeKey === 'black' || themeKey === 'black_gold') return THEMES.deep_black;
@@ -91,7 +74,7 @@ const FontSelectModal: FC<{
                         style={{ backgroundColor: p.headerBg }}
                     >
                         <div className="flex items-center gap-2">
-                            <span className={`${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
+                            <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide`} style={{ color: p.headerAccent }}>
                                 {modalTitle}
                             </span>
                             {isTranslationMode && (
@@ -117,17 +100,16 @@ const FontSelectModal: FC<{
                     className={`${isLandscape ? 'p-2.5 pt-1.5 pb-3 grid-cols-2 gap-2.5' : 'p-3.5 pt-2 pb-5 grid-cols-1 sm:grid-cols-2 md:grid-cols-2 gap-3'} overflow-y-auto flex-1 min-h-0 custom-scrollbar grid`}
                 >
                     {fonts.map(f => {
-                        const isSelected = isTranslationMode
-                            ? (currentFontId === f.id || ((!currentFontId || currentFontId.startsWith('var(--font-')) && f.id === ENGLISH_FONTS[0].id))
-                            : currentFontId === f.id;
+                        const normalizedCurrent = normalizeQuranFontId(currentFontId, readingMode);
+                        const isSelected = normalizedCurrent === f.id;
 
                         const displayName = isTranslationMode 
                             ? (f.nameEn || f.name)
-                            : (isEn ? (FONT_NAMES_EN[f.name] || f.name) : f.name);
+                            : (isEn ? (f.nameEn || FONT_NAMES_EN[f.name] || f.name) : f.name);
 
                         const previewText = isTranslationMode
                             ? (f.previewEn || "In the name of Allah, the Entirely Merciful")
-                            : "﴿بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ﴾";
+                            : "﴿بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ﴾";
 
                         return (
                             <button 
@@ -157,6 +139,18 @@ const FontSelectModal: FC<{
                             </button>
                         );
                     })}
+                </div>
+
+                {/* Footer Back Button */}
+                <div className={isLandscape ? "p-2.5 pt-1.5 shrink-0 border-0" : "p-3.5 pt-2 shrink-0 border-0"}>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className={`w-full py-2.5 rounded-2xl quran-raised-btn font-black text-center cursor-pointer border-0 transition-all`}
+                        style={{ backgroundColor: p.headerBg, color: p.headerAccent }}
+                    >
+                        {isEn ? "Back" : "رجوع"}
+                    </button>
                 </div>
             </div>
         </div>

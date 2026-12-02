@@ -48,11 +48,11 @@ interface UpdateEntry {
 
 const NEW_PAGES_ITEMS: UpdateEntry[] = [
   {
-    id: 'vertical-reading',
-    titleAr: 'القراءة الرأسية للمصحف',
-    titleEn: 'Vertical Quran Reading',
-    descAr: 'تصفح وتلاوة القرآن الكريم بالتمرير الرأسي السلس من الأعلى للأسفل مع حفظ موضع القراءة وتخصيص الخطوط والألوان.',
-    descEn: 'Read the Holy Quran with smooth top-to-bottom vertical scrolling, automatic position saving, and customizable fonts and themes.',
+    id: 'horizontal-reading',
+    titleAr: 'القراءة الأفقية للمصحف',
+    titleEn: 'Horizontal Quran Reading',
+    descAr: 'تصفح وتلاوة القرآن الكريم بالتقليب الأفقي السلس بين صفحات المصحف مع حفظ موضع القراءة وتخصيص الإطارات والخطوط والألوان.',
+    descEn: 'Read the Holy Quran with smooth horizontal page-turning across Mushaf pages, automatic position saving, and customizable frames, fonts, and themes.',
   },
   {
     id: 'seerah',
@@ -154,10 +154,10 @@ const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose }) => {
         titleColor: '#FFFFFF',
         subtextColor: '#D4D4D8',
         sectionTitleColor: '#FBBF24',
-        closeBtnBg: 'linear-gradient(180deg, #F59E0B 0%, #D97706 100%)',
+        closeBtnBg: 'linear-gradient(180deg, #FBBF24 0%, #F59E0B 100%)',
         closeBtnText: '#09090B',
         closeBtnShadow:
-          '0 4.5px 0 #78350F, 0 10px 20px rgba(245, 158, 11, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.45)',
+          '0 4.5px 0 #92400E, 0 10px 20px rgba(245, 158, 11, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.45)',
         modalShadow:
           '0 9px 0 #050507, 0 26px 54px rgba(0, 0, 0, 0.9), inset 0 2px 2px rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.65)',
       };
@@ -176,10 +176,10 @@ const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose }) => {
         titleColor: '#0F172A',
         subtextColor: '#475569',
         sectionTitleColor: '#0369A1',
-        closeBtnBg: 'linear-gradient(180deg, #0284C7 0%, #0369A1 100%)',
+        closeBtnBg: 'linear-gradient(180deg, #0EA5E9 0%, #0284C7 100%)',
         closeBtnText: '#FFFFFF',
         closeBtnShadow:
-          '0 4.5px 0 #075985, 0 10px 20px rgba(2, 132, 199, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
+          '0 4.5px 0 #0369A1, 0 10px 20px rgba(14, 165, 233, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
         modalShadow:
           '0 9px 0 rgba(2, 132, 199, 0.22), 0 26px 52px rgba(15, 23, 42, 0.3), inset 0 2.5px 2px rgba(255, 255, 255, 0.98), inset 0 -3px 6px rgba(2, 132, 199, 0.1)',
       };
@@ -198,10 +198,10 @@ const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose }) => {
         titleColor: '#0F172A',
         subtextColor: '#475569',
         sectionTitleColor: '#047857',
-        closeBtnBg: 'linear-gradient(180deg, #059669 0%, #047857 100%)',
+        closeBtnBg: 'linear-gradient(180deg, #10B981 0%, #059669 100%)',
         closeBtnText: '#FFFFFF',
         closeBtnShadow:
-          '0 4.5px 0 #065F46, 0 10px 20px rgba(5, 150, 105, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
+          '0 4.5px 0 #047857, 0 10px 20px rgba(16, 185, 129, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
         modalShadow:
           '0 9px 0 rgba(5, 150, 105, 0.22), 0 26px 52px rgba(15, 23, 42, 0.3), inset 0 2.5px 2px rgba(255, 255, 255, 0.98), inset 0 -3px 6px rgba(5, 150, 105, 0.1)',
       };
@@ -220,10 +220,10 @@ const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose }) => {
         titleColor: '#0F172A',
         subtextColor: '#475569',
         sectionTitleColor: '#9F1239',
-        closeBtnBg: 'linear-gradient(180deg, #BE123C 0%, #881337 100%)',
+        closeBtnBg: 'linear-gradient(180deg, #E11D48 0%, #BE123C 100%)',
         closeBtnText: '#FFFFFF',
         closeBtnShadow:
-          '0 4.5px 0 #4C0519, 0 10px 20px rgba(159, 18, 57, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
+          '0 4.5px 0 #881337, 0 10px 20px rgba(225, 29, 72, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
         modalShadow:
           '0 9px 0 rgba(159, 18, 57, 0.22), 0 26px 52px rgba(15, 23, 42, 0.3), inset 0 2.5px 2px rgba(255, 255, 255, 0.98), inset 0 -3px 6px rgba(159, 18, 57, 0.1)',
       };
@@ -242,10 +242,10 @@ const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose }) => {
       titleColor: '#1C1917',
       subtextColor: '#57534E',
       sectionTitleColor: '#B45309',
-      closeBtnBg: 'linear-gradient(180deg, #D97706 0%, #B45309 100%)',
+      closeBtnBg: 'linear-gradient(180deg, #F59E0B 0%, #D97706 100%)',
       closeBtnText: '#FFFFFF',
       closeBtnShadow:
-        '0 4.5px 0 #78350F, 0 10px 20px rgba(180, 83, 9, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
+        '0 4.5px 0 #92400E, 0 10px 20px rgba(217, 119, 6, 0.28), inset 0 1.5px 1px rgba(255,255,255,0.4)',
       modalShadow:
         '0 9px 0 rgba(180, 83, 9, 0.22), 0 26px 52px rgba(15, 23, 42, 0.3), inset 0 2.5px 2px rgba(255, 255, 255, 0.98), inset 0 -3px 6px rgba(180, 83, 9, 0.1)',
     };
@@ -369,7 +369,7 @@ const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ isOpen, onClose }) => {
             id="btn-close-whats-new"
             type="button"
             onClick={handleDismiss}
-            className="unified-3d-btn px-7 py-1.5 rounded-xl text-xs font-black flex items-center justify-center cursor-pointer transition-transform active:scale-95 border-0"
+            className="unified-3d-btn px-7 py-[8.5px] rounded-xl text-xs font-black flex items-center justify-center cursor-pointer transition-transform active:scale-95 border-0"
             style={{
               background: styles.closeBtnBg,
               color: styles.closeBtnText,

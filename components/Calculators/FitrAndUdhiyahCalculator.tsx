@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { RefreshCw, Scale, Info, HeartHandshake, ShieldCheck, Check } from 'lucide-react';
-import { getCalculator3DStyles } from '../../utils/calculator3DStyles';
+import { getCalculator3DStyles } from '../../utils/styles/calculator3DStyles';
 
 interface FitrAndUdhiyahCalculatorProps {
     cardBorderColor?: string;

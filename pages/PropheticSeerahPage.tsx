@@ -4,27 +4,27 @@ import {
   PROPHETIC_STANCES_DATA,
   SeerahMilestone,
   PropheticStance
-} from '../data/propheticSeerahData';
+} from '../data/islamicEncyclopedia/propheticSeerah/propheticSeerahData';
 import {
   SEERAH_UI_TEXTS,
   getTranslatedMilestone,
   getTranslatedStance,
   getTranslatedLineage,
   getShortSeerahHeaderTitle
-} from '../data/propheticSeerahTranslations';
+} from '../data/islamicEncyclopedia/propheticSeerah/propheticSeerahTranslations';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { shareAsImage } from '../utils/shareAsImage';
-import { sharePropheticLineageImage } from '../utils/lineageShareHelper';
+import { shareAsImage } from '../utils/share/shareAsImage';
+import { sharePropheticLineageImage } from '../utils/share/lineageShareHelper';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { markPageAsSeen } from '../utils/badgeManager';
+import { markPageAsSeen } from '../utils/app/badgeManager';
 import { ZoomIn, Share2, Copy, Check, ChevronDown } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { PROPHETIC_SEERAH_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { useShowPageGuides } from '../utils/guideManager';
+import { useShowPageGuides } from '../utils/app/guideManager';
 
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 interface PropheticSeerahPageProps {
     onBack?: () => void;

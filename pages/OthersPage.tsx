@@ -2,16 +2,16 @@ import React, { useState, useEffect, useRef } from 'react';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import { Check } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import { shareAsImage } from '../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../utils/ttsEngine';
-import { markPageAsSeen } from '../utils/badgeManager';
+import { shareAsImage } from '../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../utils/audio/ttsEngine';
+import { markPageAsSeen } from '../utils/app/badgeManager';
 import { useLanguage } from '../context/LanguageContext';
-import { RUQYAH_DATA, RUQYAH_GUIDE_STEPS, RuqyahItem } from '../data/ruqyahData';
+import { RUQYAH_DATA, RUQYAH_GUIDE_STEPS, RuqyahItem } from '../data/adhkarAndDuas/ruqyahData';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { RUQYAH_PAGE_STEPS } from '../components/Community/communityTourSteps';
 import ZoomModal from '../components/Ruqyah/ZoomModal';
-import { scrollToNextCard } from '../utils/cardScrollHelper';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { scrollToNextCard } from '../utils/app/cardScrollHelper';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 import QuranFormattedText, { getThemeQuranAccentColor } from '../components/Common/QuranFormattedText';
 
 function hexToRgba(hex?: string, alpha: number = 1): string {

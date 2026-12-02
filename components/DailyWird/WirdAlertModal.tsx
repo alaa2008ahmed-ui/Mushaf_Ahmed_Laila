@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { BookOpen, X, Volume2, VolumeX, ArrowLeft, ArrowRight, Sparkles, AlertCircle, Languages } from 'lucide-react';
-import { playNotificationSound, stopNotificationSound, getActiveNotificationSoundPath } from '../../utils/prayerTimesUtils';
+import { playNotificationSound, stopNotificationSound, getActiveNotificationSoundPath } from '../../utils/prayerAndWorship/prayerTimesUtils';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { WirdAlertData } from '../../utils/dailyWirdNotificationService';
-import { triggerAlertVibration } from '../../utils/vibrationHelper';
+import { WirdAlertData } from '../../services/dailyWirdNotificationService';
+import { triggerAlertVibration } from '../../utils/app/vibrationHelper';
 
 interface WirdAlertModalProps {
   alert: WirdAlertData | null;

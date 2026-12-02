@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
-import { getAdhkarTranslation } from '../../data/adkarTranslationsEn';
-import { scrollToNextCard } from '../../utils/cardScrollHelper';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
+import { getAdhkarTranslation } from '../../data/adhkarAndDuas/adkarTranslationsEn';
+import { scrollToNextCard } from '../../utils/app/cardScrollHelper';
 import { QuranFormattedText, getThemeQuranAccentColor } from '../Common/QuranFormattedText';
 
 interface DhikrCardProps {

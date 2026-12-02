@@ -3,10 +3,10 @@ import { Capacitor } from '@capacitor/core';
 import { Bell, ChevronDown, Check, X, Play, Square } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { tPrayer, getToneDisplayName } from '../../utils/prayerTimesTranslations';
-import { playNotificationSound, stopNotificationSound } from '../../utils/prayerTimesUtils';
-import { pickNativePhoneNotificationTone } from '../../utils/silentMode';
-import { shortNotificationTones, DEFAULT_NOTIFICATION_TONE } from '../../data/prayerTimesData';
+import { tPrayer, getToneDisplayName } from '../../utils/prayerAndWorship/prayerTimesTranslations';
+import { playNotificationSound, stopNotificationSound } from '../../utils/prayerAndWorship/prayerTimesUtils';
+import { pickNativePhoneNotificationTone } from '../../utils/notifications/silentMode';
+import { shortNotificationTones, DEFAULT_NOTIFICATION_TONE } from '../../data/prayerAndApp/prayerTimesData';
 
 export interface NotificationToneState {
     id: string;

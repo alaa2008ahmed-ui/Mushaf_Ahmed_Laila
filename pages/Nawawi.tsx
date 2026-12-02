@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { NAWAWI_DATA } from '../data/nawawiData';
-import { NAWAWI_DATA_EN } from '../data/nawawiDataEn';
-import { NAWAWI_EXPLANATIONS, HadithExplanation } from '../data/nawawiExplanationData';
-import { NAWAWI_EXPLANATIONS_EN, HadithExplanationEn } from '../data/nawawiExplanationDataEn';
+import { NAWAWI_DATA } from '../data/nawawi/nawawiData';
+import { NAWAWI_DATA_EN } from '../data/nawawi/nawawiDataEn';
+import { NAWAWI_EXPLANATIONS, HadithExplanation } from '../data/nawawi/nawawiExplanationData';
+import { NAWAWI_EXPLANATIONS_EN, HadithExplanationEn } from '../data/nawawi/nawawiExplanationDataEn';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { shareAsImage } from '../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../utils/ttsEngine';
+import { shareAsImage } from '../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../utils/audio/ttsEngine';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { NAWAWI_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 import {
   BookOpen,
   Sparkles,

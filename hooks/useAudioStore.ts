@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { quranData } from '../utils/quranData';
-import { acquireListenInterruption, releaseListenInterruption } from '../utils/listenAudioCoordinator';
+import { quranData } from '../utils/quran/quranData';
+import { acquireListenInterruption, releaseListenInterruption } from '../utils/audio/listenAudioCoordinator';
 
 interface AudioState {
     isPlaying: boolean;

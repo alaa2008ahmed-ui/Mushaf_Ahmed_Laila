@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
-import { parseVoiceCommand, normalizeArabic } from '../utils/voiceParser';
+import { parseVoiceCommand, normalizeArabic } from '../utils/audio/voiceParser';
 import { SURAH_NAMES_AR } from '../components/QuranReader/constants';
-import { requestMicrophonePermission } from '../utils/permissionHelper';
-import { acquireListenInterruption, releaseListenInterruption } from '../utils/listenAudioCoordinator';
+import { requestMicrophonePermission } from '../utils/notifications/permissionHelper';
+import { acquireListenInterruption, releaseListenInterruption } from '../utils/audio/listenAudioCoordinator';
 
 export interface VoiceCommand {
     id: string;

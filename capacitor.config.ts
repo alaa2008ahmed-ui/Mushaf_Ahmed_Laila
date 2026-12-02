@@ -4,7 +4,7 @@ const config: any = {
   appId: 'com.mushaf.ahmedandlayla',
   appName: 'مصحف أحمد وليلى',
   webDir: 'dist',
-  backgroundColor: '#000000',
+  backgroundColor: '#00000000',
   server: {
     androidScheme: 'https',
     allowNavigation: [
@@ -15,9 +15,9 @@ const config: any = {
   },
   plugins: {
     SystemBars: {
-      hidden: true,
+      hidden: false,
       initialViewportFitValueHint: 'cover',
-      insetsHandling: 'css',
+      insetsHandling: 'disable',
     },
     Keyboard: {
       resize: 'native' as any,

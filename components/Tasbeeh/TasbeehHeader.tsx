@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { tTasbeeh } from '../../utils/tasbeehTranslations';
-import { useShowPageGuides } from '../../utils/guideManager';
+import { tTasbeeh } from '../../utils/prayerAndWorship/tasbeehTranslations';
+import { useShowPageGuides } from '../../utils/app/guideManager';
 
 interface TasbeehHeaderProps {
     title?: string;

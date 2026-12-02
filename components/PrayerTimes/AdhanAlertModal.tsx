@@ -1,10 +1,10 @@
 import React, { useEffect } from 'react';
 import { VolumeX, Check, X } from 'lucide-react';
-import { stopNotificationSound } from '../../utils/prayerTimesUtils';
+import { stopNotificationSound } from '../../utils/prayerAndWorship/prayerTimesUtils';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { tPrayer, getPrayerDisplayName } from '../../utils/prayerTimesTranslations';
-import { triggerAlertVibration } from '../../utils/vibrationHelper';
+import { tPrayer, getPrayerDisplayName } from '../../utils/prayerAndWorship/prayerTimesTranslations';
+import { triggerAlertVibration } from '../../utils/app/vibrationHelper';
 
 interface AdhanAlertModalProps {
     alert: {

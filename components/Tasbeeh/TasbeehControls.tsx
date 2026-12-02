@@ -1,7 +1,7 @@
 import React from 'react';
 import { Theme } from '../../context/themes';
 import { useLanguage } from '../../context/LanguageContext';
-import { tTasbeeh, getPhraseDisplay } from '../../utils/tasbeehTranslations';
+import { tTasbeeh, getPhraseDisplay } from '../../utils/prayerAndWorship/tasbeehTranslations';
 import { motion } from 'motion/react';
 
 interface TasbeehControlsProps {

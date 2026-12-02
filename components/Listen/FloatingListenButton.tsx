@@ -9,12 +9,12 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { SURAH_LIST } from '../../data/listenQuranData';
+import { SURAH_LIST } from '../../data/listenQuran/listenQuranData';
 import {
   getSurahDisplayName,
   formatListenTime,
   tListen,
-} from '../../utils/listenQuranTranslations';
+} from '../../utils/quran/listenQuranTranslations';
 import {
   useListenQuranStore,
   isFloatingListenButtonEnabled,

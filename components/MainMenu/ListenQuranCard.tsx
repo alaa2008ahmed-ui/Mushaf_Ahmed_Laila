@@ -7,9 +7,9 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { RECITERS } from '../../data/listenQuranData';
-import { getReciterDisplayName, getSurahDisplayName, formatListenTime } from '../../utils/listenQuranTranslations';
-import { estimateCurrentAyahAndJuz } from '../../utils/listenQuranUtils';
+import { RECITERS } from '../../data/listenQuran/listenQuranData';
+import { getReciterDisplayName, getSurahDisplayName, formatListenTime } from '../../utils/quran/listenQuranTranslations';
+import { estimateCurrentAyahAndJuz } from '../../utils/quran/listenQuranUtils';
 import { SURAH_INFO } from '../QuranReader/constants';
 import { useListenQuranStore } from '../../hooks/useListenQuranStore';
 

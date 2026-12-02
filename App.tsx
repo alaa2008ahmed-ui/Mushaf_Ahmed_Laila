@@ -1,23 +1,23 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
-import ExitConfirmModal from './components/ExitConfirmModal';
+import ExitConfirmModal from './components/System/ExitConfirmModal';
 import AppRouter from './router/AppRouter';
-import WelcomeSplash from './components/WelcomeSplash';
-import ImageSplash, { purgeBootSplashMemory } from './components/ImageSplash';
-import { setSplashFullscreenMode } from './utils/statusBar';
+import WelcomeSplash from './components/System/WelcomeSplash';
+import ImageSplash, { purgeBootSplashMemory } from './components/System/ImageSplash';
+import { setSplashFullscreenMode } from './utils/styles/statusBar';
 import { useLanguage } from './context/LanguageContext';
-import RateUs from './components/RateUs';
+import RateUs from './components/System/RateUs';
 import { useWakeLock } from './hooks/useWakeLock';
 import { useBackButton } from './hooks/useBackButton';
 import { App as CapacitorApp } from '@capacitor/app';
 import { PrayerTimesProvider } from './context/PrayerTimesContext';
 import { VoiceControlProvider, useVoiceControl } from './context/VoiceControlContext';
-import MawlidNotification from './components/MawlidNotification';
+import MawlidNotification from './components/System/MawlidNotification';
 import { useTheme, restoreHomeThemeDOMInstantly } from './context/ThemeContext';
-import { normalizeArabic } from './utils/voiceParser';
+import { normalizeArabic } from './utils/audio/voiceParser';
 import { usePrayerTimes } from './context/PrayerTimesContext';
-import { setupNotifications } from './utils/notifications';
-import { setMainAppEntered, ensureNotificationPermission } from './utils/permissionHelper';
+import { setupNotifications } from './utils/notifications/notifications';
+import { setMainAppEntered, ensureNotificationPermission } from './utils/notifications/permissionHelper';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Preferences } from '@capacitor/preferences';
 import { Capacitor } from '@capacitor/core';
@@ -26,9 +26,9 @@ import IqamaAlertModal from './components/PrayerTimes/IqamaAlertModal';
 import AdhanAlertModal from './components/PrayerTimes/AdhanAlertModal';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { APP_VERSION, REMOTE_VERSION_URL, GOOGLE_PLAY_URL } from './constants';
-import UpdateNotificationModal from './components/UpdateNotificationModal';
-import { recordAppLaunch, markPageAsSeen } from './utils/badgeManager';
-import { recordAppVisit } from './utils/favoriteAppsManager';
+import UpdateNotificationModal from './components/System/UpdateNotificationModal';
+import { recordAppLaunch, markPageAsSeen } from './utils/app/badgeManager';
+import { recordAppVisit } from './utils/app/favoriteAppsManager';
 import WirdAlertModal from './components/DailyWird/WirdAlertModal';
 import { 
   WirdAlertData, 
@@ -39,15 +39,25 @@ import {
   buildWirdNotificationContent, 
   checkAllWirdAlertsOnAppResume,
   markWirdAlertShownToday 
-} from './utils/dailyWirdNotificationService';
-import { getPendingShortcutInfo, markNativeShortcutConsumed, updateNativeAlertsGroupSummary } from './utils/silentMode';
-import ScrollToTopFAB from './components/ScrollToTopFAB';
+} from './services/dailyWirdNotificationService';
+import { getPendingShortcutInfo, markNativeShortcutConsumed, updateNativeAlertsGroupSummary } from './utils/notifications/silentMode';
+import ScrollToTopFAB from './components/System/ScrollToTopFAB';
 import GlobalAppToast from './components/Common/GlobalAppToast';
 import FloatingListenButton from './components/Listen/FloatingListenButton';
 import { useListenQuranStore } from './hooks/useListenQuranStore';
-import { isTourPreviewMode, getTourPreviewInitParams } from './utils/tourPreviewMode';
-import { triggerAlertVibration } from './utils/vibrationHelper';
-import { preloadQpcAndMadinahStartup } from './utils/qpcMadinahData';
+import { isTourPreviewMode, getTourPreviewInitParams } from './utils/app/tourPreviewMode';
+import { triggerAlertVibration } from './utils/app/vibrationHelper';
+import { preloadQpcAndMadinahStartup } from './utils/quran/qpcMadinahData';
+import { showGlobalAppToast } from './utils/notifications/appNotificationSettings';
+import {
+  recordSmartInterestForPage,
+  SMART_ENGINE_CHANGED_EVENT,
+  isSmartFeatureActive,
+  getTopSmartInterests,
+  getInterestLabel,
+  getSmartBehaviorProfile,
+  saveSmartBehaviorProfile,
+} from './services/smartEngine/smartEngineService';
 
 // --- Main App Component ---
 function App() {
@@ -109,7 +119,11 @@ function App() {
   const currentOrientationRef = React.useRef<'portrait' | 'landscape'>('portrait');
 
   const [splashStage, setSplashStage] = useState<'splash' | 'welcome' | 'app'>(() => {
-    if (isTourPreview || initialShortcut) {
+    if (
+      isTourPreview ||
+      initialShortcut ||
+      (typeof window !== 'undefined' && (window as any).__SKIP_BOOT_SPLASH__)
+    ) {
       purgeBootSplashMemory();
       return 'app';
     }
@@ -117,7 +131,18 @@ function App() {
   });
 
   React.useLayoutEffect(() => {
-    setSplashFullscreenMode(splashStage === 'splash');
+    const isSplash = splashStage === 'splash';
+    setSplashFullscreenMode(isSplash);
+    if (!isSplash) {
+      let cancelled = false;
+      const rafId = window.requestAnimationFrame(() => {
+        if (!cancelled) purgeBootSplashMemory();
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(rafId);
+      };
+    }
   }, [splashStage]);
 
   const [hasChosenInitialLanguage, setHasChosenInitialLanguage] = useState<boolean>(() => {
@@ -294,6 +319,7 @@ function App() {
       if (!isTourPreview) {
         markPageAsSeen('quran-horizontal');
         recordAppVisit('quran-horizontal');
+        recordSmartInterestForPage('quran-horizontal');
       }
     }
 
@@ -331,6 +357,7 @@ function App() {
       if (pageId !== 'home' && !isTourPreview) {
         markPageAsSeen(pageId);
         recordAppVisit(pageId);
+        recordSmartInterestForPage(pageId);
       }
       setNavParams(params || null);
       setHistory(prev => {
@@ -865,6 +892,8 @@ function AppContent({
   isTourPreview = false,
   tourRouteKey = 0,
 }: any) {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const { setCurrentPage: setVoicePage } = useVoiceControl();
   const { theme } = useTheme();
   const { activeIqamaAlert, dismissIqamaAlert, activeAdhanAlert, dismissAdhanAlert } = usePrayerTimes();
@@ -895,8 +924,52 @@ function AppContent({
     };
   }, [isTourPreview]);
 
+  // Re-sync local notifications whenever Smart Engine settings/memory update
   useEffect(() => {
-    if (isTourPreview) return;
+    if (isTourPreview || !Capacitor.isNativePlatform()) return;
+    const handleSmartSync = () => {
+      ensureNotificationPermission(false).then((ok) => {
+        if (ok) setupNotifications().catch(() => {});
+      });
+    };
+    window.addEventListener(SMART_ENGINE_CHANGED_EVENT, handleSmartSync);
+    return () => {
+      window.removeEventListener(SMART_ENGINE_CHANGED_EVENT, handleSmartSync);
+    };
+  }, [isTourPreview]);
+
+  // Subtle once-per-day in-app highlight reflecting user's dominant spiritual interest
+  useEffect(() => {
+    if (isTourPreview || isSplashActive || page !== 'home') return;
+    if (!isSmartFeatureActive('smartNotifications')) return;
+
+    const timer = window.setTimeout(() => {
+      try {
+        const top = getTopSmartInterests(1)[0];
+        if (!top || top.score < 3) return;
+        const todayStr = new Date().toISOString().split('T')[0];
+        const profile = getSmartBehaviorProfile();
+        if (profile.lastInAppNudgeDate === todayStr) return;
+
+        profile.lastInAppNudgeDate = todayStr;
+        saveSmartBehaviorProfile(profile);
+        const label = getInterestLabel(top.domain, isEn);
+        showGlobalAppToast(
+          isEn
+            ? `✨ Your top interest: ${label}`
+            : `✨ اهتمامك الأبرز اليوم: ${label}`
+        );
+      } catch {}
+    }, 2200);
+
+    return () => window.clearTimeout(timer);
+  }, [isTourPreview, isSplashActive, page, isEn]);
+
+  useEffect(() => {
+    if (isTourPreview) {
+      preloadQpcAndMadinahStartup([1, 2], { skipIdleAllPages: true });
+      return;
+    }
     const timer = window.setTimeout(() => {
       const priorityPages: number[] = [];
       try {
@@ -1090,11 +1163,22 @@ function AppContent({
             setActiveWirdAlert(null);
           }}
           onStartReading={(startPage, mode = 'mushaf') => {
+            const chosenMushaf = activeWirdAlert?.readingMushaf || 'vertical';
             if (activeWirdAlert?.profileId) {
               markWirdAlertShownToday(activeWirdAlert.profileId);
             }
             setActiveWirdAlert(null);
-            handleNavigate('quran', { page: startPage, isWird: true, readingMode: mode });
+            if (chosenMushaf === 'landscape') {
+              handleNavigate('quran-landscape', {
+                page: startPage,
+                isWird: true,
+                ...(mode === 'translation' ? { readingMode: 'translation' } : {})
+              });
+            } else if (chosenMushaf === 'horizontal') {
+              handleNavigate('quran', { page: startPage, isWird: true, readingMode: 'madinah' });
+            } else {
+              handleNavigate('quran', { page: startPage, isWird: true, readingMode: mode });
+            }
           }}
           onOpenDailyWird={() => {
             if (activeWirdAlert?.profileId) {

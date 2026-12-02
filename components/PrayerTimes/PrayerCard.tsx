@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { getPrayerDisplayName, tPrayer } from '../../utils/prayerTimesTranslations';
+import { getPrayerDisplayName, tPrayer } from '../../utils/prayerAndWorship/prayerTimesTranslations';
 import {
   Moon,
   Sun,

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Volume2, Volume1, VolumeX, Play, Square } from 'lucide-react';
-import { playNotificationSound, stopNotificationSound, updateActiveWebAudioVolume } from '../../utils/prayerTimesUtils';
+import { playNotificationSound, stopNotificationSound, updateActiveWebAudioVolume } from '../../utils/prayerAndWorship/prayerTimesUtils';
 import { useLanguage } from '../../context/LanguageContext';
-import { tPrayer } from '../../utils/prayerTimesTranslations';
+import { tPrayer } from '../../utils/prayerAndWorship/prayerTimesTranslations';
 
 interface PrayerAlertVolumeSliderProps {
     volume: number;
@@ -42,12 +42,13 @@ export const PrayerAlertVolumeSlider: React.FC<PrayerAlertVolumeSliderProps> = (
     const [isPlayingPreview, setIsPlayingPreview] = useState(false);
 
     useEffect(() => {
+        const handleEnded = () => setIsPlayingPreview(false);
+        window.addEventListener('prayer-notification-sound-ended', handleEnded);
         return () => {
-            if (isPlayingPreview) {
-                stopNotificationSound();
-            }
+            window.removeEventListener('prayer-notification-sound-ended', handleEnded);
+            stopNotificationSound();
         };
-    }, [isPlayingPreview]);
+    }, []);
 
     const handleVolumeChange = (newVal: number) => {
         const clamped = Math.max(0, Math.min(100, Math.round(newVal)));
@@ -68,22 +69,25 @@ export const PrayerAlertVolumeSlider: React.FC<PrayerAlertVolumeSliderProps> = (
         if (isPlayingPreview) {
             stopNotificationSound();
             setIsPlayingPreview(false);
-        } else {
-            const toneToPlay = currentTonePath && currentTonePath !== 'none'
-                ? currentTonePath
-                : '/assets/audio/chime.mp3';
-            setIsPlayingPreview(true);
-            playNotificationSound(toneToPlay, true, volume);
-
-            setTimeout(() => {
-                setIsPlayingPreview(false);
-            }, 6000);
+            return;
         }
+        if (volume <= 0) {
+            stopNotificationSound();
+            setIsPlayingPreview(false);
+            return;
+        }
+        const toneToPlay = currentTonePath && currentTonePath !== 'none'
+            ? currentTonePath
+            : '/assets/audio/takbeer1.mp3';
+        setIsPlayingPreview(true);
+        playNotificationSound(toneToPlay, true, volume);
     };
 
     const presets = [
         { label: isEn ? 'Mute' : 'كتم', value: 0 },
+        { label: '20%', value: 20 },
         { label: '35%', value: 35 },
+        { label: '50%', value: 50 },
         { label: '70%', value: 70 },
         { label: '100%', value: 100 }
     ];
@@ -184,8 +188,8 @@ export const PrayerAlertVolumeSlider: React.FC<PrayerAlertVolumeSliderProps> = (
                 />
             </div>
 
-            {/* Preset 1-tap Buttons (كتم / 35% / 70% / 100%) */}
-            <div className="flex items-center justify-between overflow-visible gap-2.5 pt-1 pb-1">
+            {/* Preset 1-tap Buttons (كتم / 20% / 35% / 50% / 70% / 100%) */}
+            <div className="flex items-center justify-between overflow-visible gap-1.5 sm:gap-2 pt-1 pb-1">
                 {presets.map((preset) => {
                     const isSelected = volume === preset.value;
                     return (
@@ -194,8 +198,8 @@ export const PrayerAlertVolumeSlider: React.FC<PrayerAlertVolumeSliderProps> = (
                             type="button"
                             onClick={() => handleVolumeChange(preset.value)}
                             className={use3dAdiaStyle
-                                ? `flex-1 py-1.5 px-1 rounded-xl text-xs transition-all cursor-pointer text-center app-page-card border-0 ${isSelected ? 'font-extrabold' : 'font-bold'}`
-                                : `unified-3d-btn flex-1 py-1.5 px-1 rounded-xl text-xs transition-all cursor-pointer text-center border-0 ${isSelected ? 'font-extrabold' : 'font-bold'}`
+                                ? `flex-1 min-w-0 py-1.5 px-1 rounded-xl text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer text-center app-page-card border-0 ${isSelected ? 'font-extrabold' : 'font-bold'}`
+                                : `unified-3d-btn flex-1 min-w-0 py-1.5 px-1 rounded-xl text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer text-center border-0 ${isSelected ? 'font-extrabold' : 'font-bold'}`
                             }
                             style={use3dAdiaStyle ? {
                                 backgroundColor: isSelected
@@ -220,6 +224,40 @@ export const PrayerAlertVolumeSlider: React.FC<PrayerAlertVolumeSliderProps> = (
                         </button>
                     );
                 })}
+            </div>
+
+            {/* Dedicated Test Play Button Below Levels */}
+            <div className="pt-1">
+                <button
+                    type="button"
+                    onClick={handleTogglePreview}
+                    className={use3dAdiaStyle
+                        ? "w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer app-page-card border-0"
+                        : "unified-3d-btn w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer border-0"
+                    }
+                    style={use3dAdiaStyle ? {
+                        backgroundColor: isPlayingPreview ? '#ef4444' : primaryColor,
+                        color: selectedTextColor
+                    } : {
+                        backgroundColor: isPlayingPreview ? '#ef4444' : primaryColor,
+                        color: selectedTextColor,
+                        boxShadow: isBlackTheme
+                            ? '0 3.5px 0 #3f3f46, 0 6px 12px rgba(0,0,0,0.5), inset 0 1.5px 1px rgba(255,255,255,0.2)'
+                            : '0 3.5px 0 rgba(0,0,0,0.2), 0 6px 12px rgba(0,0,0,0.1), inset 0 1.5px 1px rgba(255,255,255,0.4)'
+                    }}
+                >
+                    {isPlayingPreview ? (
+                        <>
+                            <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                            <span>{isEn ? `Stop Adhan Preview at ${volume}%` : `إيقاف تجربة الأذان عند مستوى ${volume}%`}</span>
+                        </>
+                    ) : (
+                        <>
+                            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                            <span>{isEn ? `Test Adhan Sound at ${volume}%` : `تجربة صوت الأذان بالمستوى الحالي (${volume}%)`}</span>
+                        </>
+                    )}
+                </button>
             </div>
 
             {/* Concise note if enabled */}

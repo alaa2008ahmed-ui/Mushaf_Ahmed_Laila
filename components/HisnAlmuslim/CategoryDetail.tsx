@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { HISN_ALMUSLIM_DATA, HISN_ALMUSLIM_CATEGORIES } from '../../data/hisnAlmuslimData';
+import { HISN_ALMUSLIM_DATA, HISN_ALMUSLIM_CATEGORIES } from '../../data/adhkarAndDuas/hisnAlmuslimData';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { shareAsImage } from '../../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../../utils/ttsEngine';
-import { HISN_ITEMS_EN, HISN_CATEGORIES_EN, HisnItemTranslation } from '../../data/hisnAlmuslimTranslationsEn';
-import { getModernFlatTokens, hexToRgba } from '../../utils/flatDesignTokens';
-import { scrollToNextCard } from '../../utils/cardScrollHelper';
+import { shareAsImage } from '../../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
+import { HISN_ITEMS_EN, HISN_CATEGORIES_EN, HisnItemTranslation } from '../../data/adhkarAndDuas/hisnAlmuslimTranslationsEn';
+import { getModernFlatTokens, hexToRgba } from '../../utils/styles/flatDesignTokens';
+import { scrollToNextCard } from '../../utils/app/cardScrollHelper';
 import QuranFormattedText, { getThemeQuranAccentColor } from '../Common/QuranFormattedText';
 
 interface CategoryDetailProps {

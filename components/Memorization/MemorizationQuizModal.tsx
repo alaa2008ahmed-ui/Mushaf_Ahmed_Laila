@@ -15,19 +15,19 @@ import {
   AlertTriangle,
   RotateCcw
 } from 'lucide-react';
-import { getAyahsInRange, normalizeForSpeechMatch } from '../../utils/quranMemorizationUtils';
+import { getAyahsInRange, normalizeForSpeechMatch } from '../../utils/quran/quranMemorizationUtils';
 import {
   QuranVoiceAudioMonitor,
   evaluateVoiceRecitationCandidates,
   stripQuranTajweedTags
-} from '../../utils/quranVoiceEngine';
+} from '../../utils/audio/quranVoiceEngine';
 import { memorizationService, MasteryLevel } from '../../services/memorizationService';
 import { SURAH_NAMES_AR } from '../QuranReader/constants';
 import { SURAH_NAMES_EN } from '../../pages/Memorization';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, NotificationType } from '@capacitor/haptics';
-import { acquireListenInterruption, releaseListenInterruption } from '../../utils/listenAudioCoordinator';
+import { acquireListenInterruption, releaseListenInterruption } from '../../utils/audio/listenAudioCoordinator';
 
 interface MemorizationQuizModalProps {
   isOpen: boolean;

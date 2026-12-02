@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { asmaulHusna, AsmaulHusnaItem } from '../data/asmaulHusnaData';
+import { asmaulHusna, AsmaulHusnaItem } from '../data/worshipAndHistory/asmaulHusnaData';
 import { Search, LayoutGrid, ListFilter, X, Volume2, Share2, Copy, ZoomIn, ChevronDown, Check } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { shareAsImage } from '../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../utils/ttsEngine';
+import { shareAsImage } from '../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../utils/audio/ttsEngine';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { ASMAUL_HUSNA_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 const toArabicNumerals = (num: number) => String(num).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
 

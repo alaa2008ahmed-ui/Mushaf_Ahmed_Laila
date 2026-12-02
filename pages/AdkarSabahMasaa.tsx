@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { BASE_ADHKAR_MORNING, BASE_ADHKAR_EVENING } from '../data/adkarSabahMasaaData';
-import { getAdhkarTranslation } from '../data/adkarTranslationsEn';
+import { BASE_ADHKAR_MORNING, BASE_ADHKAR_EVENING } from '../data/adhkarAndDuas/adkarSabahMasaaData';
+import { getAdhkarTranslation } from '../data/adhkarAndDuas/adkarTranslationsEn';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import AdkarHeader from '../components/AdkarSabahMasaa/AdkarHeader';
 import DhikrCard from '../components/HisnAlmuslim/DhikrCard';
@@ -11,8 +11,8 @@ import { useHabitTracker } from '../hooks/useHabitTracker';
 import { Check } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { ADKAR_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
 const ADHKAR_STATUS_KEY = 'sabah_masaa_status_v1';
 

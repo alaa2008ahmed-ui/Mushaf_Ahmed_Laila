@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatTasbeehNumber, tTasbeeh } from '../../utils/tasbeehTranslations';
+import { formatTasbeehNumber, tTasbeeh } from '../../utils/prayerAndWorship/tasbeehTranslations';
 import { motion, AnimatePresence } from 'motion/react';
 
 export type TasbeehSkinType = 'modern' | 'classic' | 'beads' | 'wheel' | 'crystal' | 'mechanical';

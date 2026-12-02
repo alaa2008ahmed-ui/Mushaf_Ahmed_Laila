@@ -78,9 +78,12 @@ public class PersistentPrayerNotification {
         try {
             JSONObject data = new JSONObject(prayerJson);
             
-            // Strictly determine language from the App's language, NEVER from the device's locale
-            String appLang = prefs.getString("app_language", null);
-            if (appLang == null && data.has("app_language")) {
+            // Strictly determine language from notification_lock_lang first, then App's language, NEVER from the device's locale
+            String notifLockLang = prefs.getString("notification_lock_lang", null);
+            String appLang = (notifLockLang != null && !notifLockLang.trim().isEmpty())
+                ? notifLockLang.trim()
+                : prefs.getString("app_language", null);
+            if ((appLang == null || appLang.trim().isEmpty()) && data.has("app_language")) {
                 appLang = data.optString("app_language", "ar");
             }
             if (appLang == null || appLang.trim().isEmpty()) {

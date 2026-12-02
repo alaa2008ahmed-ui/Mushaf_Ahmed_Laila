@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, XCircle, HelpCircle, ArrowRight } from 'lucide-react';
-import { toArabic, isDarkQuranTheme } from './constants';
+import { toArabic } from './constants';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 
 const stripTajweed = (text: string) => {
@@ -136,41 +137,47 @@ const ReviewTestModal: React.FC<ReviewTestModalProps> = ({
     const currentAyah = testAyahs[currentStep];
     const prevAyah = currentStep > 0 ? testAyahs[currentStep - 1] : null;
 
-    const isDarkTheme = isDarkQuranTheme(currentTheme);
+    const p = resolveQuranModalPalette(currentTheme);
 
     return (
         <div className={`fixed inset-0 z-[1200] bg-black/65 flex items-center justify-center ${isLandscape ? 'p-2.5' : 'p-0 sm:p-4'}`} dir="rtl" onClick={onClose}>
             <div
-                className={`modal-skinned font-cairo ${isLandscape ? 'compact-landscape-modal w-[62%] max-w-[430px] h-auto max-h-[86%] rounded-3xl' : 'w-full max-w-lg h-full sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] rounded-none sm:rounded-3xl'} ${isDarkTheme ? 'quran-3d-dark' : ''} bg-white shadow-2xl overflow-hidden flex flex-col border-0`}
-                style={{ backgroundColor: currentTheme.bg, color: currentTheme.text, fontFamily: "'Cairo', sans-serif", border: 'none', outline: 'none' }}
+                className={`modal-skinned font-cairo settings-3d-adia-scope ${p.isDark ? 'settings-3d-dark quran-3d-dark' : ''} ${isLandscape ? 'compact-landscape-modal w-[62%] max-w-[430px] h-auto max-h-[86%] rounded-3xl' : 'w-full max-w-lg h-full sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] rounded-none sm:rounded-3xl'} shadow-2xl overflow-hidden flex flex-col border-0`}
+                style={{ backgroundColor: p.modalBg, color: p.modalText, fontFamily: p.fontFamily, border: 'none', outline: 'none' }}
                 onClick={e => e.stopPropagation()}
             >
                 {/* Header */}
                 <div 
-                    className={`${isLandscape ? 'px-3 py-2' : 'px-4 pb-4'} border-0 flex items-center justify-between shrink-0`} 
+                    className={`${isLandscape ? 'p-2.5 pb-1.5' : 'px-3.5 pb-2'} border-0 shrink-0`} 
                     style={isLandscape ? undefined : { 
-                        paddingTop: 'calc(var(--app-safe-top, 0px) + 1rem)'
+                        paddingTop: 'calc(var(--app-safe-top, 0px) + 0.85rem)'
                     }}
                 >
-                    <button onClick={onClose} className={`${isLandscape ? 'p-1.5 rounded-lg' : 'p-2 rounded-xl'} quran-raised-btn transition-colors border-0 text-slate-700 dark:text-slate-200`} title="رجوع">
-                        <ArrowRight size={isLandscape ? 16 : 20} className="quran-3d-icon" />
-                    </button>
-                    <div className="text-center flex-1">
-                        <div className={`font-bold ${isLandscape ? 'text-xs' : 'text-sm'}`}>اختبار الحفظ</div>
-                        <div className="text-[10px] opacity-60">الخطوة {currentStep + 1} من {testAyahs.length}</div>
+                    <div
+                        className={`${isLandscape ? 'py-1.5 px-2.5 rounded-xl' : 'py-2.5 px-3.5 rounded-2xl'} flex items-center justify-between quran-raised-card border-0`}
+                        style={{ backgroundColor: p.headerBg }}
+                    >
+                        <button onClick={onClose} className={`${isLandscape ? 'w-7 h-7' : 'w-8 h-8'} rounded-full quran-raised-btn transition-colors border-0 flex items-center justify-center cursor-pointer`} style={{ backgroundColor: p.closeBg, color: p.headerAccent }} title="رجوع">
+                            <ArrowRight size={isLandscape ? 14 : 16} className="quran-3d-icon" />
+                        </button>
+                        <div className="text-center flex-1">
+                            <div className={`quran-modal-header-title font-bold ${isLandscape ? 'text-xs' : 'text-sm'}`} style={{ color: p.headerAccent }}>اختبار الحفظ</div>
+                            <div className="text-[10px] font-bold" style={{ color: p.mutedText }}>الخطوة {currentStep + 1} من {testAyahs.length}</div>
+                        </div>
+                        <button onClick={onClose} className={`${isLandscape ? 'w-7 h-7' : 'w-8 h-8'} rounded-full quran-raised-btn transition-colors border-0 flex items-center justify-center cursor-pointer`} style={{ backgroundColor: p.closeBg, color: p.headerAccent }} title="إغلاق">
+                            <X size={isLandscape ? 14 : 16} className="quran-3d-icon" />
+                        </button>
                     </div>
-                    <button onClick={onClose} className={`${isLandscape ? 'p-1.5 rounded-lg' : 'p-2 rounded-xl'} quran-raised-btn transition-colors border-0 text-slate-400`} title="إغلاق">
-                        <X size={isLandscape ? 16 : 20} className="quran-3d-icon" />
-                    </button>
                 </div>
 
                 {/* Progress Bar */}
                 <div className={`${isLandscape ? 'px-3 pb-1' : 'px-4 pb-1'} shrink-0`}>
                     <div className="app-3d-progress-track h-2 w-full bg-slate-200/80 dark:bg-zinc-800 rounded-full overflow-hidden p-[1.5px]">
                         <div 
-                            className="app-3d-progress-fill h-full bg-emerald-500 rounded-full transition-all duration-500" 
+                            className="app-3d-progress-fill h-full rounded-full transition-all duration-500" 
                             style={{ 
                                 width: `${((currentStep + 1) / testAyahs.length) * 100}%`,
+                                backgroundColor: p.selectedBg,
                                 backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 60%)'
                             }}
                         ></div>
@@ -180,27 +187,27 @@ const ReviewTestModal: React.FC<ReviewTestModalProps> = ({
                 <div className={`flex-1 min-h-0 overflow-y-auto ${isLandscape ? 'p-3 space-y-2.5' : 'p-6 modal-sheet-safe-bottom space-y-6'}`}>
                     {/* Question Context */}
                     <div className={isLandscape ? 'space-y-2' : 'space-y-4'}>
-                        <div className={`flex items-center gap-1.5 text-emerald-600 font-bold ${isLandscape ? 'text-xs' : 'text-sm'}`}>
+                        <div className={`flex items-center gap-1.5 font-bold ${isLandscape ? 'text-xs' : 'text-sm'}`} style={{ color: p.headerAccent }}>
                             <HelpCircle size={isLandscape ? 15 : 18} className="quran-3d-icon" />
                             <span>ما هي الآية التالية؟</span>
                         </div>
                         
                         {prevAyah && (
-                            <div className={`${isLandscape ? 'p-2.5 rounded-xl' : 'p-4 rounded-2xl'} quran-raised-card border-0 opacity-80`}>
-                                <div className="text-[11px] mb-1 opacity-60 font-bold">الآية السابقة:</div>
-                                <div className={`${isLandscape ? 'text-sm' : 'text-lg'} leading-relaxed font-trad`} style={{ fontFamily: 'Amiri' }}>
+                            <div className={`${isLandscape ? 'p-2.5 rounded-xl' : 'p-4 rounded-2xl'} quran-raised-card border-0`} style={{ backgroundColor: p.cardBg, color: p.cardText }}>
+                                <div className="text-[11px] mb-1 font-bold" style={{ color: p.mutedText }}>الآية السابقة:</div>
+                                <div className={`${isLandscape ? 'text-sm' : 'text-lg'} leading-relaxed font-trad`} style={{ fontFamily: 'Amiri', color: p.cardText }}>
                                     {stripTajweed(prevAyah.text)}
-                                    <span className="inline-flex items-center justify-center w-5 h-5 mr-1.5 rounded-full border-0 quran-raised-card text-[10px] font-bold">
+                                    <span className="inline-flex items-center justify-center w-5 h-5 mr-1.5 rounded-full border-0 quran-raised-card text-[10px] font-bold" style={{ backgroundColor: p.headerBg, color: p.headerAccent }}>
                                         {toArabic(prevAyah.ayahNumber)}
                                     </span>
                                 </div>
                             </div>
                         )}
 
-                        <div className={`${isLandscape ? 'p-3 rounded-2xl' : 'p-6 rounded-3xl'} border-0 quran-raised-card text-center`}>
-                            <div className={`${isLandscape ? 'text-lg' : 'text-2xl'} leading-relaxed font-bold font-trad`} style={{ color: currentTheme.accent, fontFamily: 'Amiri' }}>
+                        <div className={`${isLandscape ? 'p-3 rounded-2xl' : 'p-6 rounded-3xl'} border-0 quran-raised-card text-center`} style={{ backgroundColor: p.cardBg, color: p.cardText }}>
+                            <div className={`${isLandscape ? 'text-lg' : 'text-2xl'} leading-relaxed font-bold font-trad`} style={{ color: p.headerAccent, fontFamily: 'Amiri' }}>
                                 ؟؟؟
-                                <span className={`inline-flex items-center justify-center ${isLandscape ? 'w-7 h-7 text-xs' : 'w-9 h-9 text-sm'} mr-2 rounded-full border-0 quran-raised-card font-bold`}>
+                                <span className={`inline-flex items-center justify-center ${isLandscape ? 'w-7 h-7 text-xs' : 'w-9 h-9 text-sm'} mr-2 rounded-full border-0 quran-raised-card font-bold`} style={{ backgroundColor: p.headerBg, color: p.headerAccent }}>
                                     {toArabic(currentAyah?.ayahNumber || 0)}
                                 </span>
                             </div>
@@ -219,12 +226,16 @@ const ReviewTestModal: React.FC<ReviewTestModalProps> = ({
                                     key={index}
                                     disabled={selectedOption !== null}
                                     onClick={() => handleOptionClick(option, index)}
-                                    className={`${isLandscape ? 'p-2.5 rounded-xl gap-2' : 'p-4 rounded-2xl gap-4'} border-0 text-right transition-all duration-300 flex items-center justify-between ${
+                                    className={`${isLandscape ? 'p-2.5 rounded-xl gap-2' : 'p-4 rounded-2xl gap-4'} border-0 text-right transition-all duration-300 flex items-center justify-between cursor-pointer ${
                                         isCorrectOption ? 'quran-raised-btn-selected bg-emerald-500 text-white shadow-lg scale-[1.02]' : 
                                         isWrongSelection ? 'quran-raised-btn-selected bg-red-500 text-white shadow-lg scale-[1.02]' : 
                                         isSelected ? 'quran-raised-btn-selected shadow-md' : 
                                         'quran-raised-btn hover:scale-[1.01]'
                                     }`}
+                                    style={!isCorrectOption && !isWrongSelection ? {
+                                        backgroundColor: isSelected ? p.selectedBg : p.cardBg,
+                                        color: isSelected ? p.selectedText : p.cardText
+                                    } : undefined}
                                 >
                                     <div className={`flex-1 ${isLandscape ? 'text-xs' : 'text-base'} leading-relaxed font-medium`}>
                                         {stripTajweed(option.text)}
@@ -232,7 +243,7 @@ const ReviewTestModal: React.FC<ReviewTestModalProps> = ({
                                     <div className="shrink-0">
                                         {isCorrectOption ? <CheckCircle2 className="text-white" size={isLandscape ? 18 : 22} /> : 
                                          isWrongSelection ? <XCircle className="text-white" size={isLandscape ? 18 : 22} /> : 
-                                         <div className={`${isLandscape ? 'w-4 h-4' : 'w-5 h-5'} rounded-full border-0 quran-raised-card`}></div>}
+                                         <div className={`${isLandscape ? 'w-4 h-4' : 'w-5 h-5'} rounded-full border-0 quran-raised-card`} style={{ backgroundColor: p.headerBg }}></div>}
                                     </div>
                                 </button>
                             );

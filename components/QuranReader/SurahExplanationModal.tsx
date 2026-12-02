@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso, VirtuosoHandle } from 'react-virtuoso';
 import { X, Volume2, VolumeX, Copy, Check, Share2, ZoomIn, RefreshCw } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { shareAsImage } from '../../utils/shareAsImage';
+import { shareAsImage } from '../../utils/share/shareAsImage';
 import {
     ensureEmbeddedMeaningsLoaded,
     ensureEmbeddedTafseerLoaded,
@@ -10,7 +10,7 @@ import {
     getEmbeddedTafseerSurahSync,
     getExplanationEntrySync,
     hasEmbeddedDataReadySync,
-} from '../../utils/embeddedQuranExplanations';
+} from '../../utils/quran/embeddedQuranExplanations';
 import { SURAH_INFO, SURAH_NAMES_AR, SURAH_NAMES_EN, getTafseerDisplayName, toArabic } from './constants';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 
@@ -697,7 +697,7 @@ const SurahExplanationModal: React.FC<SurahExplanationModalProps> = ({
                 >
                     <div className="flex flex-col min-w-0 flex-1 text-start">
                         <span
-                            className={`${isLandscape ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} font-black tracking-wide truncate`}
+                            className={`quran-modal-header-title ${isLandscape ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} font-black tracking-wide truncate`}
                             style={{ color: p.headerAccent }}
                         >
                             {headerTitle}

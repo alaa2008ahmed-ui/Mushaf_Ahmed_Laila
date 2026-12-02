@@ -4,7 +4,7 @@ import TasbeehChartModal from './TasbeehChartModal';
 import { TasbeehSkinType } from './TasbeehCounter';
 import { Theme } from '../../context/themes';
 import { useLanguage } from '../../context/LanguageContext';
-import { tTasbeeh, formatTasbeehNumber, getPhraseDisplay } from '../../utils/tasbeehTranslations';
+import { tTasbeeh, formatTasbeehNumber, getPhraseDisplay } from '../../utils/prayerAndWorship/tasbeehTranslations';
 
 interface TasbeehModalsProps {
     modals: any;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { prayerNamesAr, internetTones } from '../data/prayerTimesData';
+import { prayerNamesAr, internetTones } from '../data/prayerAndApp/prayerTimesData';
 import { usePrayerTimes, usePrayerCountdown, copyAssetToDevice, getEffectiveIqamaMinutes, SunriseAlertsConfig, DEFAULT_SUNRISE_ALERTS } from '../context/PrayerTimesContext';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import PrayerTimesSettingsModal from '../components/PrayerTimes/PrayerTimesSettingsModal';
@@ -19,12 +19,12 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { App as CapacitorApp } from '@capacitor/app';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { PRAYER_TIMES_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { fetchOutdoorPrayerWeather, OutdoorPrayerWeather } from '../utils/weatherService';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { fetchOutdoorPrayerWeather, OutdoorPrayerWeather } from '../services/weatherService';
 import OutdoorWeatherBadge from '../components/MainMenu/OutdoorWeatherBadge';
-import { showGlobalAppToast } from '../utils/appNotificationSettings';
-import { openLocationSettings, requestLocationPermission } from '../utils/permissionHelper';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { showGlobalAppToast } from '../utils/notifications/appNotificationSettings';
+import { openLocationSettings, requestLocationPermission } from '../utils/notifications/permissionHelper';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 import {
     applyOffset,
     formatTime12,
@@ -34,8 +34,8 @@ import {
     stopNotificationSound,
     checkSupportsDST,
     calculateNightTimes
-} from '../utils/prayerTimesUtils';
-import { tPrayer, getPrayerDisplayName } from '../utils/prayerTimesTranslations';
+} from '../utils/prayerAndWorship/prayerTimesUtils';
+import { tPrayer, getPrayerDisplayName } from '../utils/prayerAndWorship/prayerTimesTranslations';
 
 class ModalErrorBoundary extends React.Component<{ children: React.ReactNode; onClose?: () => void }, { hasError: boolean }> {
     constructor(props: any) {
@@ -848,7 +848,7 @@ function PrayerTimes({ onBack, onNavigate }) {
                         modeSuffix="_prayer_times"
                         initialTab="phone"
                         hideAppTab={true}
-                        phoneTabTitle={language === 'en' ? 'Prayer Settings & Notifications' : 'إعدادات الصلاة والإشعارات'}
+                        phoneTabTitle={language === 'en' ? 'Prayer Settings' : 'إعدادات الصلاة'}
                     />
                 </ModalErrorBoundary>
             )}

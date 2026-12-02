@@ -3,8 +3,8 @@ import { Search, X } from 'lucide-react';
 import { THEMES } from './constants';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { getQuranThemeIdForLayout } from '../../utils/quranThemeHelper';
-import { getSurahDisplayName, formatListenNumber, tListen } from '../../utils/listenQuranTranslations';
+import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
+import { getSurahDisplayName, formatListenNumber, tListen } from '../../utils/quran/listenQuranTranslations';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { resolveQuranModalPalette } from './modalThemeUtils';
 
@@ -108,8 +108,6 @@ const ListenSurahSelectModal: React.FC<ListenSurahSelectModalProps> = ({
         });
     }, [surahsList, searchLower, normalizedQuery]);
 
-    const modalTitle = isEn ? 'Holy Quran Surahs' : 'سور القرآن الكريم';
-
     const modalVars = {
         '--qr-modal-bg': p.modalBg,
         '--qr-modal-text': p.cardText,
@@ -139,50 +137,34 @@ const ListenSurahSelectModal: React.FC<ListenSurahSelectModalProps> = ({
                 }}
                 onClick={e => e.stopPropagation()}
             >
-                {/* Canonical Raised Header with Title, Count, Close and Search */}
-                <div className="p-3.5 pb-2 flex flex-col gap-2.5 shrink-0 border-0">
+                {/* Search & Close Row (Header removed as requested) */}
+                <div className={`${isLandscape ? 'p-2.5 pb-1.5 gap-2' : 'p-3.5 pb-2 gap-2.5'} flex items-center shrink-0 border-0`}>
                     <div
-                        className="py-2.5 px-3.5 rounded-2xl flex items-center justify-between quran-raised-card border-0"
-                        style={{ backgroundColor: p.headerBg }}
-                    >
-                        <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xs sm:text-sm font-black tracking-wide truncate" style={{ color: p.headerAccent }}>
-                                {modalTitle}
-                            </span>
-                            <span
-                                className="text-[11px] px-2 py-0.5 rounded-full font-bold border-0"
-                                style={{ backgroundColor: p.modalBg, color: p.headerAccent }}
-                            >
-                                {filteredSurahs.length}
-                            </span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={handleClose}
-                            className="w-8 h-8 quran-raised-btn rounded-full flex items-center justify-center border-0 cursor-pointer shrink-0"
-                            style={{ backgroundColor: p.closeBg, color: p.headerAccent }}
-                            aria-label={isEn ? 'Close' : 'إغلاق'}
-                        >
-                            <X size={16} />
-                        </button>
-                    </div>
-
-                    <div
-                        className="relative w-full rounded-2xl quran-raised-card border-0"
+                        className={`relative flex-1 min-w-0 ${isLandscape ? 'rounded-xl' : 'rounded-2xl'} quran-raised-card border-0`}
                         style={{ backgroundColor: p.cardBg }}
                     >
-                        <Search className={`absolute ${isRTL ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 w-4 h-4 opacity-55`} style={{ color: p.cardText }} />
+                        <Search className={`absolute ${isRTL ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 w-3.5 h-3.5 opacity-55`} style={{ color: p.cardText }} />
                         <input
                             type="text"
                             placeholder={language === 'en' ? 'Search Surah (name or number)...' : 'ابحث عن سورة بالاسم أو الرقم...'}
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className={`w-full bg-transparent border-none rounded-2xl py-2.5 ${isRTL ? 'pr-10 pl-3.5 text-right' : 'pl-10 pr-3.5 text-left'} text-sm font-bold focus:outline-none`}
+                            className={`w-full bg-transparent border-none ${isLandscape ? 'py-1.5 text-xs rounded-xl' : 'py-2.5 text-sm rounded-2xl'} ${isRTL ? 'pr-9 pl-3 text-right' : 'pl-9 pr-3 text-left'} font-bold focus:outline-none`}
                             style={{
                                 color: p.cardText
                             }}
                         />
                     </div>
+
+                    <button
+                        type="button"
+                        onClick={handleClose}
+                        className={`${isLandscape ? 'w-8 h-8' : 'w-10 h-10'} quran-raised-btn rounded-full flex items-center justify-center border-0 cursor-pointer shrink-0`}
+                        style={{ backgroundColor: p.closeBg, color: p.headerAccent }}
+                        aria-label={isEn ? 'Close' : 'إغلاق'}
+                    >
+                        <X size={isLandscape ? 15 : 17} />
+                    </button>
                 </div>
 
                 {/* Body: Surahs Grid */}

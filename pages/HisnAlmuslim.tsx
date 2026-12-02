@@ -8,15 +8,16 @@ import ZoomModal from '../components/HisnAlmuslim/ZoomModal';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useHabitTracker } from '../hooks/useHabitTracker';
-import { HISN_CATEGORIES_EN } from '../data/hisnAlmuslimTranslationsEn';
+import { HISN_CATEGORIES_EN } from '../data/adhkarAndDuas/hisnAlmuslimTranslationsEn';
 import { LayoutGrid, ListFilter, Search, Check } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { HISN_ALMUSLIM_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getModernFlatTokens, hexToRgba } from '../utils/flatDesignTokens';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getModernFlatTokens, hexToRgba } from '../utils/styles/flatDesignTokens';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 
-import { HISN_ALMUSLIM_CATEGORIES, HISN_ALMUSLIM_DATA } from '../data/hisnAlmuslimData';
+import { HISN_ALMUSLIM_CATEGORIES, HISN_ALMUSLIM_DATA } from '../data/adhkarAndDuas/hisnAlmuslimData';
+import { recordSmartInterest } from '../services/smartEngine/smartEngineService';
 
 const HISN_STATUS_KEY = 'hisn_almuslim_counts_v1';
 
@@ -125,6 +126,7 @@ function HisnAlmuslim({ onBack, onNavigate, navParams }: HisnAlmuslimProps) {
     }, [hisnCounts]);
 
     const handleDecrementHisn = (itemKey: string, current: number) => {
+        recordSmartInterest('adhkar', 1);
         if (selectedCategory?.title) {
             const t = (selectedCategory.titleAr || selectedCategory.title || '').toLowerCase();
             if (t.includes('صباح') || t.includes('morning')) useHabitTracker.getState().recordAdhkarRead('sabah');

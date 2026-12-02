@@ -2,17 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { ShieldAlert, HelpCircle, X } from 'lucide-react';
 import ToneSelector from './ToneSelector';
 import { Capacitor } from '@capacitor/core';
-import { isDndPermissionGranted, requestDndPermission } from '../../utils/silentMode';
+import { isDndPermissionGranted, requestDndPermission } from '../../utils/notifications/silentMode';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { playNotificationSound } from '../../utils/prayerTimesUtils';
+import { playNotificationSound } from '../../utils/prayerAndWorship/prayerTimesUtils';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { usePrayerTimes } from '../../context/PrayerTimesContext';
-import { tPrayer, getPrayerDisplayName } from '../../utils/prayerTimesTranslations';
+import { tPrayer, getPrayerDisplayName } from '../../utils/prayerAndWorship/prayerTimesTranslations';
 import { CommunitySpotlightGuide, getGuideSeen } from '../Community/CommunitySpotlightGuide';
 import { PRAYER_SETTINGS_MODAL_STEPS } from '../Community/communityTourSteps';
 import { IslamicTimePickerModal } from '../Common/IslamicTimePickerModal';
-import { useShowPageGuides } from '../../utils/guideManager';
+import { useShowPageGuides } from '../../utils/app/guideManager';
 
 interface PrayerTimesSettingsModalProps {
     isOpen: boolean;

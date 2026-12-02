@@ -1,23 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../context/ThemeContext';
-import { baseAthkar, specialZikr, prayerOptions, fajrDhikr, fajrMaghribDhikr, SalahDhikrItem } from '../data/athkarAlSalahData';
+import { baseAthkar, specialZikr, prayerOptions, fajrDhikr, fajrMaghribDhikr, SalahDhikrItem } from '../data/adhkarAndDuas/athkarAlSalahData';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { shareAsImage } from '../utils/shareAsImage';
-import { playTTS, stopTTS, subscribeTTS } from '../utils/ttsEngine';
+import { shareAsImage } from '../utils/share/shareAsImage';
+import { playTTS, stopTTS, subscribeTTS } from '../utils/audio/ttsEngine';
 import { useHabitTracker } from '../hooks/useHabitTracker';
 import { useLanguage } from '../context/LanguageContext';
 import { BottomSalahGuides } from '../components/AthkarAlSalah/BottomSalahGuides';
 import { LayoutGrid, ListFilter, Search, Check } from 'lucide-react';
 import ZoomModal from '../components/AthkarAlSalah/ZoomModal';
-import { scrollToNextCard } from '../utils/cardScrollHelper';
+import { scrollToNextCard } from '../utils/app/cardScrollHelper';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { ATHKAR_SALAH_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { useShowPageGuides } from '../utils/guideManager';
-import { getToast3DStyles } from '../utils/toast3DStyles';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { useShowPageGuides } from '../utils/app/guideManager';
+import { getToast3DStyles } from '../utils/styles/toast3DStyles';
 import QuranFormattedText, { getThemeQuranAccentColor, isQuranicContent } from '../components/Common/QuranFormattedText';
 import OtherPrayersView, { OtherPrayerDetailView, getCategoryLabel } from '../components/AthkarAlSalah/OtherPrayersView';
-import { OTHER_PRAYERS_DATA, OtherPrayerCategory, OtherPrayerItem } from '../data/otherPrayersData';
+import { OTHER_PRAYERS_DATA, OtherPrayerCategory, OtherPrayerItem } from '../data/adhkarAndDuas/otherPrayersData';
 
 const SalahZikrCard = ({ 
     zikr, 

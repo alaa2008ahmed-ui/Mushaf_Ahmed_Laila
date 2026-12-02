@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { getTawafCounterState, saveTawafCounterState, subscribeTawafCounter, TawafCounterState } from '../../utils/tawafCounterStorage';
+import { getTawafCounterState, saveTawafCounterState, subscribeTawafCounter, TawafCounterState } from '../../utils/prayerAndWorship/tawafCounterStorage';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface TawafCounterCardProps {

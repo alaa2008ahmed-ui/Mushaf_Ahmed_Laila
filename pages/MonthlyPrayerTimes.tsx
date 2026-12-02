@@ -3,9 +3,9 @@ import { useTheme } from '../context/ThemeContext';
 import { usePrayerTimes, getCalculationParams } from '../context/PrayerTimesContext';
 import { Coordinates, PrayerTimes as AdhanPrayerTimes } from 'adhan';
 import moment from 'moment-hijri';
-import { applyOffset } from '../utils/prayerTimesUtils';
+import { applyOffset } from '../utils/prayerAndWorship/prayerTimesUtils';
 import jsPDF from 'jspdf';
-import { safeHtml2Canvas } from '../utils/canvasHelper';
+import { safeHtml2Canvas } from '../utils/share/canvasHelper';
 import { Share2, ChevronRight, ChevronLeft, Calendar, X, FileText, ChevronDown, Check } from 'lucide-react';
 import { Share as CapacitorShare } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -14,7 +14,7 @@ import { registerBackInterceptor } from '../hooks/useBackButton';
 import { useLanguage } from '../context/LanguageContext';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { MONTHLY_PRAYER_TIMES_STEPS } from '../components/Community/communityTourSteps';
-import { getCalculator3DStyles } from '../utils/calculator3DStyles';
+import { getCalculator3DStyles } from '../utils/styles/calculator3DStyles';
 import {
     tPrayer,
     getPrayerDisplayName,
@@ -24,7 +24,7 @@ import {
     GREGORIAN_MONTHS_AR,
     GREGORIAN_MONTHS_EN,
     toEnglishDigits
-} from '../utils/prayerTimesTranslations';
+} from '../utils/prayerAndWorship/prayerTimesTranslations';
 
 const toArabicDigits = (val: string | number): string => {
     if (val === null || val === undefined) return '';

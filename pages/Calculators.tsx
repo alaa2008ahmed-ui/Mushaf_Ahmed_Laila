@@ -14,9 +14,9 @@ import {
     CALCULATOR_FITR_STEPS,
     CALCULATOR_UDHIYAH_STEPS
 } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { getCalculator3DStyles } from '../utils/calculator3DStyles';
-import { useShowPageGuides } from '../utils/guideManager';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { getCalculator3DStyles } from '../utils/styles/calculator3DStyles';
+import { useShowPageGuides } from '../utils/app/guideManager';
 
 interface CalculatorsProps {
     onBack: () => void;

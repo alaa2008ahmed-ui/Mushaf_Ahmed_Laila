@@ -1,10 +1,10 @@
 import React, { useEffect } from 'react';
 import { Volume2, Check, X } from 'lucide-react';
-import { playNotificationSound } from '../../utils/prayerTimesUtils';
+import { playNotificationSound } from '../../utils/prayerAndWorship/prayerTimesUtils';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { tPrayer, getPrayerDisplayName } from '../../utils/prayerTimesTranslations';
-import { triggerAlertVibration } from '../../utils/vibrationHelper';
+import { tPrayer, getPrayerDisplayName } from '../../utils/prayerAndWorship/prayerTimesTranslations';
+import { triggerAlertVibration } from '../../utils/app/vibrationHelper';
 
 interface IqamaAlertModalProps {
     alert: {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BookOpen, BookMarked, Play } from 'lucide-react';
-import { getAyahsInRange } from '../../utils/quranMemorizationUtils';
+import { getAyahsInRange } from '../../utils/quran/quranMemorizationUtils';
 import { SURAH_NAMES_AR } from '../QuranReader/constants';
 import { SURAH_NAMES_EN } from '../../pages/Memorization';
 

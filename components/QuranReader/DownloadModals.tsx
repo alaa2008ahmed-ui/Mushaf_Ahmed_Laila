@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { READERS, TAFSEERS, JUZ_MAP, SURAH_INFO, THEMES, isDarkQuranTheme, getTafseerDisplayName } from './constants';
-import { getMadinahThemePalette } from './MadinahFrameSVG';
-import { SURAH_LIST } from '../../data/listenQuranData';
-import { normalizeArabic } from '../../utils/voiceParser';
-import { getAvailableSurahsForReader, getSurahsForJuz } from '../../utils/listenQuranUtils';
-import { getReciterDisplayName, getSurahDisplayName, formatListenNumber } from '../../utils/listenQuranTranslations';
+import { READERS, TAFSEERS, JUZ_MAP, SURAH_INFO, THEMES, getTafseerDisplayName } from './constants';
+import { resolveQuranModalPalette } from './modalThemeUtils';
+import { SURAH_LIST } from '../../data/listenQuran/listenQuranData';
+import { normalizeArabic } from '../../utils/audio/voiceParser';
+import { getAvailableSurahsForReader, getSurahsForJuz } from '../../utils/quran/listenQuranUtils';
+import { getReciterDisplayName, getSurahDisplayName, formatListenNumber } from '../../utils/quran/listenQuranTranslations';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 
 interface DownloadModalProps {
@@ -70,38 +70,26 @@ const resolveDownloadModalTheme = ({
 }) => {
     if (isFromQuranReader && !isFromHomeScreenSettings) {
         const activeTheme = propCurrentTheme || THEMES.black;
-        const ornamentPalette = getMadinahThemePalette(activeTheme);
-        const isThemeDark = isDarkQuranTheme(activeTheme);
-        const rawBg = (readerBgColor || '').trim();
-        const normRawBg = rawBg.toLowerCase();
-        const normThemeBg = (activeTheme?.bg || '#ffffff').trim().toLowerCase();
-        const hasCustomBg =
-            Boolean(normRawBg) &&
-            normRawBg !== 'transparent' &&
-            normRawBg !== 'rgba(0, 0, 0, 0)' &&
-            normRawBg !== normThemeBg;
+        const p = resolveQuranModalPalette(activeTheme);
+        const isDark = p.isDark;
+        const isDeepBlack = p.isDeepBlack;
 
-        const resolvedBg = hasCustomBg ? rawBg : ornamentPalette.frameBg;
-        const isDark = isThemeDark || isHexDark(resolvedBg);
-        const isDeepBlack = activeTheme?.id === 'deep_black';
-
-        const topBarBg = ornamentPalette.frameBg;
-        const topBarText = isThemeDark ? '#f8fafc' : ornamentPalette.bannerText;
-        const bodyText = isDark ? '#f8fafc' : ornamentPalette.bannerText;
-        const accentColor = isDeepBlack
-            ? '#e4e4e7'
-            : (ornamentPalette.primary || activeTheme?.accent || '#b45309');
-        const resolvedAccent = isDeepBlack ? '#3f3f46' : accentColor;
-        const resolvedAccentText = isHexDark(resolvedAccent) ? '#ffffff' : '#09090b';
-        const fgAccent = isDark ? '#ffffff' : accentColor;
+        const resolvedBg = p.modalBg;
+        const topBarBg = p.modalBg;
+        const topBarText = p.headerAccent;
+        const headerPillBg = p.headerBg;
+        const closeBtnBg = p.closeBg;
+        const bodyText = p.modalText;
+        const accentColor = p.headerAccent;
+        const resolvedAccent = p.selectedBg;
+        const resolvedAccentText = p.selectedText;
+        const fgAccent = p.headerAccent;
         const borderSubtle = isDark ? 'rgba(255, 255, 255, 0.16)' : `${accentColor}44`;
         const borderStrong = isDark ? 'rgba(255, 255, 255, 0.28)' : `${accentColor}99`;
 
-        const cardSurfaceBg = isDark
-            ? (activeTheme?.cardBg && !activeTheme.cardBg.startsWith('rgba') ? activeTheme.cardBg : '#141418')
-            : (ornamentPalette.cartoucheFill || '#ffffff');
-        const cardTextColor = isDark ? '#ffffff' : ornamentPalette.bannerText;
-        const containerSurfaceBg = isDark ? '#111116' : 'rgba(255, 255, 255, 0.6)';
+        const cardSurfaceBg = p.cardBg;
+        const cardTextColor = p.cardText;
+        const containerSurfaceBg = p.subtleBg;
 
         const modalStyle = {
             '--qr-bg': resolvedBg,
@@ -109,24 +97,26 @@ const resolveDownloadModalTheme = ({
             '--qr-card-bg': cardSurfaceBg,
             '--qr-card-text': cardTextColor,
             '--qr-card-border': borderSubtle,
-            '--qr-modal-bg': topBarBg,
-            '--qr-modal-text': topBarText,
-            '--qr-header-bg': topBarBg,
+            '--qr-modal-bg': resolvedBg,
+            '--qr-modal-text': bodyText,
+            '--qr-header-bg': headerPillBg,
             '--qr-header-text': topBarText,
             '--qr-accent': resolvedAccent,
             '--qr-accent-text': resolvedAccentText,
-            '--qr-flat-accent': accentColor,
+            '--qr-flat-accent': resolvedAccent,
             '--qr-flat-surface': cardSurfaceBg,
             '--qr-flat-border-strong': borderStrong,
             '--qr-flat-border-subtle': borderSubtle,
             '--madinah-menu-bg': resolvedBg,
             '--madinah-topbar-bg': topBarBg,
             '--madinah-menu-surface': cardSurfaceBg,
-            '--madinah-menu-text': topBarText,
+            '--madinah-menu-header-bg': headerPillBg,
+            '--madinah-menu-text': cardTextColor,
+            '--madinah-menu-icon-text': topBarText,
             '--madinah-menu-border': accentColor,
             '--madinah-menu-border-strong': borderStrong,
             '--madinah-menu-border-subtle': borderSubtle,
-            '--madinah-menu-accent': accentColor,
+            '--madinah-menu-accent': resolvedAccent,
         } as React.CSSProperties;
 
         return {
@@ -136,6 +126,8 @@ const resolveDownloadModalTheme = ({
             resolvedBg,
             topBarBg,
             topBarText,
+            headerPillBg,
+            closeBtnBg,
             cardSurfaceBg,
             cardTextColor,
             containerSurfaceBg,
@@ -202,6 +194,8 @@ const resolveDownloadModalTheme = ({
         resolvedBg,
         topBarBg: cardSurfaceBg,
         topBarText: cardTextColor,
+        headerPillBg: cardSurfaceBg,
+        closeBtnBg: containerSurfaceBg,
         cardSurfaceBg,
         cardTextColor,
         containerSurfaceBg,
@@ -898,6 +892,8 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
         fgAccent,
         topBarBg,
         topBarText,
+        headerPillBg,
+        closeBtnBg,
         cardSurfaceBg,
         cardTextColor,
         containerSurfaceBg,
@@ -937,16 +933,16 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                 <div className="pt-2.5 px-3 pb-1.5 shrink-0">
                     <div
                         className="py-1.5 px-3 rounded-xl flex items-center justify-between gap-2 quran-raised-card border-0"
-                        style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? topBarBg : cardSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
+                        style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? (headerPillBg || topBarBg) : cardSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
                     >
-                        <h1 className="text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif" }}>
+                        <h1 className="quran-modal-header-title text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif", color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}>
                             {title || (isEn ? 'Downloads' : 'التحميلات')}
                         </h1>
                         <button
                             type="button"
                             onClick={onClose}
                             className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
-                            style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? cardSurfaceBg : containerSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
+                            style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? (closeBtnBg || cardSurfaceBg) : containerSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
                             title={isEn ? 'Close' : 'إغلاق'}
                             aria-label={isEn ? 'Close' : 'إغلاق'}
                         >
@@ -973,7 +969,7 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                         </div>
 
                         <div className="text-center px-12 min-w-0">
-                            <h1 className="app-top-bar__title text-lg sm:text-xl font-cairo truncate" style={isFromQuranReader && !isFromHomeScreenSettings ? { color: topBarText, fontFamily: "'Cairo', sans-serif" } : { fontFamily: "'Cairo', sans-serif" }}>
+                            <h1 className="app-top-bar__title quran-modal-header-title text-lg sm:text-xl font-cairo truncate" style={isFromQuranReader && !isFromHomeScreenSettings ? { color: topBarText, fontFamily: "'Cairo', sans-serif" } : { fontFamily: "'Cairo', sans-serif" }}>
                                 {title || (isEn ? 'Downloads' : 'التحميلات')}
                             </h1>
                         </div>
@@ -1501,6 +1497,8 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
         fgAccent,
         topBarBg,
         topBarText,
+        headerPillBg,
+        closeBtnBg,
         cardSurfaceBg,
         cardTextColor,
         containerSurfaceBg,
@@ -1538,16 +1536,16 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                 <div className="pt-2.5 px-3 pb-1.5 shrink-0">
                     <div
                         className="py-1.5 px-3 rounded-xl flex items-center justify-between gap-2 quran-raised-card border-0"
-                        style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? topBarBg : cardSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
+                        style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? (headerPillBg || topBarBg) : cardSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
                     >
-                        <h1 className="text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif" }}>
+                        <h1 className="quran-modal-header-title text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif", color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}>
                             {title || (isEn ? 'Download Tafseers' : 'تحميل التفاسير')}
                         </h1>
                         <button
                             type="button"
                             onClick={onClose}
                             className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
-                            style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? cardSurfaceBg : containerSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
+                            style={{ backgroundColor: isFromQuranReader && !isFromHomeScreenSettings ? (closeBtnBg || cardSurfaceBg) : containerSurfaceBg, color: isFromQuranReader && !isFromHomeScreenSettings ? topBarText : cardTextColor }}
                             title={isEn ? 'Close' : 'إغلاق'}
                             aria-label={isEn ? 'Close' : 'إغلاق'}
                         >
@@ -1574,7 +1572,7 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                         </div>
 
                         <div className="text-center px-12 min-w-0">
-                            <h1 className="app-top-bar__title text-lg sm:text-xl font-cairo truncate" style={isFromQuranReader && !isFromHomeScreenSettings ? { color: topBarText, fontFamily: "'Cairo', sans-serif" } : { fontFamily: "'Cairo', sans-serif" }}>
+                            <h1 className="app-top-bar__title quran-modal-header-title text-lg sm:text-xl font-cairo truncate" style={isFromQuranReader && !isFromHomeScreenSettings ? { color: topBarText, fontFamily: "'Cairo', sans-serif" } : { fontFamily: "'Cairo', sans-serif" }}>
                                 {title || (isEn ? 'Download Tafseers' : 'تحميل التفاسير')}
                             </h1>
                         </div>

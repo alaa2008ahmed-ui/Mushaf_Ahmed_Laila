@@ -8,14 +8,14 @@ import {
     formatListenTime,
     formatListenTimerCountdown,
     tListen
-} from '../utils/listenQuranTranslations';
-import { SURAH_LIST, RECITERS } from '../data/listenQuranData';
+} from '../utils/quran/listenQuranTranslations';
+import { SURAH_LIST, RECITERS } from '../data/listenQuran/listenQuranData';
 import ReciterSelectModal from '../components/QuranReader/ReciterSelectModal';
 import ListenSurahSelectModal from '../components/QuranReader/ListenSurahSelectModal';
 import { QuranDownloadModal } from '../components/QuranReader/DownloadModals';
 import { SURAH_INFO } from '../components/QuranReader/constants';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { estimateCurrentAyahAndJuz } from '../utils/listenQuranUtils';
+import { estimateCurrentAyahAndJuz } from '../utils/quran/listenQuranUtils';
 import { useListenQuranStore } from '../hooks/useListenQuranStore';
 import './QuranReader.css';
 import { 
@@ -38,9 +38,9 @@ import {
 } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { LISTEN_QURAN_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/badgeManager';
-import { hexToRgba } from '../utils/flatDesignTokens';
-import { showGlobalAppToast } from '../utils/appNotificationSettings';
+import { markPageAsSeen } from '../utils/app/badgeManager';
+import { hexToRgba } from '../utils/styles/flatDesignTokens';
+import { showGlobalAppToast } from '../utils/notifications/appNotificationSettings';
 
 const mockQuranData = {
     surahs: SURAH_LIST.map(s => ({

@@ -36,14 +36,32 @@ export const resolveQuranModalPalette = (currentTheme?: any): QuranModalPalette 
         '#10b981'
     );
 
+    const rawBarText =
+        currentTheme?.barText && currentTheme.barText.toLowerCase() !== '#000000'
+            ? currentTheme.barText
+            : undefined;
+
     const headerAccent = isDeepBlack
         ? '#ffffff'
         : extractModalColor(
-            currentTheme?.barText || currentTheme?.barBorder || currentTheme?.cardBorder || currentTheme?.accent,
+            rawBarText || currentTheme?.barBorder || currentTheme?.cardBorder || currentTheme?.accent,
             accentColor
         );
 
-    const modalBg = currentTheme?.modalBg || currentTheme?.bg || (isDark ? '#0A0A0A' : '#ffffff');
+    const unifiedModalBgMap: Record<string, string> = {
+        gold: '#fdf8ea',
+        black: '#fdf8ea',
+        night_sky: '#eff6fc',
+        green: '#eefaf2',
+        maroon: '#fdf2f6',
+        deep_black: '#0A0A0A',
+    };
+
+    const modalBg =
+        (currentTheme?.id && unifiedModalBgMap[currentTheme.id]) ||
+        currentTheme?.modalBg ||
+        currentTheme?.bg ||
+        (isDark ? '#0A0A0A' : '#fdf8ea');
     const modalText = currentTheme?.modalText || currentTheme?.text || (isDark ? '#ffffff' : '#0f172a');
 
     const cardBg = isDark
