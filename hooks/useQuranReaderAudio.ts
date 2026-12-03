@@ -24,6 +24,7 @@ interface UseQuranReaderAudioParams {
     onBack?: () => void;
     onNavigate?: (pageId: string, params?: any) => void;
     stopRecordedAudioRef: React.MutableRefObject<() => void>;
+    onPlayAyahSync?: (s: number, a: number) => void;
 }
 
 export const useQuranReaderAudio = ({
@@ -47,6 +48,7 @@ export const useQuranReaderAudio = ({
     onBack,
     onNavigate,
     stopRecordedAudioRef,
+    onPlayAyahSync,
 }: UseQuranReaderAudioParams) => {
     const {
         isPlaying,
@@ -167,6 +169,7 @@ export const useQuranReaderAudio = ({
             saveWirdPosition(s, a);
         }
         setHighlightedAyahId(`ayah-${s}-${a}`);
+        onPlayAyahSync?.(s, a);
         scrollToAyahRef.current(s, a, false);
 
         if (!isLinked && !targetAyah) {

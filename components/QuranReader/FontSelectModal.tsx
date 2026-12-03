@@ -115,7 +115,10 @@ const FontSelectModal: FC<{
                             <button 
                                 key={f.id} 
                                 type="button"
-                                onClick={() => onSelect(f.id)} 
+                                onClick={() => {
+                                    onSelect(f.id);
+                                    onClose();
+                                }} 
                                 className={`w-full ${isLandscape ? 'p-2.5 rounded-xl gap-1' : 'p-3.5 rounded-2xl gap-1.5'} text-center font-bold transition-all flex flex-col justify-center items-center cursor-pointer border-0 ${
                                     isSelected 
                                         ? 'quran-raised-btn quran-raised-btn-selected scale-[1.01]' 

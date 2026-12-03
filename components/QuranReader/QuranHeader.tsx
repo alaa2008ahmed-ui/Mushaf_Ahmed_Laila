@@ -48,7 +48,7 @@ const AutoFitText: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const textRef = React.useRef<HTMLSpanElement>(null);
     const containerRef = React.useRef<HTMLDivElement>(null);
 
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
         let rafId: number;
         const adjustFontSize = () => {
             const textEl = textRef.current;
@@ -101,7 +101,7 @@ const AutoFitText: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             rafId = requestAnimationFrame(adjustFontSize);
         };
 
-        debouncedAdjust();
+        adjustFontSize();
         window.addEventListener('resize', debouncedAdjust);
 
         if (document.fonts && document.fonts.ready) {

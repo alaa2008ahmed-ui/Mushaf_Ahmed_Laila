@@ -229,6 +229,7 @@
 
 .full-mushaf-container { 
     width: 100%; max-width: 100%; margin: 0 auto;
+    overflow-anchor: none;
 }
 
 .mushaf-page { 
@@ -302,17 +303,17 @@
     color: var(--qr-highlight-text, #fbbf24) !important;
 }
 
-/* ثيم اسود غامق: الآية المحددة بالكامل بلون النص الذهبي بدون خلفية */
+/* ثيم اسود غامق: الآية المحددة بالكامل بلون التحديد المختار بدون خلفية */
 .quran-reader-container[data-quran-theme="deep_black"] .ayah-text-block.highlighted { 
     background-color: transparent !important; 
     color: var(--qr-highlight-text, #f59e0b) !important;
-    text-shadow: 0 0 1px rgba(245, 158, 11, 0.45) !important;
+    text-shadow: none !important;
 }
 
 .quran-reader-container[data-quran-theme="deep_black"] .ayah-text-block.highlighted *:not(.active-word-highlight):not(.verse-container):not(.verse-bracket):not(.verse-num-inner):not(.translation-verse-num),
 .dark .quran-reader-container[data-quran-theme="deep_black"] .ayah-text-block.highlighted *:not(.active-word-highlight):not(.verse-container):not(.verse-bracket):not(.verse-num-inner):not(.translation-verse-num) { 
     color: var(--qr-highlight-text, #f59e0b) !important;
-    text-shadow: 0 0 1px rgba(245, 158, 11, 0.45) !important;
+    text-shadow: none !important;
 }
 
 /* تحديد الكلمة المنطوقة لونياً بنص مميز بدون أي تغيير في المقاسات أو الأوزان أو الهوامش لمنع تحرك الكلمات نهائياً */
@@ -385,6 +386,10 @@
 .ayah-sajdah {
     color: var(--color-sajdah, #d97706) !important;
     text-shadow: 0 0 1px rgba(0,0,0,0.05);
+}
+
+.ayah-text-block.highlighted.ayah-sajdah {
+    color: var(--qr-highlight-text, #d97706) !important;
 }
 
 .hizb-quarter-marker {
@@ -750,7 +755,7 @@
     padding-right: calc(var(--logical-safe-right) + 8px) !important;
     border: none !important;
     box-shadow: 0 6px 20px -2px rgba(0, 0, 0, 0.12), 0 2px 6px -1px rgba(0, 0, 0, 0.06), inset 0 -1px 1px rgba(0, 0, 0, 0.03), inset 0 1px 2px rgba(255, 255, 255, 0.9) !important;
-    transition: transform 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;
+    transition: transform 0.3s ease, opacity 0.3s ease;
 }
 
 .dark #header {
@@ -764,7 +769,7 @@
     padding-right: calc(var(--logical-safe-right) + 8px) !important;
     border: none !important;
     box-shadow: 0 -6px 20px -2px rgba(0, 0, 0, 0.12), 0 -2px 6px -1px rgba(0, 0, 0, 0.06), inset 0 1px 2px rgba(255, 255, 255, 0.9), inset 0 -1px 1px rgba(0, 0, 0, 0.03) !important;
-    transition: transform 0.3s ease, opacity 0.3s ease, margin-bottom 0.3s ease;
+    transition: transform 0.3s ease, opacity 0.3s ease;
 }
 
 .dark #bottom-bar {
@@ -796,6 +801,7 @@
     padding-right: var(--logical-safe-right) !important;
     -webkit-overflow-scrolling: touch;
     scroll-behavior: auto !important;
+    overflow-anchor: none;
 }
 
 @keyframes fadeIn { from { opacity: 1; } to { opacity: 1; } }

@@ -7,6 +7,7 @@ import {
   createHeroCharacterRig,
   FemaleOutfitStyle,
   HeroCharacterType,
+  MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
 } from '../haramCharacters3D';
@@ -62,26 +63,27 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
   hemiLight.position.set(0, 120, 0);
   root.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.95);
-  sunLight.position.set(95, 130, 85);
+  const sunLight = new THREE.DirectionalLight(0xfff6e5, 2.02);
+  sunLight.position.set(135, 118, 72);
   sunLight.castShadow = !isSoftwareGl;
   if (!isSoftwareGl) {
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
-    const d = 105;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    const d = 195;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
     sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 360;
-    sunLight.shadow.bias = -0.0006;
-    sunLight.shadow.normalBias = 0.03;
+    sunLight.shadow.camera.far = 520;
+    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.radius = 1.8;
   }
   root.add(sunLight);
 
-  const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.68);
-  fillLight.position.set(-100, 75, -95);
+  const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.72);
+  fillLight.position.set(-120, 82, -105);
   root.add(fillLight);
 
   const kaabaFlood = new THREE.PointLight(0xffebc2, 0.85, 80, 1.4);
@@ -118,15 +120,15 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     if (preset === 'day') {
       const sky = new THREE.Color(0xdbeafe);
       scene.background = sky;
-      scene.fog = new THREE.FogExp2(0xdbeafe, 0.0014);
+      scene.fog = new THREE.FogExp2(0xdbeafe, 0.0012);
       hemiLight.color.setHex(0xe0f2fe);
       hemiLight.groundColor.setHex(0xcab598);
-      hemiLight.intensity = 0.95;
+      hemiLight.intensity = 0.94;
       sunLight.color.setHex(0xfff6e5);
-      sunLight.intensity = 2.0;
-      sunLight.position.set(95, 130, 85);
+      sunLight.intensity = 2.02;
+      sunLight.position.set(135, 118, 72);
       fillLight.color.setHex(0xbae6fd);
-      fillLight.intensity = 0.68;
+      fillLight.intensity = 0.72;
       emissiveGoldMat.emissiveIntensity = 0.25;
       greenMasaMat.emissiveIntensity = 1.15;
       greenNeonMat.emissiveIntensity = 1.85;
@@ -517,13 +519,16 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     heroRig.setAppearance(
       state.characterType || 'man',
       Boolean(state.idtiba),
-      Boolean(state.hairShort),
+      Boolean(state.hairShort) &&
+        state.characterType !== 'woman' &&
+        state.characterType !== 'child_f',
       Boolean(state.wearingRegularClothes),
       {
         barefoot,
         maleOutfit: state.maleOutfit,
         maleHeadgear: state.maleHeadgear,
         femaleStyle: state.femaleStyle,
+        facialHair: state.facialHair ?? 'full_beard',
       }
     );
   };
@@ -559,6 +564,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     maleOutfit?: MaleOutfitStyle;
     maleHeadgear?: MaleHeadgearStyle;
     femaleStyle?: FemaleOutfitStyle;
+    facialHair?: MaleFacialHairStyle;
     skinHex?: number;
     hairHex?: number;
     thobeHex?: number;
@@ -593,11 +599,16 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       charType === 'woman' || charType === 'child_f'
         ? spec.femaleStyle ?? 'abaya_hijab'
         : undefined;
+    const facialHair: MaleFacialHairStyle | undefined =
+      charType === 'woman' || charType === 'child_f' || charType === 'child_m'
+        ? 'none'
+        : spec.facialHair ?? 'full_beard';
     rig.setAppearance(charType, false, false, regularClothes, {
       barefoot: true,
       maleOutfit,
       maleHeadgear,
       femaleStyle,
+      facialHair,
     });
     rig.root.visible = false;
     root.add(rig.root);
@@ -621,6 +632,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       maleOutfit,
       maleHeadgear,
       femaleStyle,
+      facialHair,
     };
   };
 
@@ -637,6 +649,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       initPrayPhase: 0.14,
       skinHex: 0xc68b5e,
       hairHex: 0x1b1512,
+      facialHair: 'full_beard',
     }),
     makeMaqamWorshipper({
       role: 'cycle',
@@ -648,9 +661,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tMoveEnd: 0,
       prayDuration: 0.86,
       initPrayPhase: 0.36,
-      regularClothes: true,
-      skinHex: 0xd8a378,
-      thobeHex: 0xf4efe6,
+      skinHex: 0xebd0b6,
+      hairHex: 0x261d17,
+      facialHair: 'light_beard',
     }),
     makeMaqamWorshipper({
       role: 'starting',
@@ -661,8 +674,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tTurn: 0.14,
       tMoveEnd: 0.14,
       prayDuration: 0.8,
-      skinHex: 0x9e6442,
+      skinHex: 0x764528,
       hairHex: 0x171311,
+      facialHair: 'full_beard',
     }),
     makeMaqamWorshipper({
       role: 'cycle',
@@ -674,11 +688,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tMoveEnd: 0,
       prayDuration: 0.86,
       initPrayPhase: 0.64,
-      regularClothes: true,
-      maleOutfit: 'thobe',
-      maleHeadgear: 'shemagh',
-      skinHex: 0xe3b896,
-      thobeHex: 0xeef2f6,
+      skinHex: 0xf2cfb3,
+      hairHex: 0x2b2019,
+      facialHair: 'mustache',
     }),
     makeMaqamWorshipper({
       role: 'finishing',
@@ -698,6 +710,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       initPrayPhase: 0.54,
       skinHex: 0xb67b52,
       hairHex: 0x1c1613,
+      facialHair: 'light_beard',
     }),
     makeMaqamWorshipper({
       role: 'arriving',
@@ -734,12 +747,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tMoveEnd: 1.08,
       prayDuration: 0.28,
       initPrayPhase: 0.58,
-      regularClothes: true,
-      maleOutfit: 'shirt_trousers',
-      maleHeadgear: 'none',
-      skinHex: 0x8d5837,
-      shirtHex: 0xdbeafe,
-      pantsHex: 0x334155,
+      skinHex: 0x6b3d24,
+      hairHex: 0x171311,
+      facialHair: 'none',
     }),
     makeMaqamWorshipper({
       role: 'cycle',
@@ -751,8 +761,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tMoveEnd: 0,
       prayDuration: 0.86,
       initPrayPhase: 0.8,
-      skinHex: 0xd8a378,
+      skinHex: 0xdba87e,
       hairHex: 0x201814,
+      facialHair: 'full_beard',
     }),
     makeMaqamWorshipper({
       role: 'starting',
@@ -763,9 +774,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tTurn: 0.21,
       tMoveEnd: 0.21,
       prayDuration: 0.78,
-      regularClothes: true,
       skinHex: 0xc68b5e,
-      thobeHex: 0xfafaf8,
+      hairHex: 0x1b1512,
+      facialHair: 'light_beard',
     }),
     makeMaqamWorshipper({
       role: 'arriving',
@@ -780,8 +791,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tTurn: 0.56,
       tMoveEnd: 0.56,
       prayDuration: 0.78,
-      skinHex: 0xe8be9e,
+      skinHex: 0xf0cbb0,
       hairHex: 0x2b2019,
+      facialHair: 'mustache',
     }),
     makeMaqamWorshipper({
       role: 'cycle',
@@ -808,9 +820,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tTurn: 0.25,
       tMoveEnd: 0.25,
       prayDuration: 0.78,
-      regularClothes: true,
-      skinHex: 0xb67b52,
-      thobeHex: 0xf3eee4,
+      skinHex: 0x935b38,
+      hairHex: 0x1a1411,
+      facialHair: 'full_beard',
     }),
     makeMaqamWorshipper({
       role: 'cycle',
@@ -822,8 +834,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tMoveEnd: 0,
       prayDuration: 0.86,
       initPrayPhase: 0.5,
-      skinHex: 0x9e6442,
+      skinHex: 0x5c341d,
       hairHex: 0x171311,
+      facialHair: 'light_beard',
     }),
     makeMaqamWorshipper({
       role: 'arriving',
@@ -839,11 +852,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tTurn: 0.5,
       tMoveEnd: 0.5,
       prayDuration: 0.78,
-      regularClothes: true,
-      maleOutfit: 'thobe',
-      maleHeadgear: 'shemagh',
       skinHex: 0xd8a378,
-      thobeHex: 0xe6dcc8,
+      hairHex: 0x221914,
+      facialHair: 'full_beard',
     }),
     makeMaqamWorshipper({
       role: 'finishing',
@@ -862,6 +873,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       initPrayPhase: 0.4,
       skinHex: 0xc68b5e,
       hairHex: 0x1b1512,
+      facialHair: 'none',
     }),
     makeMaqamWorshipper({
       role: 'finishing',
@@ -878,12 +890,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tMoveEnd: 1.42,
       prayDuration: 0.68,
       initPrayPhase: 0.3,
-      regularClothes: true,
-      maleOutfit: 'formal_suit',
-      maleHeadgear: 'none',
       skinHex: 0x824f31,
-      suitHex: 0x1e293b,
-      pantsHex: 0x1e293b,
+      hairHex: 0x171311,
+      facialHair: 'mustache',
     }),
     makeMaqamWorshipper({
       role: 'starting',
@@ -912,7 +921,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       initPrayPhase: 0.42,
       charType: 'woman',
       femaleStyle: 'female_ihram_niqab',
-      skinHex: 0xd8a378,
+      skinHex: 0xecc3a3,
       abayaHex: 0xfbfbfa,
       hijabHex: 0xf8fafc,
     }),
@@ -931,6 +940,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       prayDuration: 0.78,
       skinHex: 0xe3b896,
       hairHex: 0x261d17,
+      facialHair: 'light_beard',
     }),
     makeMaqamWorshipper({
       role: 'cycle',
@@ -942,12 +952,9 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       tMoveEnd: 0,
       prayDuration: 0.86,
       initPrayPhase: 0.04,
-      regularClothes: true,
-      maleOutfit: 'tshirt_jeans',
-      maleHeadgear: 'none',
       skinHex: 0xc88f64,
-      shirtHex: 0x475569,
-      pantsHex: 0x1e3a5f,
+      hairHex: 0x1c1613,
+      facialHair: 'none',
     }),
     makeMaqamWorshipper({
       role: 'finishing',
@@ -966,6 +973,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       initPrayPhase: 0.16,
       skinHex: 0xb67b52,
       hairHex: 0x1c1613,
+      facialHair: 'full_beard',
     }),
   ];
 

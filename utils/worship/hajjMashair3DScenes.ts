@@ -1,16 +1,12 @@
 import * as THREE from 'three';
 import { JamaratPillarId, MasharSiteId } from '../../data/worshipAndHistory/hajj3DTourData';
 import {
-  createAbayaClothTextures,
-  createContactShadowTexture,
   createFacadeStoneTexture,
   createGraniteRockTexture,
-  createHairStrandTexture,
-  createIhramClothTextures,
   createMashrabiyaTexture,
   createPlazaMarbleTexture,
   createPrayerCarpetTexture,
-  createSkinPbrTextures,
+  getTextureResolutionScale,
 } from './masjidHaram3DTextures';
 import {
   createMakkahMinaretBuilder,
@@ -18,18 +14,24 @@ import {
   HaramArchContext,
 } from './masjidHaramArchitecture';
 import {
-  CharacterTextureBundle,
-  createCrowdCharacterGeometries,
+  acquireSharedCharacterAssets,
   createHeroCharacterRig,
   evaluateSalahCycle,
   FemaleOutfitStyle,
   FootwearStyle,
   HeroCharacterRig,
   HeroCharacterType,
+  MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
 } from './haramCharacters3D';
 import { LightingPreset } from './masjidHaram3DScene';
+import {
+  DEFAULT_QUALITY_STATE,
+  disposeTrackedItems,
+  StaticMergeAccumulator,
+  type AdaptiveQualityState,
+} from './threePerformanceOptimizer';
 
 export type MashairOutsideId = Exclude<MasharSiteId, 'haram'>;
 
@@ -37,9 +39,11 @@ export interface MashairHeroConfig {
   site: MashairOutsideId;
   characterType: HeroCharacterType;
   hairShort: boolean;
+  trimmingHair?: boolean;
   wearingRegularClothes: boolean;
   maleOutfit?: MaleOutfitStyle;
   maleHeadgear?: MaleHeadgearStyle;
+  facialHair?: MaleFacialHairStyle;
   femaleStyle?: FemaleOutfitStyle;
   praying?: boolean;
   prayPhase?: number;
@@ -55,6 +59,7 @@ export interface MashairHeroConfig {
 
 export interface MashairSceneHandles {
   root: THREE.Group;
+  sunLight?: THREE.DirectionalLight;
   siteGroups: Record<MashairOutsideId, THREE.Group>;
   interactiveMeshes: THREE.Object3D[];
   applyLighting: (preset: LightingPreset, scene: THREE.Scene, activeSite: MashairOutsideId) => void;
@@ -76,7 +81,14 @@ export interface MashairSceneHandles {
     minDist?: number,
     preferredCamPos?: THREE.Vector3
   ) => THREE.Vector3;
-  update: (delta: number, elapsed: number, playing: boolean, speed: number) => void;
+  update: (
+    delta: number,
+    elapsed: number,
+    playing: boolean,
+    speed: number,
+    cameraPos?: THREE.Vector3,
+    qualityState?: AdaptiveQualityState
+  ) => void;
   dispose: () => void;
 }
 
@@ -88,10 +100,12 @@ function makeCanvasSignTexture(
   textColor = '#ffffff',
   maxAnisotropy = 4
 ): THREE.CanvasTexture {
+  const s = getTextureResolutionScale();
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
+  canvas.width = Math.max(128, Math.round(512 * s));
+  canvas.height = Math.max(64, Math.round(192 * s));
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(canvas.width / 512, canvas.height / 192);
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, 512, 192);
   ctx.strokeStyle = borderColor;
@@ -123,13 +137,17 @@ function makeGravelFloorTexture(
   repeat = 26,
   maxAnisotropy = 4
 ): THREE.CanvasTexture {
+  const s = getTextureResolutionScale();
+  const dim = Math.max(128, Math.round(512 * s));
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = dim;
+  canvas.height = dim;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(dim / 512, dim / 512);
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 7500; i++) {
+  const speckCount = Math.round(7500 * s);
+  for (let i = 0; i < speckCount; i++) {
     const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
     const y = (Math.sin(i * 78.233) * 43758.5453) % 1;
     const px = Math.abs(x) * 512;
@@ -152,10 +170,13 @@ function makeGravelFloorTexture(
 }
 
 function makeTentFabricTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const s = getTextureResolutionScale();
+  const dim = Math.max(64, Math.round(256 * s));
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = dim;
+  canvas.height = dim;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(dim / 256, dim / 256);
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, 256, 256);
   ctx.strokeStyle = '#cbd5e1';
@@ -186,7 +207,18 @@ export function buildHajjMashairScenes(
 ): MashairSceneHandles {
   const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const disposables: Array<{ dispose: () => void }> = [];
+  const siteDisposables: Record<MashairOutsideId, Array<{ dispose: () => void }>> = {
+    mina: [],
+    arafat: [],
+    muzdalifah: [],
+    jamarat: [],
+  };
+  let activeTrackTarget: Array<{ dispose: () => void }> = disposables;
   const track = <T extends { dispose: () => void }>(item: T): T => {
+    activeTrackTarget.push(item);
+    return item;
+  };
+  const trackRoot = <T extends { dispose: () => void }>(item: T): T => {
     disposables.push(item);
     return item;
   };
@@ -211,19 +243,54 @@ export function buildHajjMashairScenes(
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
     sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.03;
+    sunLight.shadow.radius = 2.2;
   }
   const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.65);
   fillLight.position.set(-90, 75, -110);
   root.add(hemiLight, sunLight, fillLight);
 
   // Warm Sunset Sun Orb (visible during sunset preset)
-  const sunOrbMat = track(
+  const sunOrbMat = trackRoot(
     new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.92 })
   );
-  const sunOrb = new THREE.Mesh(track(new THREE.SphereGeometry(12, 18, 14)), sunOrbMat);
+  const sunOrb = new THREE.Mesh(trackRoot(new THREE.SphereGeometry(12, 18, 14)), sunOrbMat);
   sunOrb.position.set(-220, 48, -140);
   sunOrb.visible = false;
   root.add(sunOrb);
+
+  // Starry Night Sky Canopy + Glowing 3D Crescent Moon (shared across sites)
+  const starCount = 750;
+  const starPositions = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const theta = ((Math.sin(i * 19.31) * 43758.5) % 1) * Math.PI * 2;
+    const phi = 0.14 + Math.abs((Math.cos(i * 41.73) * 19842.1) % 1) * (Math.PI * 0.42);
+    const r = 210;
+    starPositions[i * 3] = Math.cos(theta) * Math.cos(phi) * r;
+    starPositions[i * 3 + 1] = Math.sin(phi) * r;
+    starPositions[i * 3 + 2] = Math.sin(theta) * Math.cos(phi) * r;
+  }
+  const starGeo = trackRoot(new THREE.BufferGeometry());
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  const starMat = trackRoot(
+    new THREE.PointsMaterial({ color: 0xfef9c3, size: 1.7, sizeAttenuation: true, transparent: true, opacity: 0.94 })
+  );
+  const starField = new THREE.Points(starGeo, starMat);
+  starField.visible = false;
+  root.add(starField);
+
+  const moonGroup = new THREE.Group();
+  moonGroup.position.set(-68, 96, -135);
+  const moonShape = new THREE.Shape();
+  moonShape.absarc(0, 0, 9.5, 0.4, Math.PI * 1.65, false);
+  moonShape.absarc(3.8, 1.2, 7.6, Math.PI * 1.55, 0.5, true);
+  const moonMesh = new THREE.Mesh(
+    trackRoot(new THREE.ShapeGeometry(moonShape, 18)),
+    trackRoot(new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide }))
+  );
+  moonGroup.add(moonMesh);
+  moonGroup.visible = false;
+  root.add(moonGroup);
 
   // Shared Textures & Materials
   const stoneTex = track(createFacadeStoneTexture(maxAniso));
@@ -332,6 +399,17 @@ export function buildHajjMashairScenes(
     new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55, metalness: 0.05 })
   );
 
+  const muzdalifahFloorMat = trackRoot(
+    new THREE.MeshStandardMaterial({ map: muzdalifahGravelTex, roughness: 0.94, metalness: 0.03 })
+  );
+  const tentBaseGeo = trackRoot(new THREE.BoxGeometry(7.2, 2.7, 7.2));
+  const tentRoofGeo = trackRoot(new THREE.ConeGeometry(5.5, 3.2, 4));
+  tentRoofGeo.rotateY(Math.PI / 4);
+  const tentStripeGeo = trackRoot(new THREE.BoxGeometry(7.35, 0.32, 7.35));
+  const tentDoorGeo = trackRoot(new THREE.BoxGeometry(1.5, 2.0, 7.38));
+  const lampPoleGeo = trackRoot(new THREE.CylinderGeometry(0.14, 0.2, 6.2, 8));
+  const lampHeadGeo = trackRoot(new THREE.SphereGeometry(0.42, 8, 8));
+
   const archCtx: HaramArchContext = {
     mats: {
       stoneMat,
@@ -347,12 +425,13 @@ export function buildHajjMashairScenes(
       roofMatStandard: stoneMat,
       roofMatAccent: whiteMarbleMat,
     },
-    track,
+    track: trackRoot,
     isSoftwareGl,
+    geoCache: new Map(),
   };
   const buildMinaret = createMakkahMinaretBuilder(archCtx);
 
-  // Helper: Islamic Pointed Arch Bay Builder (for Masjid Al-Khayf, Namirah, Al-Mash'ar Al-Haram)
+  // Helper: Islamic Pointed Arch Bay Builder (InstancedMesh batched)
   const buildArcadeColonnade = (
     parent: THREE.Group,
     bays: number,
@@ -369,23 +448,41 @@ export function buildHajjMashairScenes(
       new THREE.TorusGeometry(baySpan * 0.42, 0.16, 6, 14, Math.PI)
     );
 
+    const colInst = track(new THREE.InstancedMesh(colGeo, whiteMarbleMat, bays + 1));
+    const capInst = track(new THREE.InstancedMesh(capGeo, goldMat, bays + 1));
+    const spandrelInst = track(new THREE.InstancedMesh(spandrelGeo, stoneMat, bays));
+    const archInst = track(new THREE.InstancedMesh(archTrimGeo, goldMat, bays));
+    const d = new THREE.Object3D();
+
     for (let i = 0; i <= bays; i++) {
       const x = -totalW / 2 + i * baySpan;
-      const col = new THREE.Mesh(colGeo, whiteMarbleMat);
-      col.position.set(x, height * 0.36, zPos);
-      const cap = new THREE.Mesh(capGeo, goldMat);
-      cap.position.set(x, height * 0.72, zPos);
-      parent.add(col, cap);
+      d.position.set(x, height * 0.36, zPos);
+      d.rotation.set(0, 0, 0);
+      d.scale.set(1, 1, 1);
+      d.updateMatrix();
+      colInst.setMatrixAt(i, d.matrix);
+
+      d.position.set(x, height * 0.72, zPos);
+      d.updateMatrix();
+      capInst.setMatrixAt(i, d.matrix);
     }
 
     for (let i = 0; i < bays; i++) {
       const cx = -totalW / 2 + (i + 0.5) * baySpan;
-      const topBar = new THREE.Mesh(spandrelGeo, stoneMat);
-      topBar.position.set(cx, height * 0.86, zPos);
-      const arch = new THREE.Mesh(archTrimGeo, goldMat);
-      arch.position.set(cx, height * 0.68, zPos + depth * 0.46);
-      parent.add(topBar, arch);
+      d.position.set(cx, height * 0.86, zPos);
+      d.updateMatrix();
+      spandrelInst.setMatrixAt(i, d.matrix);
+
+      d.position.set(cx, height * 0.68, zPos + depth * 0.46);
+      d.updateMatrix();
+      archInst.setMatrixAt(i, d.matrix);
     }
+
+    [colInst, capInst, spandrelInst, archInst].forEach((im) => {
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      parent.add(im);
+    });
   };
 
   // Helper to build a natural jagged mountain ridge cluster (360° seamless perimeter)
@@ -476,32 +573,11 @@ export function buildHajjMashairScenes(
   };
 
   // =========================================================================
-  // HERO CHARACTER RIG (SHARED ACROSS MASHAIR OUTSIDE HARAM)
+  // HERO CHARACTER RIG & SHARED CACHED CHARACTER ASSETS
   // =========================================================================
-  const ihramClothTex = createIhramClothTextures(maxAniso);
-  const abayaClothTex = createAbayaClothTextures(maxAniso);
-  const skinPbrTex = createSkinPbrTextures(maxAniso);
-  const hairStrandBumpTex = track(createHairStrandTexture(maxAniso));
-  const contactShadowTex = track(createContactShadowTexture(maxAniso));
-  track(ihramClothTex.colorMap);
-  track(ihramClothTex.bumpMap);
-  track(ihramClothTex.roughnessMap);
-  track(abayaClothTex.bumpMap);
-  track(abayaClothTex.roughnessMap);
-  track(skinPbrTex.colorMap);
-  track(skinPbrTex.roughnessMap);
-
-  const charTextures: CharacterTextureBundle = {
-    ihramColorMap: ihramClothTex.colorMap,
-    ihramBumpMap: ihramClothTex.bumpMap,
-    ihramRoughnessMap: ihramClothTex.roughnessMap,
-    abayaBumpMap: abayaClothTex.bumpMap,
-    abayaRoughnessMap: abayaClothTex.roughnessMap,
-    skinColorMap: skinPbrTex.colorMap,
-    skinRoughnessMap: skinPbrTex.roughnessMap,
-    hairBumpMap: hairStrandBumpTex,
-    contactShadowMap: contactShadowTex,
-  };
+  const sharedAssets = acquireSharedCharacterAssets(maxAniso);
+  disposables.push({ dispose: sharedAssets.release });
+  const { charTextures, crowdGeos, crowdLowGeos } = sharedAssets;
 
   const heroRig: HeroCharacterRig = createHeroCharacterRig(track, charTextures, emissiveGoldMat);
   heroRig.root.visible = true;
@@ -509,9 +585,8 @@ export function buildHajjMashairScenes(
   root.add(heroRig.root);
 
   // =========================================================================
-  // FULL-FIDELITY CROWD INSTANCING (DIVERSE REALISTIC MESHES + OUTDOOR SHOES)
+  // FULL-FIDELITY CROWD INSTANCING + DISTANCE LOD (DIVERSE REALISTIC MESHES)
   // =========================================================================
-  const crowdGeos = createCrowdCharacterGeometries(track);
   const crowdSkinBaseMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -524,9 +599,11 @@ export function buildHajjMashairScenes(
   const crowdClothBaseMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      bumpMap: charTextures.ihramBumpMap,
-      bumpScale: 0.015,
-      roughness: 0.82,
+      map: charTextures.abayaColorMap,
+      bumpMap: charTextures.abayaBumpMap,
+      bumpScale: 0.017,
+      roughnessMap: charTextures.abayaRoughnessMap,
+      roughness: 0.80,
       metalness: 0.02,
     })
   );
@@ -560,24 +637,36 @@ export function buildHajjMashairScenes(
     new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.08 })
   );
   const crowdHairFeatureMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x15100e, roughness: 0.45, metalness: 0.04 })
+    new THREE.MeshStandardMaterial({ color: 0x15100e, roughness: 0.36, metalness: 0.06 })
   );
   const crowdEyeWhiteMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.35 })
+    new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.32 })
+  );
+  const crowdEyeGlintMat = track(
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
   );
   const crowdLipMat = track(
     new THREE.MeshStandardMaterial({ color: 0xb0685c, roughness: 0.56 })
   );
   const crowdShadowMat = track(
     new THREE.MeshBasicMaterial({
-      map: contactShadowTex,
+      map: charTextures.contactShadowMap,
       transparent: true,
       depthWrite: false,
       opacity: 0.65,
     })
   );
 
-  const M_SKIN_TONES = [0xf0c8a8, 0xe3b48c, 0xd49c70, 0xc6885b, 0xaa6f48, 0x865031, 0x623922];
+  const M_SKIN_TONES = [
+    0xf5d6bc,
+    0xecc3a3,
+    0xdba87e,
+    0xc88e60,
+    0xae7248,
+    0x8d5738,
+    0x6b3e24,
+    0x59321c,
+  ];
   const M_ABAYA_TONES = [0x14151a, 0x17181f, 0x1a1b22, 0x1c1d24, 0x16171d, 0x1f2029];
   const M_SHAYLA_TONES = [0x181920, 0x1b1c24, 0x16171d, 0x1d1e27, 0x15161c, 0x191a22];
   const M_THOBE_TONES = [0xf8fafc, 0xf3efe6, 0xeae2d0, 0xdcd3c1, 0x94a3b8, 0x1e3a5f];
@@ -612,6 +701,7 @@ export function buildHajjMashairScenes(
     isIhram: boolean;
     maleOutfit: MaleOutfitStyle;
     maleHeadgear: MaleHeadgearStyle;
+    facialHair: MaleFacialHairStyle;
     femaleStyle: FemaleOutfitStyle;
     footwear: FootwearStyle;
     shortSleeves: boolean;
@@ -637,7 +727,11 @@ export function buildHajjMashairScenes(
     seeds: MashairCrowdSeed[],
     allowCivilianDefault = false
   ): {
-    updateCrowd: (t: number) => void;
+    updateCrowd: (
+      t: number,
+      cameraPos?: THREE.Vector3,
+      qualityState?: AdaptiveQualityState
+    ) => void;
   } => {
     const count = seeds.length;
     let femaleStyleCursor = 0;
@@ -726,11 +820,23 @@ export function buildHajjMashairScenes(
         }
       }
 
+      const facialHairRoll = (salt * 7) % 10;
+      const facialHair: MaleFacialHairStyle = s.isFemale
+        ? 'none'
+        : facialHairRoll < 4
+          ? 'full_beard'
+          : facialHairRoll < 7
+            ? 'light_beard'
+            : facialHairRoll < 9
+              ? 'mustache'
+              : 'none';
+
       return {
         isFemale: s.isFemale,
         isIhram,
         maleOutfit,
         maleHeadgear,
+        facialHair,
         femaleStyle,
         footwear,
         shortSleeves,
@@ -755,18 +861,23 @@ export function buildHajjMashairScenes(
     const headInst = track(new THREE.InstancedMesh(crowdGeos.cHeadGeo, crowdSkinBaseMat, count));
     const scleraInst = track(new THREE.InstancedMesh(crowdGeos.cFaceScleraGeo, crowdEyeWhiteMat, count));
     const detailInst = track(new THREE.InstancedMesh(crowdGeos.cFaceDetailGeo, crowdHairFeatureMat, count));
+    const glintInst = track(new THREE.InstancedMesh(crowdGeos.cFaceGlintGeo, crowdEyeGlintMat, count));
     const lipsInst = track(new THREE.InstancedMesh(crowdGeos.cFaceLipsGeo, crowdLipMat, count));
     const beardInst = track(new THREE.InstancedMesh(crowdGeos.cMaleBeardGeo, crowdHairBaseMat, count));
+    const lightBeardInst = track(new THREE.InstancedMesh(crowdGeos.cLightBeardGeo, crowdHairBaseMat, count));
+    const mustacheInst = track(new THREE.InstancedMesh(crowdGeos.cMustacheGeo, crowdHairBaseMat, count));
     const torsoInst = track(new THREE.InstancedMesh(crowdGeos.cTorsoGeo, crowdClothBaseMat, count));
     const shirtTorsoInst = track(new THREE.InstancedMesh(crowdGeos.cShirtTorsoGeo, crowdClothBaseMat, count));
     const suitJacketInst = track(new THREE.InstancedMesh(crowdGeos.cSuitJacketGeo, crowdClothBaseMat, count));
     const izarInst = track(new THREE.InstancedMesh(crowdGeos.cIzarGeo, crowdIhramBaseMat, count));
     const thobeInst = track(new THREE.InstancedMesh(crowdGeos.cThobeGeo, crowdClothBaseMat, count));
+    const thobeLowerInst = track(new THREE.InstancedMesh(crowdGeos.cThobeLowerGeo, crowdClothBaseMat, count));
     const trouserPelvisInst = track(new THREE.InstancedMesh(crowdGeos.cTrouserPelvisGeo, crowdClothBaseMat, count));
     const trouserLegLInst = track(new THREE.InstancedMesh(crowdGeos.cTrouserTubeGeo, crowdClothBaseMat, count));
     const trouserLegRInst = track(new THREE.InstancedMesh(crowdGeos.cTrouserTubeGeo, crowdClothBaseMat, count));
     const seatedLowerInst = track(new THREE.InstancedMesh(crowdGeos.cSeatedLowerGeo, crowdClothBaseMat, count));
     const abayaInst = track(new THREE.InstancedMesh(crowdGeos.cAbayaGeo, crowdClothBaseMat, count));
+    const abayaLowerInst = track(new THREE.InstancedMesh(crowdGeos.cAbayaLowerGeo, crowdClothBaseMat, count));
     const hijabInst = track(new THREE.InstancedMesh(crowdGeos.cHijabGeo, crowdClothBaseMat, count));
     const khimarInst = track(new THREE.InstancedMesh(crowdGeos.cKhimarGeo, crowdClothBaseMat, count));
     const niqabInst = track(new THREE.InstancedMesh(crowdGeos.cNiqabGeo, crowdClothBaseMat, count));
@@ -796,18 +907,23 @@ export function buildHajjMashairScenes(
       headInst,
       scleraInst,
       detailInst,
+      glintInst,
       lipsInst,
       beardInst,
+      lightBeardInst,
+      mustacheInst,
       torsoInst,
       shirtTorsoInst,
       suitJacketInst,
       izarInst,
       thobeInst,
+      thobeLowerInst,
       trouserPelvisInst,
       trouserLegLInst,
       trouserLegRInst,
       seatedLowerInst,
       abayaInst,
+      abayaLowerInst,
       hijabInst,
       khimarInst,
       niqabInst,
@@ -832,23 +948,86 @@ export function buildHajjMashairScenes(
       femaleFlatLInst,
       femaleFlatRInst,
     ];
+    const headLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cHeadGeoLow, crowdSkinBaseMat, count));
+    const torsoLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cTorsoGeoLow, crowdClothBaseMat, count));
+    const izarLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cIzarGeoLow, crowdIhramBaseMat, count));
+    const thobeLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cThobeGeoLow, crowdClothBaseMat, count));
+    const thobeLowerLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cThobeLowerGeoLow, crowdClothBaseMat, count));
+    const trouserPelvisLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cTrouserPelvisGeoLow, crowdClothBaseMat, count));
+    const seatedLowerLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cSeatedLowerGeoLow, crowdClothBaseMat, count));
+    const abayaLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cAbayaGeoLow, crowdClothBaseMat, count));
+    const abayaLowerLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cAbayaLowerGeoLow, crowdClothBaseMat, count));
+    const hijabLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cHijabGeoLow, crowdClothBaseMat, count));
+    const khimarLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cKhimarGeoLow, crowdClothBaseMat, count));
+    const armLLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cArmGeoLow, crowdClothBaseMat, count));
+    const armRLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cArmGeoLow, crowdClothBaseMat, count));
+    const handLLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cHandGeoLow, crowdClothBaseMat, count));
+    const handRLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cHandGeoLow, crowdClothBaseMat, count));
+    const legLLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cLegBareGeoLow, crowdClothBaseMat, count));
+    const legRLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cLegBareGeoLow, crowdClothBaseMat, count));
+
+    const lowInstList = [
+      headLowInst,
+      torsoLowInst,
+      izarLowInst,
+      thobeLowInst,
+      thobeLowerLowInst,
+      trouserPelvisLowInst,
+      seatedLowerLowInst,
+      abayaLowInst,
+      abayaLowerLowInst,
+      hijabLowInst,
+      khimarLowInst,
+      armLLowInst,
+      armRLowInst,
+      handLLowInst,
+      handRLowInst,
+      legLLowInst,
+      legRLowInst,
+    ];
+
+    const hiOnlyInst = allInst.filter((im) => im !== shadowInst);
     allInst.forEach((im) => {
       im.userData.noCameraOcclusion = true;
       im.frustumCulled = false;
       parent.add(im);
     });
 
+    const dummy = new THREE.Object3D();
+    dummy.position.set(0, -100, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(0, 0, 0);
+    dummy.updateMatrix();
+    const _zeroMat = dummy.matrix.clone();
+
+    lowInstList.forEach((im) => {
+      im.userData.noCameraOcclusion = true;
+      im.frustumCulled = false;
+      for (let i = 0; i < count; i++) {
+        im.setMatrixAt(i, _zeroMat);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      parent.add(im);
+    });
+
     const _c = new THREE.Color();
     for (let i = 0; i < count; i++) {
       const tr = traits[i];
+      const usesPants = !tr.isFemale && !tr.isIhram && tr.maleOutfit !== 'thobe';
       _c.setHex(tr.skinHex);
       headInst.setColorAt(i, _c);
+      headLowInst.setColorAt(i, _c);
       legLInst.setColorAt(i, _c);
       legRInst.setColorAt(i, _c);
+      _c.setHex(usesPants ? tr.pantsHex : tr.skinHex);
+      legLLowInst.setColorAt(i, _c);
+      legRLowInst.setColorAt(i, _c);
 
       _c.setHex(tr.skinHex);
       handLInst.setColorAt(i, _c);
       handRInst.setColorAt(i, _c);
+      handLLowInst.setColorAt(i, _c);
+      handRLowInst.setColorAt(i, _c);
 
       const armHex = tr.isFemale
         ? tr.garmentHex
@@ -860,6 +1039,8 @@ export function buildHajjMashairScenes(
       _c.setHex(armHex);
       armLInst.setColorAt(i, _c);
       armRInst.setColorAt(i, _c);
+      armLLowInst.setColorAt(i, _c);
+      armRLowInst.setColorAt(i, _c);
 
       const torsoHex = tr.isFemale
         ? tr.garmentHex
@@ -870,6 +1051,7 @@ export function buildHajjMashairScenes(
             : tr.shirtOrJacketHex;
       _c.setHex(torsoHex);
       torsoInst.setColorAt(i, _c);
+      torsoLowInst.setColorAt(i, _c);
 
       _c.setHex(tr.shirtOrJacketHex);
       shirtTorsoInst.setColorAt(i, _c);
@@ -881,19 +1063,29 @@ export function buildHajjMashairScenes(
       trouserPelvisInst.setColorAt(i, _c);
       trouserLegLInst.setColorAt(i, _c);
       trouserLegRInst.setColorAt(i, _c);
+      trouserPelvisLowInst.setColorAt(i, _c);
 
       _c.setHex(tr.garmentHex);
       izarInst.setColorAt(i, _c);
       thobeInst.setColorAt(i, _c);
+      thobeLowerInst.setColorAt(i, _c);
       abayaInst.setColorAt(i, _c);
+      abayaLowerInst.setColorAt(i, _c);
+      izarLowInst.setColorAt(i, _c);
+      thobeLowInst.setColorAt(i, _c);
+      thobeLowerLowInst.setColorAt(i, _c);
+      abayaLowInst.setColorAt(i, _c);
+      abayaLowerLowInst.setColorAt(i, _c);
 
-      const usesPants = !tr.isFemale && !tr.isIhram && tr.maleOutfit !== 'thobe';
       _c.setHex(usesPants ? tr.pantsHex : tr.garmentHex);
       seatedLowerInst.setColorAt(i, _c);
+      seatedLowerLowInst.setColorAt(i, _c);
 
       _c.setHex(tr.hairHex);
       hijabInst.setColorAt(i, _c);
       khimarInst.setColorAt(i, _c);
+      hijabLowInst.setColorAt(i, _c);
+      khimarLowInst.setColorAt(i, _c);
       _c.setHex(
         tr.femaleStyle === 'female_ihram' || tr.femaleStyle === 'female_ihram_niqab'
           ? 0xf8fafc
@@ -905,6 +1097,8 @@ export function buildHajjMashairScenes(
       _c.setHex(tr.hairHex);
       hairInst.setColorAt(i, _c);
       beardInst.setColorAt(i, _c);
+      lightBeardInst.setColorAt(i, _c);
+      mustacheInst.setColorAt(i, _c);
 
       _c.setHex(tr.taqiyahHex);
       taqiyahInst.setColorAt(i, _c);
@@ -923,16 +1117,20 @@ export function buildHajjMashairScenes(
     [
       headInst,
       beardInst,
+      lightBeardInst,
+      mustacheInst,
       torsoInst,
       shirtTorsoInst,
       suitJacketInst,
       izarInst,
       thobeInst,
+      thobeLowerInst,
       trouserPelvisInst,
       trouserLegLInst,
       trouserLegRInst,
       seatedLowerInst,
       abayaInst,
+      abayaLowerInst,
       hijabInst,
       khimarInst,
       niqabInst,
@@ -953,19 +1151,36 @@ export function buildHajjMashairScenes(
       dressShoeRInst,
       femaleFlatLInst,
       femaleFlatRInst,
+      ...lowInstList,
     ].forEach((im) => {
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
     });
 
-    const dummy = new THREE.Object3D();
     const zeroScale = (im: THREE.InstancedMesh, i: number) => {
-      dummy.position.set(0, -100, 0);
-      dummy.scale.set(0, 0, 0);
-      dummy.updateMatrix();
-      im.setMatrixAt(i, dummy.matrix);
+      im.setMatrixAt(i, _zeroMat);
     };
+    const clearList = (list: THREE.InstancedMesh[], i: number) => {
+      for (let k = 0; k < list.length; k++) {
+        list[k].setMatrixAt(i, _zeroMat);
+      }
+    };
+    const lodState = new Uint8Array(count).fill(255);
+    let crowdFrameCount = 0;
 
-    const writeAll = (t: number) => {
+    const writeAll = (
+      t: number,
+      cameraPos?: THREE.Vector3,
+      qualityState?: AdaptiveQualityState
+    ) => {
+      const q = qualityState ?? DEFAULT_QUALITY_STATE;
+      const densityLimit = Math.round(q.crowdDensityRatio * 100);
+      const hasCam = cameraPos !== undefined;
+      const camX = hasCam ? cameraPos.x : 0;
+      const camY = hasCam ? cameraPos.y : 0;
+      const camZ = hasCam ? cameraPos.z : 0;
+      const midDistSq = q.lodMidDist * q.lodMidDist;
+      const curFrame = crowdFrameCount++;
+
       for (let i = 0; i < count; i++) {
         const s = seeds[i];
         const tr = traits[i];
@@ -974,6 +1189,56 @@ export function buildHajjMashairScenes(
         const wx = walkR > 0 ? s.x + Math.cos(ang) * walkR : s.x;
         const wz = walkR > 0 ? s.z + Math.sin(ang) * walkR : s.z;
         const wy = s.y;
+
+        const thinned =
+          densityLimit < 100 &&
+          i >= 12 &&
+          ((i * 2654435761) >>> 0) % 100 >= densityLimit;
+        if (thinned) {
+          if (lodState[i] !== 2) {
+            clearList(allInst, i);
+            clearList(lowInstList, i);
+            lodState[i] = 2;
+          }
+          continue;
+        }
+
+        const dSq = hasCam
+          ? (wx - camX) * (wx - camX) + (wy - camY) * (wy - camY) + (wz - camZ) * (wz - camZ)
+          : 0;
+        const lodMode: 0 | 1 = hasCam && dSq >= midDistSq ? 1 : 0;
+        const isLow = lodMode === 1;
+        const prevLod = lodState[i];
+        if (isLow && prevLod === 1 && (i + curFrame) % q.remoteAnimStride !== 0) {
+          continue;
+        }
+        if (prevLod !== lodMode) {
+          if (isLow) {
+            clearList(hiOnlyInst, i);
+          } else {
+            clearList(lowInstList, i);
+          }
+          lodState[i] = lodMode;
+        }
+
+        const activeHead = isLow ? headLowInst : headInst;
+        const activeTorso = isLow ? torsoLowInst : torsoInst;
+        const activeIzar = isLow ? izarLowInst : izarInst;
+        const activeThobe = isLow ? thobeLowInst : thobeInst;
+        const activeThobeLower = isLow ? thobeLowerLowInst : thobeLowerInst;
+        const activeTrouserPelvis = isLow ? trouserPelvisLowInst : trouserPelvisInst;
+        const activeSeatedLower = isLow ? seatedLowerLowInst : seatedLowerInst;
+        const activeAbaya = isLow ? abayaLowInst : abayaInst;
+        const activeAbayaLower = isLow ? abayaLowerLowInst : abayaLowerInst;
+        const activeHijab = isLow ? hijabLowInst : hijabInst;
+        const activeKhimar = isLow ? khimarLowInst : khimarInst;
+        const activeArmL = isLow ? armLLowInst : armLInst;
+        const activeArmR = isLow ? armRLowInst : armRInst;
+        const activeHandL = isLow ? handLLowInst : handLInst;
+        const activeHandR = isLow ? handRLowInst : handRInst;
+        const activeLegL = isLow ? legLLowInst : legLInst;
+        const activeLegR = isLow ? legRLowInst : legRInst;
+
         const yaw = walkR > 0 ? Math.atan2(-Math.sin(ang), Math.cos(ang)) : s.yaw;
         const cosY = Math.cos(yaw);
         const sinY = Math.sin(yaw);
@@ -992,7 +1257,7 @@ export function buildHajjMashairScenes(
           sz = 1
         ) => {
           if (sx <= 0.001 || sy <= 0.001 || sz <= 0.001) {
-            zeroScale(im, i);
+            im.setMatrixAt(i, _zeroMat);
             return;
           }
           dummy.position.set(wx + lx * cosY + lz * sinY, wy + ly, wz - lx * sinY + lz * cosY);
@@ -1025,6 +1290,10 @@ export function buildHajjMashairScenes(
         const ss = !tr.isFemale && tr.shortSleeves ? 1 : 0;
 
         const placeTorso = (ty: number, tz: number, trx: number) => {
+          if (isLow) {
+            place(activeTorso, 0, ty, tz, trx, 0, 0);
+            return;
+          }
           if (usesShirtTorso) {
             zeroScale(torsoInst, i);
             place(shirtTorsoInst, 0, ty, tz, trx, 0, 0);
@@ -1040,7 +1309,17 @@ export function buildHajjMashairScenes(
           }
         };
 
+        const placeHeadBlock = (hx: number, hy: number, hz: number, rx = 0, ry = 0, rz = 0) => {
+          place(activeHead, hx, hy, hz, rx, ry, rz);
+          if (isLow) return;
+          place(scleraInst, hx, hy, hz, rx, ry, rz);
+          place(detailInst, hx, hy, hz, rx, ry, rz);
+          place(glintInst, hx, hy, hz, rx, ry, rz);
+          place(lipsInst, hx, hy, hz, rx, ry, rz);
+        };
+
         const placeFootwear = (lzBase: number, legRx: number, lSwing: number, visible = true) => {
+          if (isLow) return;
           const snkS = visible && tr.footwear === 'sneaker' ? 1 : 0;
           const sndS = visible && tr.footwear === 'sandal' ? 1 : 0;
           const drsS = visible && tr.footwear === 'dress_shoe' ? 1 : 0;
@@ -1072,9 +1351,15 @@ export function buildHajjMashairScenes(
           } = evaluateSalahCycle(cyc);
 
           if (kneelAmt < 0.45) {
-            zeroScale(seatedLowerInst, i);
-            const hipBackZ = -0.12 * rukuAmt;
-            const legRx = -0.20 * rukuAmt;
+            zeroScale(activeSeatedLower, i);
+            zeroScale(activeAbaya, i);
+            zeroScale(activeThobe, i);
+            const hipBackZ = -0.10 * rukuAmt;
+            const legRx = -0.14 * rukuAmt;
+            const hipPivotY = 0.85;
+            const hipTargetY = 0.85 - 0.025 * rukuAmt;
+            const hipGarmentY = hipTargetY - hipPivotY * Math.cos(legRx);
+            const hipGarmentZ = hipBackZ - hipPivotY * Math.sin(legRx);
             const bend = rukuAmt * 1.38 + 0.03 * qiyamFold;
             const waistY = 0.92 - 0.05 * rukuAmt;
             const torsoY = waistY + 0.24 * Math.cos(bend);
@@ -1090,103 +1375,130 @@ export function buildHajjMashairScenes(
             const nw = Math.max(0, 1 - takbirRaise - qiyamFold - rukuAmt);
             const armRzL = 0.06 * nw + 0.16 * takbirRaise - 0.60 * qiyamFold - 0.18 * rukuAmt;
             const armRzR = -0.06 * nw - 0.16 * takbirRaise + 0.60 * qiyamFold + 0.18 * rukuAmt;
-
-            place(headInst, 0, headY, headZ, headRx, 0, 0);
-            place(scleraInst, 0, headY, headZ, headRx, 0, 0);
-            place(detailInst, 0, headY, headZ, headRx, 0, 0);
-            place(lipsInst, 0, headY, headZ, headRx, 0, 0);
+            const isIndoorMosqueCarpet = s.y >= 0.7;
 
             if (tr.isFemale) {
-              zeroScale(torsoInst, i);
-              zeroScale(shirtTorsoInst, i);
-              zeroScale(suitJacketInst, i);
-              zeroScale(izarInst, i);
-              zeroScale(thobeInst, i);
-              zeroScale(trouserPelvisInst, i);
-              if (rukuAmt < 0.35) {
+              place(activeTorso, 0, torsoY, torsoZ, bend, 0, 0);
+              zeroScale(activeIzar, i);
+              zeroScale(activeThobeLower, i);
+              zeroScale(activeTrouserPelvis, i);
+              if (!isLow) {
+                zeroScale(shirtTorsoInst, i);
+                zeroScale(suitJacketInst, i);
                 place(trouserLegLInst, 0.072, 0.80, hipBackZ, legRx, 0, 0, 0.74, 1.0, 0.74);
                 place(trouserLegRInst, -0.072, 0.80, hipBackZ, legRx, 0, 0, 0.74, 1.0, 0.74);
-              } else {
-                zeroScale(trouserLegLInst, i);
-                zeroScale(trouserLegRInst, i);
-              }
-              zeroScale(hairInst, i);
-              zeroScale(taqiyahInst, i);
-              zeroScale(shemaghInst, i);
-              zeroScale(agalInst, i);
-              zeroScale(beardInst, i);
-              place(abayaInst, 0, 0, hipBackZ, rukuAmt * 0.16, 0, 0, 1, 1 - rukuAmt * 0.36, 1 - rukuAmt * 0.42);
-              place(hijabInst, 0, headY, headZ + 0.008, headRx, 0, 0);
-              place(headInst, 0, headY, headZ + 0.008, headRx, 0, 0);
-              place(scleraInst, 0, headY, headZ + 0.008, headRx, 0, 0);
-              place(detailInst, 0, headY, headZ + 0.008, headRx, 0, 0);
-              place(lipsInst, 0, headY, headZ + 0.008, headRx, 0, 0);
-              place(khimarInst, 0, torsoY + 0.18, torsoZ + 0.005, bend * 0.65, 0, 0);
-              place(niqabInst, 0, headY, headZ + 0.008, headRx, 0, 0, showNiqab, showNiqab, showNiqab);
-              zeroScale(legLInst, i);
-              zeroScale(legRInst, i);
-              placeFootwear(hipBackZ, legRx, 0, true);
-              const fShY = shY - 0.025;
-              place(armLInst, armX, fShY, shZ, armRx, 0, armRzL, 1, armSy, 1);
-              place(armRInst, -armX, fShY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
-              zeroScale(shortSleeveLInst, i);
-              zeroScale(shortSleeveRInst, i);
-              place(handLInst, armX, fShY, shZ, armRx, 0, armRzL, 1, armSy, 1);
-              place(handRInst, -armX, fShY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
-            } else {
-              zeroScale(abayaInst, i);
-              zeroScale(hijabInst, i);
-              zeroScale(khimarInst, i);
-              zeroScale(niqabInst, i);
-              placeTorso(torsoY, torsoZ, bend);
-              if (tr.isIhram) {
-                place(izarInst, 0, 0, hipBackZ, legRx * 0.45, 0, 0, 1, 1, 1 - rukuAmt * 0.14);
-                zeroScale(thobeInst, i);
-                zeroScale(trouserPelvisInst, i);
-                zeroScale(trouserLegLInst, i);
-                zeroScale(trouserLegRInst, i);
-              } else if (usesTrousers) {
-                zeroScale(izarInst, i);
-                zeroScale(thobeInst, i);
-                place(trouserPelvisInst, 0, 0, hipBackZ, legRx * 0.45, 0, 0, 1, 1, 1 - rukuAmt * 0.14);
-                place(trouserLegLInst, 0.092, 0.80, hipBackZ, legRx, 0, 0);
-                place(trouserLegRInst, -0.092, 0.80, hipBackZ, legRx, 0, 0);
-              } else {
-                zeroScale(izarInst, i);
-                place(thobeInst, 0, 0, hipBackZ, legRx * 0.45, 0, 0, 1, 1, 1 - rukuAmt * 0.14);
-                zeroScale(trouserPelvisInst, i);
-                zeroScale(trouserLegLInst, i);
-                zeroScale(trouserLegRInst, i);
-              }
-              place(hairInst, 0, headY, headZ, headRx, 0, 0, showHair, showHair, showHair);
-              place(taqiyahInst, 0, headY + 0.004, headZ, headRx, 0, 0, showTaqiyah, showTaqiyah, showTaqiyah);
-              place(shemaghInst, 0, headY, headZ, headRx, 0, 0, showShemagh, showShemagh, showShemagh);
-              place(agalInst, 0, headY, headZ, headRx, 0, 0, showShemagh, showShemagh, showShemagh);
-              place(beardInst, 0, headY, headZ, headRx, 0, 0);
-              if (usesTrousers) {
+                zeroScale(hairInst, i);
+                zeroScale(taqiyahInst, i);
+                zeroScale(shemaghInst, i);
+                zeroScale(agalInst, i);
+                zeroScale(beardInst, i);
+                zeroScale(lightBeardInst, i);
+                zeroScale(mustacheInst, i);
+                place(niqabInst, 0, headY, headZ + 0.008, headRx, 0, 0, showNiqab, showNiqab, showNiqab);
                 zeroScale(legLInst, i);
                 zeroScale(legRInst, i);
+                zeroScale(shortSleeveLInst, i);
+                zeroScale(shortSleeveRInst, i);
               } else {
-                place(legLInst, 0.092, 0.80, hipBackZ, legRx, 0, 0);
-                place(legRInst, -0.092, 0.80, hipBackZ, legRx, 0, 0);
+                place(activeLegL, 0.072, 0.80, hipBackZ, legRx, 0, 0, 0.74, 1.0, 0.74);
+                place(activeLegR, -0.072, 0.80, hipBackZ, legRx, 0, 0, 0.74, 1.0, 0.74);
               }
-              placeFootwear(hipBackZ, legRx, 0, true);
-              place(armLInst, 0.19, shY, shZ, armRx, 0, armRzL, 1, armSy, 1);
-              place(armRInst, -0.19, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
-              place(shortSleeveLInst, 0.19, shY, shZ, armRx, 0, armRzL, ss, ss * armSy, ss);
-              place(shortSleeveRInst, -0.19, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, ss, ss * armSy, ss);
-              place(handLInst, 0.19, shY, shZ, armRx, 0, armRzL, 1, armSy, 1);
-              place(handRInst, -0.19, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
+              place(activeAbayaLower, 0, hipGarmentY, hipGarmentZ, legRx, 0, 0);
+              place(activeHijab, 0, headY, headZ + 0.008, headRx, 0, 0);
+              placeHeadBlock(0, headY, headZ + 0.008, headRx, 0, 0);
+              place(activeKhimar, 0, torsoY + 0.18, torsoZ + 0.005, bend * 0.65, 0, 0);
+              placeFootwear(hipBackZ, legRx, 0, !isIndoorMosqueCarpet);
+              const fShY = shY - 0.025;
+              place(activeArmL, armX, fShY, shZ, armRx, 0, armRzL, 1, armSy, 1);
+              place(activeArmR, -armX, fShY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
+              place(activeHandL, armX, fShY, shZ, armRx, 0, armRzL, 1, armSy, 1);
+              place(activeHandR, -armX, fShY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
+            } else {
+              placeHeadBlock(0, headY, headZ, headRx, 0, 0);
+              zeroScale(activeAbayaLower, i);
+              zeroScale(activeHijab, i);
+              zeroScale(activeKhimar, i);
+              if (!isLow) zeroScale(niqabInst, i);
+              placeTorso(torsoY, torsoZ, bend);
+              if (tr.isIhram) {
+                place(activeIzar, 0, hipGarmentY, hipGarmentZ, legRx, 0, 0);
+                zeroScale(activeThobeLower, i);
+                zeroScale(activeTrouserPelvis, i);
+                if (!isLow) {
+                  zeroScale(trouserLegLInst, i);
+                  zeroScale(trouserLegRInst, i);
+                }
+              } else if (usesTrousers) {
+                zeroScale(activeIzar, i);
+                zeroScale(activeThobeLower, i);
+                place(activeTrouserPelvis, 0, hipGarmentY, hipGarmentZ, legRx, 0, 0);
+                if (!isLow) {
+                  place(trouserLegLInst, 0.092, 0.80, hipBackZ, legRx, 0, 0);
+                  place(trouserLegRInst, -0.092, 0.80, hipBackZ, legRx, 0, 0);
+                }
+              } else {
+                zeroScale(activeIzar, i);
+                place(activeThobeLower, 0, hipGarmentY, hipGarmentZ, legRx, 0, 0);
+                zeroScale(activeTrouserPelvis, i);
+                if (!isLow) {
+                  zeroScale(trouserLegLInst, i);
+                  zeroScale(trouserLegRInst, i);
+                }
+              }
+              if (!isLow) {
+                place(hairInst, 0, headY, headZ, headRx, 0, 0, showHair, showHair, showHair);
+                place(taqiyahInst, 0, headY + 0.004, headZ, headRx, 0, 0, showTaqiyah, showTaqiyah, showTaqiyah);
+                place(shemaghInst, 0, headY, headZ, headRx, 0, 0, showShemagh, showShemagh, showShemagh);
+                place(agalInst, 0, headY, headZ, headRx, 0, 0, showShemagh, showShemagh, showShemagh);
+                if (tr.facialHair === 'full_beard') {
+                  place(beardInst, 0, headY, headZ, headRx, 0, 0);
+                  zeroScale(lightBeardInst, i);
+                  zeroScale(mustacheInst, i);
+                } else if (tr.facialHair === 'light_beard') {
+                  zeroScale(beardInst, i);
+                  place(lightBeardInst, 0, headY, headZ, headRx, 0, 0);
+                  zeroScale(mustacheInst, i);
+                } else if (tr.facialHair === 'mustache') {
+                  zeroScale(beardInst, i);
+                  zeroScale(lightBeardInst, i);
+                  place(mustacheInst, 0, headY, headZ, headRx, 0, 0);
+                } else {
+                  zeroScale(beardInst, i);
+                  zeroScale(lightBeardInst, i);
+                  zeroScale(mustacheInst, i);
+                }
+                if (usesTrousers) {
+                  zeroScale(legLInst, i);
+                  zeroScale(legRInst, i);
+                } else {
+                  place(legLInst, 0.092, 0.80, hipBackZ, legRx, 0, 0);
+                  place(legRInst, -0.092, 0.80, hipBackZ, legRx, 0, 0);
+                }
+                place(shortSleeveLInst, 0.19, shY, shZ, armRx, 0, armRzL, ss, ss * armSy, ss);
+                place(shortSleeveRInst, -0.19, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, ss, ss * armSy, ss);
+              } else {
+                place(activeLegL, 0.092, 0.80, hipBackZ, legRx, 0, 0);
+                place(activeLegR, -0.092, 0.80, hipBackZ, legRx, 0, 0);
+              }
+              placeFootwear(hipBackZ, legRx, 0, !isIndoorMosqueCarpet);
+              place(activeArmL, 0.19, shY, shZ, armRx, 0, armRzL, 1, armSy, 1);
+              place(activeArmR, -0.19, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
+              place(activeHandL, 0.19, shY, shZ, armRx, 0, armRzL, 1, armSy, 1);
+              place(activeHandR, -0.19, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
             }
           } else {
-            zeroScale(izarInst, i);
-            zeroScale(thobeInst, i);
-            zeroScale(trouserPelvisInst, i);
-            zeroScale(trouserLegLInst, i);
-            zeroScale(trouserLegRInst, i);
-            zeroScale(abayaInst, i);
-            zeroScale(legLInst, i);
-            zeroScale(legRInst, i);
+            zeroScale(activeIzar, i);
+            zeroScale(activeThobe, i);
+            zeroScale(activeThobeLower, i);
+            zeroScale(activeTrouserPelvis, i);
+            zeroScale(activeAbaya, i);
+            zeroScale(activeAbayaLower, i);
+            zeroScale(activeLegL, i);
+            zeroScale(activeLegR, i);
+            if (!isLow) {
+              zeroScale(trouserLegLInst, i);
+              zeroScale(trouserLegRInst, i);
+            }
             placeFootwear(0, 0, 0, false);
 
             const hipZ = THREE.MathUtils.lerp(0, -0.22, sujoodAmt);
@@ -1200,142 +1512,196 @@ export function buildHajjMashairScenes(
             const shZ = hipZ + 0.43 * Math.sin(bend);
             const armRx = THREE.MathUtils.lerp(-0.68, -1.32, sujoodAmt);
 
-            place(headInst, 0, headY, headZ, headRx, tasleemYaw, 0);
-            place(scleraInst, 0, headY, headZ, headRx, tasleemYaw, 0);
-            place(detailInst, 0, headY, headZ, headRx, tasleemYaw, 0);
-            place(lipsInst, 0, headY, headZ, headRx, tasleemYaw, 0);
-            place(seatedLowerInst, 0, 0, hipZ);
+            placeHeadBlock(0, headY, headZ, headRx, tasleemYaw, 0);
+            place(activeSeatedLower, 0, 0, hipZ);
 
             if (tr.isFemale) {
-              place(torsoInst, 0, torsoY, torsoZ, bend, 0, 0);
-              zeroScale(shirtTorsoInst, i);
-              zeroScale(suitJacketInst, i);
-              zeroScale(hairInst, i);
-              zeroScale(taqiyahInst, i);
-              zeroScale(shemaghInst, i);
-              zeroScale(agalInst, i);
-              zeroScale(beardInst, i);
-              place(hijabInst, 0, headY, headZ, headRx, tasleemYaw, 0);
-              place(khimarInst, 0, torsoY + 0.165, torsoZ + 0.02, bend * 0.6, tasleemYaw * 0.4, 0);
-              place(niqabInst, 0, headY, headZ, headRx, tasleemYaw, 0, showNiqab, showNiqab, showNiqab);
-              place(armLInst, armX, shY, shZ, armRx, -0.06, 0.06);
-              place(armRInst, -armX, shY, shZ, armRx, 0.06, -0.06);
-              zeroScale(shortSleeveLInst, i);
-              zeroScale(shortSleeveRInst, i);
-              place(handLInst, armX, shY, shZ, armRx, -0.06, 0.06);
-              place(handRInst, -armX, shY, shZ, armRx, 0.06, -0.06);
+              place(activeTorso, 0, torsoY, torsoZ, bend, 0, 0);
+              if (!isLow) {
+                zeroScale(shirtTorsoInst, i);
+                zeroScale(suitJacketInst, i);
+                zeroScale(hairInst, i);
+                zeroScale(taqiyahInst, i);
+                zeroScale(shemaghInst, i);
+                zeroScale(agalInst, i);
+                zeroScale(beardInst, i);
+                zeroScale(lightBeardInst, i);
+                zeroScale(mustacheInst, i);
+                place(niqabInst, 0, headY, headZ, headRx, tasleemYaw, 0, showNiqab, showNiqab, showNiqab);
+                zeroScale(shortSleeveLInst, i);
+                zeroScale(shortSleeveRInst, i);
+              }
+              place(activeHijab, 0, headY, headZ, headRx, tasleemYaw, 0);
+              place(activeKhimar, 0, torsoY + 0.165, torsoZ + 0.02, bend * 0.6, tasleemYaw * 0.4, 0);
+              place(activeArmL, armX, shY, shZ, armRx, -0.06, 0.06);
+              place(activeArmR, -armX, shY, shZ, armRx, 0.06, -0.06);
+              place(activeHandL, armX, shY, shZ, armRx, -0.06, 0.06);
+              place(activeHandR, -armX, shY, shZ, armRx, 0.06, -0.06);
             } else {
-              zeroScale(hijabInst, i);
-              zeroScale(khimarInst, i);
-              zeroScale(niqabInst, i);
+              zeroScale(activeHijab, i);
+              zeroScale(activeKhimar, i);
               placeTorso(torsoY, torsoZ, bend);
-              place(hairInst, 0, headY, headZ, headRx, tasleemYaw, 0, showHair, showHair, showHair);
-              place(taqiyahInst, 0, headY + 0.004, headZ, headRx, tasleemYaw, 0, showTaqiyah, showTaqiyah, showTaqiyah);
-              place(shemaghInst, 0, headY, headZ, headRx, tasleemYaw, 0, showShemagh, showShemagh, showShemagh);
-              place(agalInst, 0, headY, headZ, headRx, tasleemYaw, 0, showShemagh, showShemagh, showShemagh);
-              place(beardInst, 0, headY, headZ, headRx, tasleemYaw, 0);
-              place(armLInst, 0.19, shY, shZ, armRx, -0.06, 0.06);
-              place(armRInst, -0.19, shY, shZ, armRx, 0.06, -0.06);
-              place(shortSleeveLInst, 0.19, shY, shZ, armRx, -0.06, 0.06, ss, ss, ss);
-              place(shortSleeveRInst, -0.19, shY, shZ, armRx, 0.06, -0.06, ss, ss, ss);
-              place(handLInst, 0.19, shY, shZ, armRx, -0.06, 0.06);
-              place(handRInst, -0.19, shY, shZ, armRx, 0.06, -0.06);
+              if (!isLow) {
+                zeroScale(niqabInst, i);
+                place(hairInst, 0, headY, headZ, headRx, tasleemYaw, 0, showHair, showHair, showHair);
+                place(taqiyahInst, 0, headY + 0.004, headZ, headRx, tasleemYaw, 0, showTaqiyah, showTaqiyah, showTaqiyah);
+                place(shemaghInst, 0, headY, headZ, headRx, tasleemYaw, 0, showShemagh, showShemagh, showShemagh);
+                place(agalInst, 0, headY, headZ, headRx, tasleemYaw, 0, showShemagh, showShemagh, showShemagh);
+                if (tr.facialHair === 'full_beard') {
+                  place(beardInst, 0, headY, headZ, headRx, tasleemYaw, 0);
+                  zeroScale(lightBeardInst, i);
+                  zeroScale(mustacheInst, i);
+                } else if (tr.facialHair === 'light_beard') {
+                  zeroScale(beardInst, i);
+                  place(lightBeardInst, 0, headY, headZ, headRx, tasleemYaw, 0);
+                  zeroScale(mustacheInst, i);
+                } else if (tr.facialHair === 'mustache') {
+                  zeroScale(beardInst, i);
+                  zeroScale(lightBeardInst, i);
+                  place(mustacheInst, 0, headY, headZ, headRx, tasleemYaw, 0);
+                } else {
+                  zeroScale(beardInst, i);
+                  zeroScale(lightBeardInst, i);
+                  zeroScale(mustacheInst, i);
+                }
+                place(shortSleeveLInst, 0.19, shY, shZ, armRx, -0.06, 0.06, ss, ss, ss);
+                place(shortSleeveRInst, -0.19, shY, shZ, armRx, 0.06, -0.06, ss, ss, ss);
+              }
+              place(activeArmL, 0.19, shY, shZ, armRx, -0.06, 0.06);
+              place(activeArmR, -0.19, shY, shZ, armRx, 0.06, -0.06);
+              place(activeHandL, 0.19, shY, shZ, armRx, -0.06, 0.06);
+              place(activeHandR, -0.19, shY, shZ, armRx, 0.06, -0.06);
             }
           }
           continue;
         }
 
-        zeroScale(seatedLowerInst, i);
+        zeroScale(activeSeatedLower, i);
+        zeroScale(activeAbayaLower, i);
+        zeroScale(activeThobeLower, i);
         const duaLift = s.raisingHands ? -1.05 + Math.sin(t * 2.0 + s.phase) * 0.07 : 0;
         const armRxL = s.raisingHands ? duaLift : -swing * 0.65;
         const armRxR = s.raisingHands ? duaLift : swing * 0.65;
 
-        place(headInst, 0, 1.56, 0);
-        place(scleraInst, 0, 1.56, 0);
-        place(detailInst, 0, 1.56, 0);
-        place(lipsInst, 0, 1.56, 0);
-
         if (tr.isFemale) {
-          place(headInst, 0, 1.56, 0.010);
-          place(scleraInst, 0, 1.56, 0.010);
-          place(detailInst, 0, 1.56, 0.010);
-          place(lipsInst, 0, 1.56, 0.010);
-          zeroScale(torsoInst, i);
-          zeroScale(shirtTorsoInst, i);
-          zeroScale(suitJacketInst, i);
-          zeroScale(izarInst, i);
-          zeroScale(thobeInst, i);
-          zeroScale(trouserPelvisInst, i);
-          place(trouserLegLInst, 0.072, 0.80, 0, swing * 0.14, 0, 0, 0.74, 1.0, 0.74);
-          place(trouserLegRInst, -0.072, 0.80, 0, -swing * 0.14, 0, 0, 0.74, 1.0, 0.74);
-          zeroScale(hairInst, i);
-          zeroScale(taqiyahInst, i);
-          zeroScale(shemaghInst, i);
-          zeroScale(agalInst, i);
-          zeroScale(beardInst, i);
-          place(abayaInst, 0, 0, 0);
-          place(hijabInst, 0, 1.56, 0.010);
-          place(khimarInst, 0, 1.345, 0);
-          place(niqabInst, 0, 1.56, 0.010, 0, 0, 0, showNiqab, showNiqab, showNiqab);
-          zeroScale(legLInst, i);
-          zeroScale(legRInst, i);
-          placeFootwear(0, 0, swing * 0.14, true);
-          place(armLInst, armX, 1.348, 0, armRxL, 0, 0.06);
-          place(armRInst, -armX, 1.348, 0, armRxR, 0, -0.06);
-          zeroScale(shortSleeveLInst, i);
-          zeroScale(shortSleeveRInst, i);
-          place(handLInst, armX, 1.348, 0, armRxL, 0, 0.06);
-          place(handRInst, -armX, 1.348, 0, armRxR, 0, -0.06);
-        } else {
-          zeroScale(abayaInst, i);
-          zeroScale(hijabInst, i);
-          zeroScale(khimarInst, i);
-          zeroScale(niqabInst, i);
-          placeTorso(1.16, 0, 0);
-          if (tr.isIhram) {
-            place(izarInst, 0, 0, 0);
-            zeroScale(thobeInst, i);
-            zeroScale(trouserPelvisInst, i);
-            zeroScale(trouserLegLInst, i);
-            zeroScale(trouserLegRInst, i);
-          } else if (usesTrousers) {
-            zeroScale(izarInst, i);
-            zeroScale(thobeInst, i);
-            place(trouserPelvisInst, 0, 0, 0);
-            place(trouserLegLInst, 0.092, 0.80, 0, swing, 0, 0);
-            place(trouserLegRInst, -0.092, 0.80, 0, -swing, 0, 0);
-          } else {
-            zeroScale(izarInst, i);
-            place(thobeInst, 0, 0, 0);
-            zeroScale(trouserPelvisInst, i);
-            zeroScale(trouserLegLInst, i);
-            zeroScale(trouserLegRInst, i);
-          }
-          place(hairInst, 0, 1.56, 0, 0, 0, 0, showHair, showHair, showHair);
-          place(taqiyahInst, 0, 1.564, 0, 0, 0, 0, showTaqiyah, showTaqiyah, showTaqiyah);
-          place(shemaghInst, 0, 1.56, 0, 0, 0, 0, showShemagh, showShemagh, showShemagh);
-          place(agalInst, 0, 1.56, 0, 0, 0, 0, showShemagh, showShemagh, showShemagh);
-          place(beardInst, 0, 1.56, 0);
-          if (usesTrousers) {
+          placeHeadBlock(0, 1.56, 0.010);
+          zeroScale(activeTorso, i);
+          zeroScale(activeIzar, i);
+          zeroScale(activeThobe, i);
+          zeroScale(activeTrouserPelvis, i);
+          if (!isLow) {
+            zeroScale(shirtTorsoInst, i);
+            zeroScale(suitJacketInst, i);
+            place(trouserLegLInst, 0.072, 0.80, 0, swing * 0.14, 0, 0, 0.74, 1.0, 0.74);
+            place(trouserLegRInst, -0.072, 0.80, 0, -swing * 0.14, 0, 0, 0.74, 1.0, 0.74);
+            zeroScale(hairInst, i);
+            zeroScale(taqiyahInst, i);
+            zeroScale(shemaghInst, i);
+            zeroScale(agalInst, i);
+            zeroScale(beardInst, i);
+            zeroScale(lightBeardInst, i);
+            zeroScale(mustacheInst, i);
+            place(niqabInst, 0, 1.56, 0.010, 0, 0, 0, showNiqab, showNiqab, showNiqab);
             zeroScale(legLInst, i);
             zeroScale(legRInst, i);
+            zeroScale(shortSleeveLInst, i);
+            zeroScale(shortSleeveRInst, i);
           } else {
-            place(legLInst, 0.092, 0.80, 0, swing, 0, 0);
-            place(legRInst, -0.092, 0.80, 0, -swing, 0, 0);
+            place(activeLegL, 0.072, 0.80, 0, swing * 0.14, 0, 0, 0.74, 1.0, 0.74);
+            place(activeLegR, -0.072, 0.80, 0, -swing * 0.14, 0, 0, 0.74, 1.0, 0.74);
+          }
+          place(activeAbaya, 0, 0, 0);
+          place(activeHijab, 0, 1.56, 0.010);
+          place(activeKhimar, 0, 1.345, 0);
+          placeFootwear(0, 0, swing * 0.14, true);
+          place(activeArmL, armX, 1.348, 0, armRxL, 0, 0.06);
+          place(activeArmR, -armX, 1.348, 0, armRxR, 0, -0.06);
+          place(activeHandL, armX, 1.348, 0, armRxL, 0, 0.06);
+          place(activeHandR, -armX, 1.348, 0, armRxR, 0, -0.06);
+        } else {
+          placeHeadBlock(0, 1.56, 0);
+          zeroScale(activeAbaya, i);
+          zeroScale(activeHijab, i);
+          zeroScale(activeKhimar, i);
+          if (!isLow) zeroScale(niqabInst, i);
+          placeTorso(1.16, 0, 0);
+          if (tr.isIhram) {
+            place(activeIzar, 0, 0, 0);
+            zeroScale(activeThobe, i);
+            zeroScale(activeTrouserPelvis, i);
+            if (!isLow) {
+              zeroScale(trouserLegLInst, i);
+              zeroScale(trouserLegRInst, i);
+            }
+          } else if (usesTrousers) {
+            zeroScale(activeIzar, i);
+            zeroScale(activeThobe, i);
+            place(activeTrouserPelvis, 0, 0, 0);
+            if (!isLow) {
+              place(trouserLegLInst, 0.092, 0.80, 0, swing, 0, 0);
+              place(trouserLegRInst, -0.092, 0.80, 0, -swing, 0, 0);
+            }
+          } else {
+            zeroScale(activeIzar, i);
+            place(activeThobe, 0, 0, 0);
+            zeroScale(activeTrouserPelvis, i);
+            if (!isLow) {
+              zeroScale(trouserLegLInst, i);
+              zeroScale(trouserLegRInst, i);
+            }
+          }
+          if (!isLow) {
+            place(hairInst, 0, 1.56, 0, 0, 0, 0, showHair, showHair, showHair);
+            place(taqiyahInst, 0, 1.564, 0, 0, 0, 0, showTaqiyah, showTaqiyah, showTaqiyah);
+            place(shemaghInst, 0, 1.56, 0, 0, 0, 0, showShemagh, showShemagh, showShemagh);
+            place(agalInst, 0, 1.56, 0, 0, 0, 0, showShemagh, showShemagh, showShemagh);
+            if (tr.facialHair === 'full_beard') {
+              place(beardInst, 0, 1.56, 0);
+              zeroScale(lightBeardInst, i);
+              zeroScale(mustacheInst, i);
+            } else if (tr.facialHair === 'light_beard') {
+              zeroScale(beardInst, i);
+              place(lightBeardInst, 0, 1.56, 0);
+              zeroScale(mustacheInst, i);
+            } else if (tr.facialHair === 'mustache') {
+              zeroScale(beardInst, i);
+              zeroScale(lightBeardInst, i);
+              place(mustacheInst, 0, 1.56, 0);
+            } else {
+              zeroScale(beardInst, i);
+              zeroScale(lightBeardInst, i);
+              zeroScale(mustacheInst, i);
+            }
+            if (usesTrousers) {
+              zeroScale(legLInst, i);
+              zeroScale(legRInst, i);
+            } else {
+              place(legLInst, 0.092, 0.80, 0, swing, 0, 0);
+              place(legRInst, -0.092, 0.80, 0, -swing, 0, 0);
+            }
+            place(shortSleeveLInst, 0.19, 1.38, 0, armRxL, 0, 0.06, ss, ss, ss);
+            place(shortSleeveRInst, -0.19, 1.38, 0, armRxR, 0, -0.06, ss, ss, ss);
+          } else {
+            place(activeLegL, 0.092, 0.80, 0, swing, 0, 0);
+            place(activeLegR, -0.092, 0.80, 0, -swing, 0, 0);
           }
           placeFootwear(0, 0, swing, true);
-          place(armLInst, 0.19, 1.38, 0, armRxL, 0, 0.06);
-          place(armRInst, -0.19, 1.38, 0, armRxR, 0, -0.06);
-          place(shortSleeveLInst, 0.19, 1.38, 0, armRxL, 0, 0.06, ss, ss, ss);
-          place(shortSleeveRInst, -0.19, 1.38, 0, armRxR, 0, -0.06, ss, ss, ss);
-          place(handLInst, 0.19, 1.38, 0, armRxL, 0, 0.06);
-          place(handRInst, -0.19, 1.38, 0, armRxR, 0, -0.06);
+          place(activeArmL, 0.19, 1.38, 0, armRxL, 0, 0.06);
+          place(activeArmR, -0.19, 1.38, 0, armRxR, 0, -0.06);
+          place(activeHandL, 0.19, 1.38, 0, armRxL, 0, 0.06);
+          place(activeHandR, -0.19, 1.38, 0, armRxR, 0, -0.06);
         }
       }
-      allInst.forEach((im) => {
+      for (let k = 0; k < allInst.length; k++) {
+        const im = allInst[k];
         im.instanceMatrix.needsUpdate = true;
-        im.computeBoundingSphere();
-      });
+        if (curFrame === 0) im.computeBoundingSphere();
+      }
+      for (let k = 0; k < lowInstList.length; k++) {
+        const im = lowInstList[k];
+        im.instanceMatrix.needsUpdate = true;
+        if (curFrame === 0) im.computeBoundingSphere();
+      }
     };
 
     writeAll(0);
@@ -1343,68 +1709,130 @@ export function buildHajjMashairScenes(
   };
 
   // =========================================================================
-  // SITE 1: مِشعر منى (MINA VALLEY + MASJID AL-KHAYF + HADY + HALQ PAVILIONS)
+  // LAZY PER-SITE CONTAINER & SHARED SITE STATE (ON-DEMAND LOAD + AUTO-EVICT)
   // =========================================================================
   const minaGroup = new THREE.Group();
   minaGroup.visible = false;
   root.add(minaGroup);
 
-  const minaFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
-  minaFloor.rotation.x = -Math.PI / 2;
-  minaFloor.receiveShadow = !isSoftwareGl;
-  minaFloor.userData.noCameraOcclusion = true;
-  minaGroup.add(minaFloor);
+  const arafatGroup = new THREE.Group();
+  arafatGroup.visible = false;
+  root.add(arafatGroup);
 
-  // Pedestrian paved avenues with granite sidewalks through Mina tent blocks
-  [-28, 0, 28].forEach((ax) => {
-    const road = new THREE.Mesh(track(new THREE.BoxGeometry(9.5, 0.08, 230)), asphaltRoadMat);
-    road.position.set(ax, 0.04, 0);
-    road.receiveShadow = !isSoftwareGl;
-    road.userData.noCameraOcclusion = true;
-    const curbL = new THREE.Mesh(track(new THREE.BoxGeometry(0.45, 0.14, 230)), curbStoneMat);
-    curbL.position.set(ax - 5.0, 0.07, 0);
-    curbL.userData.noCameraOcclusion = true;
-    const curbR = new THREE.Mesh(track(new THREE.BoxGeometry(0.45, 0.14, 230)), curbStoneMat);
-    curbR.position.set(ax + 5.0, 0.07, 0);
-    curbR.userData.noCameraOcclusion = true;
-    minaGroup.add(road, curbL, curbR);
-  });
-  [-45, 0, 45].forEach((az) => {
-    const crossRoad = new THREE.Mesh(track(new THREE.BoxGeometry(200, 0.08, 7.5)), asphaltRoadMat);
-    crossRoad.position.set(0, 0.04, az);
-    crossRoad.userData.noCameraOcclusion = true;
-    minaGroup.add(crossRoad);
-  });
+  const muzdalifahGroup = new THREE.Group();
+  muzdalifahGroup.visible = false;
+  root.add(muzdalifahGroup);
 
-  // Signature White Fireproof Tents of Mina (with arched doorways & roof finials)
-  const tentBaseGeo = track(new THREE.BoxGeometry(7.2, 2.7, 7.2));
-  const tentRoofGeo = track(new THREE.ConeGeometry(5.5, 3.2, 4));
-  tentRoofGeo.rotateY(Math.PI / 4);
-  const tentStripeGeo = track(new THREE.BoxGeometry(7.35, 0.32, 7.35));
-  const tentDoorGeo = track(new THREE.BoxGeometry(1.5, 2.0, 7.38));
+  const jamaratGroup = new THREE.Group();
+  jamaratGroup.visible = false;
+  root.add(jamaratGroup);
 
-  const tentPositions: Array<[number, number]> = [];
-  const blockXs = [-56, -44, -16, 16, 44, 56];
-  const blockZs = [-72, -62, -52, -32, -22, -12, 12, 22, 32, 52, 62, 72];
-  for (const bx of blockXs) {
-    for (const bz of blockZs) {
-      // Leave space for Masjid Al-Khayf at southern mountain base
-      if (bz <= -46 && Math.abs(bx) < 34) continue;
-      // Leave central plaza clear around (0, 14)
-      if (Math.abs(bx) < 14 && bz > 2 && bz < 30) continue;
-      // Leave space for Hady Pavilion at (+16, +12..24) and Halq Pavilion at (-16, -24..-10)
-      if (bx === 16 && (bz === 12 || bz === 22)) continue;
-      if (bx === -16 && (bz === -22 || bz === -12)) continue;
-      tentPositions.push([bx, bz]);
-    }
-  }
-
-  const tentBaseInst = track(new THREE.InstancedMesh(tentBaseGeo, tentMat, tentPositions.length));
-  const tentRoofInst = track(new THREE.InstancedMesh(tentRoofGeo, tentMat, tentPositions.length));
-  const tentTrimInst = track(new THREE.InstancedMesh(tentStripeGeo, tentTrimMat, tentPositions.length));
-  const tentDoorInst = track(new THREE.InstancedMesh(tentDoorGeo, tentDoorMat, tentPositions.length));
+  const siteGroups: Record<MashairOutsideId, THREE.Group> = {
+    mina: minaGroup,
+    arafat: arafatGroup,
+    muzdalifah: muzdalifahGroup,
+    jamarat: jamaratGroup,
+  };
+  const siteBuilt: Record<MashairOutsideId, boolean> = {
+    mina: false,
+    arafat: false,
+    muzdalifah: false,
+    jamarat: false,
+  };
+  const interactiveMeshes: THREE.Object3D[] = [];
+  const carpetPositions: Array<[number, number]> = [
+    [-16, -2],
+    [-16, 8],
+    [16, -2],
+    [16, 8],
+    [-26, 16],
+    [26, 16],
+    [-12, 24],
+    [14, 24],
+    [0, 6],
+  ];
+  const jamaratBasinCenters: Record<JamaratPillarId, THREE.Vector3> = {
+    sughra: new THREE.Vector3(0, 1.4, 48),
+    wusta: new THREE.Vector3(0, 1.4, 0),
+    aqabah: new THREE.Vector3(0, 1.4, -48),
+  };
+  const activeBasinHighlightRings: Partial<Record<JamaratPillarId, THREE.Mesh>> = {};
+  const landedPebbleGroups: Record<JamaratPillarId, THREE.Mesh[]> = {
+    sughra: [],
+    wusta: [],
+    aqabah: [],
+  };
+  let minaWarmLight: THREE.PointLight | null = null;
+  let mhLight: THREE.PointLight | null = null;
+  let pebbleRing: THREE.Mesh | null = null;
+  let flyingPebble: THREE.Mesh | null = null;
+  let minaCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
+  let arafatCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
+  let muzCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
+  let jamaratCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
   const _tDummy = new THREE.Object3D();
-  tentPositions.forEach(([tx, tz], i) => {
+
+  // =========================================================================
+  // SITE 1: مِشعر منى (MINA VALLEY + MASJID AL-KHAYF + HADY + HALQ PAVILIONS)
+  // =========================================================================
+  const buildMinaSite = () => {
+    const minaFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
+    minaFloor.rotation.x = -Math.PI / 2;
+    minaFloor.receiveShadow = !isSoftwareGl;
+    minaFloor.userData.noCameraOcclusion = true;
+    minaGroup.add(minaFloor);
+
+    // Pedestrian paved avenues with granite sidewalks merged into static batches
+    const minaRoadAcc = new StaticMergeAccumulator();
+    const minaCurbAcc = new StaticMergeAccumulator();
+    const aveRoadGeo = new THREE.BoxGeometry(9.5, 0.08, 230);
+    const aveCurbGeo = new THREE.BoxGeometry(0.45, 0.14, 230);
+    const crossRoadGeo = new THREE.BoxGeometry(200, 0.08, 7.5);
+    const roadMergeMat = new THREE.Matrix4();
+    [-28, 0, 28].forEach((ax) => {
+      roadMergeMat.makeTranslation(ax, 0.04, 0);
+      minaRoadAcc.add(aveRoadGeo, roadMergeMat);
+      roadMergeMat.makeTranslation(ax - 5.0, 0.07, 0);
+      minaCurbAcc.add(aveCurbGeo, roadMergeMat);
+      roadMergeMat.makeTranslation(ax + 5.0, 0.07, 0);
+      minaCurbAcc.add(aveCurbGeo, roadMergeMat);
+    });
+    [-45, 0, 45].forEach((az) => {
+      roadMergeMat.makeTranslation(0, 0.04, az);
+      minaRoadAcc.add(crossRoadGeo, roadMergeMat);
+    });
+    aveRoadGeo.dispose();
+    aveCurbGeo.dispose();
+    crossRoadGeo.dispose();
+
+    const mergedMinaRoadsGeo = track(minaRoadAcc.build());
+    const mergedMinaRoads = new THREE.Mesh(mergedMinaRoadsGeo, asphaltRoadMat);
+    mergedMinaRoads.receiveShadow = !isSoftwareGl;
+    mergedMinaRoads.userData.noCameraOcclusion = true;
+    const mergedMinaCurbsGeo = track(minaCurbAcc.build());
+    const mergedMinaCurbs = new THREE.Mesh(mergedMinaCurbsGeo, curbStoneMat);
+    mergedMinaCurbs.userData.noCameraOcclusion = true;
+    minaGroup.add(mergedMinaRoads, mergedMinaCurbs);
+
+    // Signature White Fireproof Tents of Mina (with arched doorways & roof finials)
+    const tentPositions: Array<[number, number]> = [];
+    const blockXs = [-56, -44, -16, 16, 44, 56];
+    const blockZs = [-72, -62, -52, -32, -22, -12, 12, 22, 32, 52, 62, 72];
+    for (const bx of blockXs) {
+      for (const bz of blockZs) {
+        if (bz <= -46 && Math.abs(bx) < 34) continue;
+        if (Math.abs(bx) < 14 && bz > 2 && bz < 30) continue;
+        if (bx === 16 && (bz === 12 || bz === 22)) continue;
+        if (bx === -16 && (bz === -22 || bz === -12)) continue;
+        tentPositions.push([bx, bz]);
+      }
+    }
+
+    const tentBaseInst = track(new THREE.InstancedMesh(tentBaseGeo, tentMat, tentPositions.length));
+    const tentRoofInst = track(new THREE.InstancedMesh(tentRoofGeo, tentMat, tentPositions.length));
+    const tentTrimInst = track(new THREE.InstancedMesh(tentStripeGeo, tentTrimMat, tentPositions.length));
+    const tentDoorInst = track(new THREE.InstancedMesh(tentDoorGeo, tentDoorMat, tentPositions.length));
+    tentPositions.forEach(([tx, tz], i) => {
     _tDummy.position.set(tx, 1.35, tz);
     _tDummy.rotation.set(0, 0, 0);
     _tDummy.scale.set(1, 1, 1);
@@ -1533,16 +1961,23 @@ export function buildHajjMashairScenes(
   );
 
   const hadyPillarGeo = track(new THREE.CylinderGeometry(0.24, 0.28, 4.8, 8));
-  [
+  const hadyPillarCoords: Array<[number, number]> = [
     [-5.6, 2.8],
     [-2.4, 2.8],
     [2.4, 2.8],
     [5.6, 2.8],
-  ].forEach(([px, pz]) => {
-    const p = new THREE.Mesh(hadyPillarGeo, whiteMarbleMat);
-    p.position.set(px, 2.7, pz);
-    hadyGroup.add(p);
+  ];
+  const hadyPillarInst = track(new THREE.InstancedMesh(hadyPillarGeo, whiteMarbleMat, hadyPillarCoords.length));
+  hadyPillarCoords.forEach(([px, pz], idx) => {
+    _tDummy.position.set(px, 2.7, pz);
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.updateMatrix();
+    hadyPillarInst.setMatrixAt(idx, _tDummy.matrix);
   });
+  hadyPillarInst.instanceMatrix.needsUpdate = true;
+  hadyPillarInst.computeBoundingSphere();
+  hadyGroup.add(hadyPillarInst);
   const hadyPorticoRoof = new THREE.Mesh(track(new THREE.BoxGeometry(12.8, 0.5, 2.8)), whiteMarbleMat);
   hadyPorticoRoof.position.set(0, 5.2, 2.2);
   hadyGroup.add(hadyPorticoRoof);
@@ -1575,12 +2010,18 @@ export function buildHajjMashairScenes(
   halqRing.rotation.x = Math.PI / 2;
   halqRing.position.y = 4.9;
   halqGroup.add(halqBase, halqRoof, halqRing);
+  const halqPillarInst = track(new THREE.InstancedMesh(hadyPillarGeo, whiteMarbleMat, 6));
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const col = new THREE.Mesh(hadyPillarGeo, whiteMarbleMat);
-    col.position.set(Math.cos(a) * 5.8, 2.8, Math.sin(a) * 5.8);
-    halqGroup.add(col);
+    _tDummy.position.set(Math.cos(a) * 5.8, 2.8, Math.sin(a) * 5.8);
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.updateMatrix();
+    halqPillarInst.setMatrixAt(i, _tDummy.matrix);
   }
+  halqPillarInst.instanceMatrix.needsUpdate = true;
+  halqPillarInst.computeBoundingSphere();
+  halqGroup.add(halqPillarInst);
   const halqSign = buildSignPost('منطقة الحلق والتقصير', 'Halq & Taqsir Pavilion • Tahallul', '#92400e', 8.2, 2.7, 3.0);
   halqSign.position.set(10.5, 0, 4.2);
   halqSign.rotation.y = -0.25;
@@ -1598,27 +2039,36 @@ export function buildHajjMashairScenes(
     [22, -34],
   ]);
 
-  const minaLampLights: THREE.PointLight[] = [];
-  const lampPoleGeo = track(new THREE.CylinderGeometry(0.14, 0.2, 6.2, 8));
-  const lampHeadGeo = track(new THREE.SphereGeometry(0.42, 8, 8));
-  [
+    const lampCoordsPlaceholder = true;
+    void lampCoordsPlaceholder;
+  const minaLampCoords: Array<[number, number]> = [
     [-24, -22],
     [24, -22],
     [-24, 22],
     [24, 22],
     [-6.5, -34],
     [6.5, 34],
-  ].forEach(([lx, lz]) => {
-    const pole = new THREE.Mesh(lampPoleGeo, darkMarbleMat);
-    pole.position.set(lx, 3.1, lz);
-    const bulb = new THREE.Mesh(lampHeadGeo, lampGlowMat);
-    bulb.position.set(lx, 6.4, lz);
-    minaGroup.add(pole, bulb);
+  ];
+  const minaLampPoleInst = track(new THREE.InstancedMesh(lampPoleGeo, darkMarbleMat, minaLampCoords.length));
+  const minaLampHeadInst = track(new THREE.InstancedMesh(lampHeadGeo, lampGlowMat, minaLampCoords.length));
+  minaLampCoords.forEach(([lx, lz], idx) => {
+    _tDummy.position.set(lx, 3.1, lz);
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.updateMatrix();
+    minaLampPoleInst.setMatrixAt(idx, _tDummy.matrix);
+    _tDummy.position.set(lx, 6.4, lz);
+    _tDummy.updateMatrix();
+    minaLampHeadInst.setMatrixAt(idx, _tDummy.matrix);
   });
-  const minaWarmLight = new THREE.PointLight(0xfde68a, 1.5, 110, 1.2);
+  [minaLampPoleInst, minaLampHeadInst].forEach((im) => {
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    minaGroup.add(im);
+  });
+  minaWarmLight = new THREE.PointLight(0xfde68a, 1.5, 110, 1.2);
   minaWarmLight.position.set(0, 14, -40);
   minaGroup.add(minaWarmLight);
-  minaLampLights.push(minaWarmLight);
 
   // Full 360° Mountains framing Mina Valley (no open cut-off edges)
   buildMountainRange(minaGroup, [
@@ -1653,7 +2103,6 @@ export function buildHajjMashairScenes(
       speed: 0.32,
     });
   }
-  // Worshippers praying in congregation on Masjid Al-Khayf courtyard carpet (clear of hero center x=0)
   [-13, -9.5, -6, 6, 9.5, 13].forEach((kx, idx) => {
     minaCrowdSeeds.push({
       x: kx,
@@ -1665,15 +2114,13 @@ export function buildHajjMashairScenes(
       phase: idx * 0.08,
     });
   });
-  const minaCrowd = createStaticOrGentleCrowd(minaGroup, minaCrowdSeeds, true);
+  minaCrowd = createStaticOrGentleCrowd(minaGroup, minaCrowdSeeds, true);
+  }; // end buildMinaSite
 
   // =========================================================================
   // SITE 2: مِشعر عرفات (ARAFAT PLAIN + JABAL AL-RAHMAH + MASJID NAMIRAH + BOUNDARY)
   // =========================================================================
-  const arafatGroup = new THREE.Group();
-  arafatGroup.visible = false;
-  root.add(arafatGroup);
-
+  const buildArafatSite = () => {
   const arafatFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
   arafatFloor.rotation.x = -Math.PI / 2;
   arafatFloor.receiveShadow = !isSoftwareGl;
@@ -1736,22 +2183,33 @@ export function buildHajjMashairScenes(
   rahmahCap.rotation.y = Math.PI / 4;
   rahmahCap.position.y = 32.1;
 
-  // Stone stairway + handrails ascending the front (+Z) face of Jabal al-Rahmah
+  // Stone stairway + handrails ascending the front (+Z) face of Jabal al-Rahmah (InstancedMesh batched)
+  const jabalStepGeo = track(new THREE.BoxGeometry(4.6, 0.7, 1.75));
   const railPostGeo = track(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 6));
+  const jabalStepInst = track(new THREE.InstancedMesh(jabalStepGeo, warmGraniteMat, 14));
+  const jabalPostInst = track(new THREE.InstancedMesh(railPostGeo, whiteMarbleMat, 14));
+  let postIdx = 0;
   for (let s = 0; s < 14; s++) {
     const sy = 0.6 + s * 1.55;
     const sz = 29.5 - s * 1.65;
-    const step = new THREE.Mesh(track(new THREE.BoxGeometry(4.6, 0.7, 1.75)), warmGraniteMat);
-    step.position.set(0, sy, sz);
-    jabalGroup.add(step);
+    _tDummy.position.set(0, sy, sz);
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.updateMatrix();
+    jabalStepInst.setMatrixAt(s, _tDummy.matrix);
     if (s % 2 === 0) {
       [-2.15, 2.15].forEach((rx) => {
-        const post = new THREE.Mesh(railPostGeo, whiteMarbleMat);
-        post.position.set(rx, sy + 0.85, sz);
-        jabalGroup.add(post);
+        _tDummy.position.set(rx, sy + 0.85, sz);
+        _tDummy.updateMatrix();
+        jabalPostInst.setMatrixAt(postIdx++, _tDummy.matrix);
       });
     }
   }
+  [jabalStepInst, jabalPostInst].forEach((im) => {
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    jabalGroup.add(im);
+  });
   jabalGroup.add(
     hillTier1,
     hillTier2,
@@ -1815,25 +2273,37 @@ export function buildHajjMashairScenes(
   namirahSign.position.set(-44, 0, 26);
   arafatGroup.add(namirahSign);
 
-  // Arafat Boundary Pillars (أعلام حدود عرفات الصفراء والبيضاء)
+  // Arafat Boundary Pillars (أعلام حدود عرفات الصفراء والبيضاء — InstancedMesh batched)
   const boundaryCoords: Array<[number, number]> = [
     [-46, 48],
     [-46, -34],
     [64, -44],
     [64, 48],
   ];
-  boundaryCoords.forEach(([bx, bz]) => {
-    const bg = new THREE.Group();
-    bg.position.set(bx, 0, bz);
-    const bBase = new THREE.Mesh(track(new THREE.BoxGeometry(1.6, 1.2, 1.6)), whiteMarbleMat);
-    bBase.position.y = 0.6;
-    const bShaft = new THREE.Mesh(track(new THREE.BoxGeometry(1.0, 5.4, 1.0)), yellowPaintMat);
-    bShaft.position.y = 3.9;
-    const bTop = new THREE.Mesh(track(new THREE.ConeGeometry(0.85, 1.4, 4)), whiteMarbleMat);
-    bTop.rotation.y = Math.PI / 4;
-    bTop.position.y = 7.3;
-    bg.add(bBase, bShaft, bTop);
-    arafatGroup.add(bg);
+  const bBaseGeo = track(new THREE.BoxGeometry(1.6, 1.2, 1.6));
+  const bShaftGeo = track(new THREE.BoxGeometry(1.0, 5.4, 1.0));
+  const bTopGeo = track(new THREE.ConeGeometry(0.85, 1.4, 4));
+  bTopGeo.rotateY(Math.PI / 4);
+  const bBaseInst = track(new THREE.InstancedMesh(bBaseGeo, whiteMarbleMat, boundaryCoords.length));
+  const bShaftInst = track(new THREE.InstancedMesh(bShaftGeo, yellowPaintMat, boundaryCoords.length));
+  const bTopInst = track(new THREE.InstancedMesh(bTopGeo, whiteMarbleMat, boundaryCoords.length));
+  boundaryCoords.forEach(([bx, bz], idx) => {
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.position.set(bx, 0.6, bz);
+    _tDummy.updateMatrix();
+    bBaseInst.setMatrixAt(idx, _tDummy.matrix);
+    _tDummy.position.set(bx, 3.9, bz);
+    _tDummy.updateMatrix();
+    bShaftInst.setMatrixAt(idx, _tDummy.matrix);
+    _tDummy.position.set(bx, 7.3, bz);
+    _tDummy.updateMatrix();
+    bTopInst.setMatrixAt(idx, _tDummy.matrix);
+  });
+  [bBaseInst, bShaftInst, bTopInst].forEach((im) => {
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    arafatGroup.add(im);
   });
 
   // Arafat Neem Trees & Palm Oasis
@@ -1929,7 +2399,7 @@ export function buildHajjMashairScenes(
     if (Math.hypot(cx - -4, cz - 28) < 4.5) continue;
     arafatCrowdSeeds.push({
       x: cx,
-      y: 0.02,
+      y: 0,
       z: cz,
       yaw: Math.atan2(-76 - cx, 6 - cz),
       isFemale: i % 3 === 1,
@@ -1937,57 +2407,18 @@ export function buildHajjMashairScenes(
       phase: i * 0.45,
     });
   }
-  const arafatCrowd = createStaticOrGentleCrowd(arafatGroup, arafatCrowdSeeds);
+  arafatCrowd = createStaticOrGentleCrowd(arafatGroup, arafatCrowdSeeds);
+  }; // end buildArafatSite
 
   // =========================================================================
   // SITE 3: مِشعر مزدلفة (MUZDALIFAH NIGHT VALLEY + CRESCENT MOON + PEBBLES)
   // =========================================================================
-  const muzdalifahGroup = new THREE.Group();
-  muzdalifahGroup.visible = false;
-  root.add(muzdalifahGroup);
-
-  const muzdalifahFloorMat = track(
-    new THREE.MeshStandardMaterial({ map: muzdalifahGravelTex, roughness: 0.94, metalness: 0.03 })
-  );
+  const buildMuzdalifahSite = () => {
   const muzFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), muzdalifahFloorMat);
   muzFloor.rotation.x = -Math.PI / 2;
   muzFloor.receiveShadow = !isSoftwareGl;
   muzFloor.userData.noCameraOcclusion = true;
   muzdalifahGroup.add(muzFloor);
-
-  // Starry Night Sky Canopy + Glowing 3D Crescent Moon
-  const starCount = 750;
-  const starPositions = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    const theta = ((Math.sin(i * 19.31) * 43758.5) % 1) * Math.PI * 2;
-    const phi = 0.14 + Math.abs((Math.cos(i * 41.73) * 19842.1) % 1) * (Math.PI * 0.42);
-    const r = 210;
-    starPositions[i * 3] = Math.cos(theta) * Math.cos(phi) * r;
-    starPositions[i * 3 + 1] = Math.sin(phi) * r;
-    starPositions[i * 3 + 2] = Math.sin(theta) * Math.cos(phi) * r;
-  }
-  const starGeo = track(new THREE.BufferGeometry());
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-  const starMat = track(
-    new THREE.PointsMaterial({ color: 0xfef9c3, size: 1.7, sizeAttenuation: true, transparent: true, opacity: 0.94 })
-  );
-  const starField = new THREE.Points(starGeo, starMat);
-  starField.visible = false;
-  root.add(starField);
-
-  // Sculpted Glowing Crescent Moon for Night Sky
-  const moonGroup = new THREE.Group();
-  moonGroup.position.set(-68, 96, -135);
-  const moonShape = new THREE.Shape();
-  moonShape.absarc(0, 0, 9.5, 0.4, Math.PI * 1.65, false);
-  moonShape.absarc(3.8, 1.2, 7.6, Math.PI * 1.55, 0.5, true);
-  const moonMesh = new THREE.Mesh(
-    track(new THREE.ShapeGeometry(moonShape, 18)),
-    track(new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide }))
-  );
-  moonGroup.add(moonMesh);
-  moonGroup.visible = false;
-  root.add(moonGroup);
 
   // Masjid Al-Mash'ar Al-Haram (مسجد المشعر الحرام) with Full Pointed-Arch Colonnade
   const masharHaramGroup = new THREE.Group();
@@ -2014,7 +2445,7 @@ export function buildHajjMashairScenes(
   [-18, 18].forEach((mx) => {
     masharHaramGroup.add(buildMinaret(mx, 11, 'classic', 0.72));
   });
-  const mhLight = new THREE.PointLight(0xfde68a, 3.0, 110, 1.1);
+  mhLight = new THREE.PointLight(0xfde68a, 3.0, 110, 1.1);
   mhLight.position.set(0, 14, 14);
   masharHaramGroup.add(mhLight);
 
@@ -2023,38 +2454,44 @@ export function buildHajjMashairScenes(
   mhSign.rotation.y = 0.25;
   masharHaramGroup.add(mhSign);
 
-  // Muzdalifah Lantern Poles & Prayer Carpets
-  [
+  // Muzdalifah Lantern Poles & Prayer Carpets (InstancedMesh batched)
+  const muzLampCoords: Array<[number, number]> = [
     [-18, -4],
     [18, -4],
     [-18, 18],
     [18, 18],
-  ].forEach(([lx, lz]) => {
-    const pole = new THREE.Mesh(lampPoleGeo, darkMarbleMat);
-    pole.position.set(lx, 3.1, lz);
-    const bulb = new THREE.Mesh(lampHeadGeo, lampGlowMat);
-    bulb.position.set(lx, 6.4, lz);
-    muzdalifahGroup.add(pole, bulb);
+  ];
+  const mLampPoleInst = track(new THREE.InstancedMesh(lampPoleGeo, darkMarbleMat, muzLampCoords.length));
+  const mLampHeadInst = track(new THREE.InstancedMesh(lampHeadGeo, lampGlowMat, muzLampCoords.length));
+  muzLampCoords.forEach(([lx, lz], idx) => {
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.position.set(lx, 3.1, lz);
+    _tDummy.updateMatrix();
+    mLampPoleInst.setMatrixAt(idx, _tDummy.matrix);
+    _tDummy.position.set(lx, 6.4, lz);
+    _tDummy.updateMatrix();
+    mLampHeadInst.setMatrixAt(idx, _tDummy.matrix);
+  });
+  [mLampPoleInst, mLampHeadInst].forEach((im) => {
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    muzdalifahGroup.add(im);
   });
 
-  const carpetPositions: Array<[number, number]> = [
-    [-16, -2],
-    [-16, 8],
-    [16, -2],
-    [16, 8],
-    [-26, 16],
-    [26, 16],
-    [-12, 24],
-    [14, 24],
-    [0, 6],
-  ];
-  const carpetGeo = track(new THREE.BoxGeometry(5.6, 0.05, 3.8));
-  carpetPositions.forEach(([cx, cz]) => {
-    const matMesh = new THREE.Mesh(carpetGeo, carpetMat);
-    matMesh.position.set(cx, 0.03, cz);
-    matMesh.userData.noCameraOcclusion = true;
-    muzdalifahGroup.add(matMesh);
+  const muzCarpetGeo = track(new THREE.BoxGeometry(5.6, 0.05, 3.8));
+  const muzCarpetInst = track(new THREE.InstancedMesh(muzCarpetGeo, carpetMat, carpetPositions.length));
+  muzCarpetInst.userData.noCameraOcclusion = true;
+  carpetPositions.forEach(([cx, cz], idx) => {
+    _tDummy.position.set(cx, 0.03, cz);
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.updateMatrix();
+    muzCarpetInst.setMatrixAt(idx, _tDummy.matrix);
   });
+  muzCarpetInst.instanceMatrix.needsUpdate = true;
+  muzCarpetInst.computeBoundingSphere();
+  muzdalifahGroup.add(muzCarpetInst);
 
   // Interactive Pebble-Collection Spot in Muzdalifah (x = 3.2, z = 14)
   const pebbleSpotGroup = new THREE.Group();
@@ -2069,7 +2506,7 @@ export function buildHajjMashairScenes(
       opacity: 0.88,
     })
   );
-  const pebbleRing = new THREE.Mesh(track(new THREE.RingGeometry(1.5, 1.85, 28)), pebbleRingMat);
+  pebbleRing = new THREE.Mesh(track(new THREE.RingGeometry(1.5, 1.85, 28)), pebbleRingMat);
   pebbleRing.rotation.x = -Math.PI / 2;
   pebbleRing.position.y = 0.03;
   pebbleRing.visible = false;
@@ -2112,6 +2549,7 @@ export function buildHajjMashairScenes(
   pebbleSpotHitbox.layers.set(1);
   pebbleSpotHitbox.userData = { action: 'pick-pebbles', noCameraOcclusion: true };
   pebbleSpotGroup.add(pebbleSpotHitbox);
+  interactiveMeshes.push(pebbleSpotHitbox);
 
   buildMountainRange(muzdalifahGroup, [
     { x: -125, z: -75, rx: 52, rz: 54, h: 64 },
@@ -2135,7 +2573,7 @@ export function buildHajjMashairScenes(
     if (Math.hypot(cx - 0, cz - 14) < 6) continue;
     muzCrowdSeeds.push({
       x: cx,
-      y: 0.02,
+      y: 0,
       z: cz,
       yaw: Math.PI,
       isFemale: i % 3 === 0,
@@ -2144,16 +2582,13 @@ export function buildHajjMashairScenes(
       phase: i * 0.6,
     });
   }
-  const muzCrowd = createStaticOrGentleCrowd(muzdalifahGroup, muzCrowdSeeds);
+  muzCrowd = createStaticOrGentleCrowd(muzdalifahGroup, muzCrowdSeeds);
+  }; // end buildMuzdalifahSite
 
   // =========================================================================
   // SITE 4: منشأة الجمرات بمنى (COMPLETE MULTI-LEVEL BRIDGE + RAMPS + 3 BASINS)
   // =========================================================================
-  const jamaratGroup = new THREE.Group();
-  jamaratGroup.visible = false;
-  root.add(jamaratGroup);
-
-  // Desert Valley Ground below Jamarat Bridge (prevents floating void underneath)
+  const buildJamaratSite = () => {
   const jamaratValleyGround = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
   jamaratValleyGround.rotation.x = -Math.PI / 2;
   jamaratValleyGround.position.y = -11;
@@ -2188,15 +2623,22 @@ export function buildHajjMashairScenes(
   bridgeFloor.userData.noCameraOcclusion = true;
   jamaratGroup.add(bridgeFloor);
 
-  // Heavy Concrete Bridge Support Piers underneath down to valley ground
+  // Heavy Concrete Bridge Support Piers underneath down to valley ground (InstancedMesh batched)
   const pierGeo = track(new THREE.BoxGeometry(5.5, 11, 5.5));
+  const pierInst = track(new THREE.InstancedMesh(pierGeo, jamaratConcreteMat, 8));
+  let pierIdx = 0;
   [-24, 24].forEach((px) => {
     [-76, -32, 16, 64].forEach((pz) => {
-      const pier = new THREE.Mesh(pierGeo, jamaratConcreteMat);
-      pier.position.set(px, -6.2, pz);
-      jamaratGroup.add(pier);
+      _tDummy.position.set(px, -6.2, pz);
+      _tDummy.rotation.set(0, 0, 0);
+      _tDummy.scale.set(1, 1, 1);
+      _tDummy.updateMatrix();
+      pierInst.setMatrixAt(pierIdx++, _tDummy.matrix);
     });
   });
+  pierInst.instanceMatrix.needsUpdate = true;
+  pierInst.computeBoundingSphere();
+  jamaratGroup.add(pierInst);
 
   // Sloped Entry & Exit Pedestrian Ramps at +Z and -Z bridge ends
   const rampGeo = track(new THREE.BoxGeometry(52, 1.4, 58));
@@ -2210,22 +2652,35 @@ export function buildHajjMashairScenes(
   northRamp.userData.noCameraOcclusion = true;
   jamaratGroup.add(southRamp, northRamp);
 
-  // Side parapet barriers + pedestrian lane guide rails
-  [-31.2, 31.2].forEach((px) => {
-    const wall = new THREE.Mesh(track(new THREE.BoxGeometry(1.4, 2.2, 188)), jamaratConcreteMat);
-    wall.position.set(px, 1.1, 0);
-    jamaratGroup.add(wall);
+  // Side parapet barriers + Structural Columns (InstancedMesh batched)
+  const wallGeo = track(new THREE.BoxGeometry(1.4, 2.2, 188));
+  const wallInst = track(new THREE.InstancedMesh(wallGeo, jamaratConcreteMat, 2));
+  [-31.2, 31.2].forEach((px, idx) => {
+    _tDummy.position.set(px, 1.1, 0);
+    _tDummy.rotation.set(0, 0, 0);
+    _tDummy.scale.set(1, 1, 1);
+    _tDummy.updateMatrix();
+    wallInst.setMatrixAt(idx, _tDummy.matrix);
   });
+  wallInst.instanceMatrix.needsUpdate = true;
+  wallInst.computeBoundingSphere();
+  jamaratGroup.add(wallInst);
 
-  // Structural Columns & Modern White Tensile Shade Canopies above the 3 Jamarat
   const colGeo = track(new THREE.CylinderGeometry(1.1, 1.25, 22, 12));
+  const colInst = track(new THREE.InstancedMesh(colGeo, jamaratConcreteMat, 8));
+  let colIdx = 0;
   [-26, 26].forEach((cx) => {
     [-72, -24, 24, 72].forEach((cz) => {
-      const col = new THREE.Mesh(colGeo, jamaratConcreteMat);
-      col.position.set(cx, 11.0, cz);
-      jamaratGroup.add(col);
+      _tDummy.position.set(cx, 11.0, cz);
+      _tDummy.rotation.set(0, 0, 0);
+      _tDummy.scale.set(1, 1, 1);
+      _tDummy.updateMatrix();
+      colInst.setMatrixAt(colIdx++, _tDummy.matrix);
     });
   });
+  colInst.instanceMatrix.needsUpdate = true;
+  colInst.computeBoundingSphere();
+  jamaratGroup.add(colInst);
 
   // Overhead Canopy Ceiling Beam Lights
   const jamaratLamp = new THREE.PointLight(0xfef3c7, 1.6, 130, 1.0);
@@ -2262,23 +2717,8 @@ export function buildHajjMashairScenes(
     },
   ];
 
-  const activeBasinHighlightRings: Record<JamaratPillarId, THREE.Mesh> = {} as Record<
-    JamaratPillarId,
-    THREE.Mesh
-  >;
-  const jamaratBasinCenters: Record<JamaratPillarId, THREE.Vector3> = {
-    sughra: new THREE.Vector3(0, 1.4, 48),
-    wusta: new THREE.Vector3(0, 1.4, 0),
-    aqabah: new THREE.Vector3(0, 1.4, -48),
-  };
-
   // Pool of landed chickpea-sized pebbles inside basins so thrown stones stay visible
   const landedPebbleGeo = track(new THREE.DodecahedronGeometry(0.035, 0));
-  const landedPebbleGroups: Record<JamaratPillarId, THREE.Mesh[]> = {
-    sughra: [],
-    wusta: [],
-    aqabah: [],
-  };
 
   pillarConfigs.forEach((cfg) => {
     const pg = new THREE.Group();
@@ -2409,7 +2849,7 @@ export function buildHajjMashairScenes(
   });
 
   // Flying 3D Chickpea-Sized Pebble Projectile
-  const flyingPebble = new THREE.Mesh(
+  flyingPebble = new THREE.Mesh(
     track(new THREE.DodecahedronGeometry(0.042, 1)),
     track(
       new THREE.MeshStandardMaterial({
@@ -2435,7 +2875,7 @@ export function buildHajjMashairScenes(
       if (Math.hypot(cx - 0, cz - (cfg.z + 11.8)) < 4.2) continue;
       jamaratCrowdSeeds.push({
         x: cx,
-        y: 0.02,
+        y: 0,
         z: cz,
         yaw: Math.atan2(-cx, cfg.z - cz),
         isFemale: (i + pIdx) % 3 === 0,
@@ -2444,7 +2884,7 @@ export function buildHajjMashairScenes(
       });
     }
   });
-  const jamaratCrowd = createStaticOrGentleCrowd(jamaratGroup, jamaratCrowdSeeds, true);
+  jamaratCrowd = createStaticOrGentleCrowd(jamaratGroup, jamaratCrowdSeeds, true);
 
   // Full 360° Mountains framing Jamarat corridor outside the bridge
   buildMountainRange(jamaratGroup, [
@@ -2459,15 +2899,75 @@ export function buildHajjMashairScenes(
     { x: -55, z: 165, rx: 56, rz: 46, h: 60 },
     { x: 55, z: 165, rx: 56, rz: 46, h: 60 },
   ]);
+  }; // end buildJamaratSite
 
-  // =========================================================================
-  // INTERACTION & SMOOTH ANIMATION STATE
-  // =========================================================================
-  const siteGroups: Record<MashairOutsideId, THREE.Group> = {
-    mina: minaGroup,
-    arafat: arafatGroup,
-    muzdalifah: muzdalifahGroup,
-    jamarat: jamaratGroup,
+  const siteOccluders: Record<MashairOutsideId, THREE.Object3D[]> = {
+    mina: [],
+    arafat: [],
+    muzdalifah: [],
+    jamarat: [],
+  };
+  const collectSiteOccluders = (siteKey: MashairOutsideId) => {
+    const list = siteOccluders[siteKey];
+    list.length = 0;
+    siteGroups[siteKey].updateMatrixWorld(true);
+    siteGroups[siteKey].traverse((obj) => {
+      if (obj === heroRig.root || heroRig.root.getObjectById(obj.id)) return;
+      if (obj.userData?.noCameraOcclusion) return;
+      if (!obj.matrixWorld.elements.every(Number.isFinite)) return;
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (mat && (mat as THREE.Material).visible === false) return;
+        list.push(obj);
+      }
+    });
+  };
+
+  const evictSite = (siteKey: MashairOutsideId) => {
+    if (!siteBuilt[siteKey]) return;
+    const g = siteGroups[siteKey];
+    g.visible = false;
+    g.clear();
+    disposeTrackedItems(siteDisposables[siteKey]);
+    siteOccluders[siteKey].length = 0;
+    siteBuilt[siteKey] = false;
+    if (siteKey === 'mina') {
+      minaWarmLight = null;
+      minaCrowd = null;
+    } else if (siteKey === 'arafat') {
+      arafatCrowd = null;
+    } else if (siteKey === 'muzdalifah') {
+      mhLight = null;
+      pebbleRing = null;
+      muzCrowd = null;
+      interactiveMeshes.length = 0;
+    } else if (siteKey === 'jamarat') {
+      flyingPebble = null;
+      pendingLanding = null;
+      throwAnimTimer = 0;
+      jamaratCrowd = null;
+      landedPebbleGroups.sughra.length = 0;
+      landedPebbleGroups.wusta.length = 0;
+      landedPebbleGroups.aqabah.length = 0;
+      delete activeBasinHighlightRings.sughra;
+      delete activeBasinHighlightRings.wusta;
+      delete activeBasinHighlightRings.aqabah;
+    }
+  };
+
+  const ensureSiteBuilt = (siteKey: MashairOutsideId) => {
+    if (siteBuilt[siteKey]) return;
+    activeTrackTarget = siteDisposables[siteKey];
+    try {
+      if (siteKey === 'mina') buildMinaSite();
+      else if (siteKey === 'arafat') buildArafatSite();
+      else if (siteKey === 'muzdalifah') buildMuzdalifahSite();
+      else buildJamaratSite();
+      collectSiteOccluders(siteKey);
+      siteBuilt[siteKey] = true;
+    } finally {
+      activeTrackTarget = disposables;
+    }
   };
 
   let currentSite: MashairOutsideId | null = null;
@@ -2504,10 +3004,16 @@ export function buildHajjMashairScenes(
 
   const setActiveSite = (site: MashairOutsideId | null) => {
     currentSite = site;
-    root.visible = site !== null;
     (Object.keys(siteGroups) as MashairOutsideId[]).forEach((k) => {
-      siteGroups[k].visible = k === site;
+      if (k !== site) {
+        evictSite(k);
+      }
     });
+    if (site !== null) {
+      ensureSiteBuilt(site);
+      siteGroups[site].visible = true;
+    }
+    root.visible = site !== null;
   };
 
   const getMashairGroundHeightAt = (
@@ -2575,18 +3081,22 @@ export function buildHajjMashairScenes(
     heroRig.setAppearance(
       cfg.characterType,
       false, // NEVER Idtiba' outside Tawaf
-      cfg.hairShort,
+      Boolean(cfg.hairShort) &&
+        cfg.characterType !== 'woman' &&
+        cfg.characterType !== 'child_f',
       cfg.wearingRegularClothes,
       {
         barefoot: false, // Outdoor Mashair (Mina, Arafat, Muzdalifah, Jamarat): footwear always worn
         maleOutfit: cfg.wearingRegularClothes ? (cfg.maleOutfit ?? 'thobe') : 'ihram',
         maleHeadgear: cfg.wearingRegularClothes ? (cfg.maleHeadgear ?? 'taqiyah') : 'none',
+        facialHair: cfg.facialHair ?? 'full_beard',
         femaleStyle: cfg.femaleStyle,
       }
     );
 
     (Object.keys(activeBasinHighlightRings) as JamaratPillarId[]).forEach((pid) => {
-      activeBasinHighlightRings[pid].visible = false;
+      const ring = activeBasinHighlightRings[pid];
+      if (ring) ring.visible = false;
     });
   };
 
@@ -2604,7 +3114,7 @@ export function buildHajjMashairScenes(
   const resetJamaratPebbles = () => {
     throwAnimTimer = 0;
     pendingLanding = null;
-    flyingPebble.visible = false;
+    if (flyingPebble) flyingPebble.visible = false;
     (['sughra', 'wusta', 'aqabah'] as JamaratPillarId[]).forEach((pid) => {
       landedCounts[pid] = 0;
       landedPebbleGroups[pid].forEach((m) => {
@@ -2624,8 +3134,10 @@ export function buildHajjMashairScenes(
     const scatterX = (idx - 3) * 0.85 + Math.sin(idx * 2.1) * 0.4;
     const scatterZ = 2.0 + (idx % 3) * 0.65;
     throwEndPos.set(basin.x + scatterX, 0.34, basin.z + scatterZ);
-    flyingPebble.position.copy(throwStartPos);
-    flyingPebble.visible = false;
+    if (flyingPebble) {
+      flyingPebble.position.copy(throwStartPos);
+      flyingPebble.visible = false;
+    }
 
     if (idx < landedPebbleGroups[pillar].length) {
       const lp = landedPebbleGroups[pillar][idx];
@@ -2659,8 +3171,8 @@ export function buildHajjMashairScenes(
       fillLight.intensity = 0.65;
       lampGlowMat.emissiveIntensity = 0.35;
       tentMat.emissiveIntensity = 0.03;
-      minaWarmLight.intensity = 0.4;
-      mhLight.intensity = 0.5;
+      if (minaWarmLight) minaWarmLight.intensity = 0.4;
+      if (mhLight) mhLight.intensity = 0.5;
       starField.visible = false;
       moonGroup.visible = false;
       sunOrb.visible = false;
@@ -2677,8 +3189,8 @@ export function buildHajjMashairScenes(
       fillLight.intensity = 0.58;
       lampGlowMat.emissiveIntensity = 1.15;
       tentMat.emissiveIntensity = 0.14;
-      minaWarmLight.intensity = 1.6;
-      mhLight.intensity = 1.8;
+      if (minaWarmLight) minaWarmLight.intensity = 1.6;
+      if (mhLight) mhLight.intensity = 1.8;
       starField.visible = false;
       moonGroup.visible = false;
       sunOrb.visible = true;
@@ -2695,8 +3207,8 @@ export function buildHajjMashairScenes(
       fillLight.intensity = 0.72;
       lampGlowMat.emissiveIntensity = 1.65;
       tentMat.emissiveIntensity = 0.24;
-      minaWarmLight.intensity = 3.2;
-      mhLight.intensity = 3.4;
+      if (minaWarmLight) minaWarmLight.intensity = 3.2;
+      if (mhLight) mhLight.intensity = 3.4;
       starField.visible = true;
       moonGroup.visible = true;
       sunOrb.visible = false;
@@ -2741,25 +3253,6 @@ export function buildHajjMashairScenes(
   // =========================================================================
   // MASHAIR CAMERA OCCLUSION GUARD (ENSURES HERO IS NEVER BEHIND ANY BARRIER)
   // =========================================================================
-  const siteOccluders: Record<MashairOutsideId, THREE.Object3D[]> = {
-    mina: [],
-    arafat: [],
-    muzdalifah: [],
-    jamarat: [],
-  };
-  (Object.keys(siteGroups) as MashairOutsideId[]).forEach((siteKey) => {
-    siteGroups[siteKey].updateMatrixWorld(true);
-    siteGroups[siteKey].traverse((obj) => {
-      if (obj === heroRig.root || heroRig.root.getObjectById(obj.id)) return;
-      if (obj.userData?.noCameraOcclusion) return;
-      if (!obj.matrixWorld.elements.every(Number.isFinite)) return;
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
-        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (mat && (mat as THREE.Material).visible === false) return;
-        siteOccluders[siteKey].push(obj);
-      }
-    });
-  });
 
   const _occRaycaster = new THREE.Raycaster();
   const _occDir = new THREE.Vector3();
@@ -2939,7 +3432,14 @@ export function buildHajjMashairScenes(
     );
   };
 
-  const update = (delta: number, elapsed: number, playing: boolean, speed: number) => {
+  const update = (
+    delta: number,
+    elapsed: number,
+    playing: boolean,
+    speed: number,
+    cameraPos?: THREE.Vector3,
+    qualityState?: AdaptiveQualityState
+  ) => {
     if (!currentSite) return;
 
     let throwingPhase = 0;
@@ -2947,22 +3447,24 @@ export function buildHajjMashairScenes(
       throwAnimTimer += delta;
       if (throwAnimTimer >= THROW_ANIM_DURATION) {
         throwAnimTimer = 0;
-        flyingPebble.visible = false;
+        if (flyingPebble) flyingPebble.visible = false;
         flushPendingLanding();
       } else {
         const u = throwAnimTimer / THROW_ANIM_DURATION;
         throwingPhase = u;
         if (u > 0.28) {
           const flyT = (u - 0.28) / 0.72;
-          flyingPebble.position.lerpVectors(throwStartPos, throwEndPos, flyT);
-          flyingPebble.position.y += Math.sin(flyT * Math.PI) * 4.8;
-          flyingPebble.rotation.set(flyT * 8, flyT * 10, 0);
-          flyingPebble.visible = true;
+          if (flyingPebble) {
+            flyingPebble.position.lerpVectors(throwStartPos, throwEndPos, flyT);
+            flyingPebble.position.y += Math.sin(flyT * Math.PI) * 4.8;
+            flyingPebble.rotation.set(flyT * 8, flyT * 10, 0);
+            flyingPebble.visible = true;
+          }
           if (flyT >= 0.92) {
             flushPendingLanding();
           }
         } else {
-          flyingPebble.visible = false;
+          if (flyingPebble) flyingPebble.visible = false;
         }
       }
     }
@@ -2987,40 +3489,43 @@ export function buildHajjMashairScenes(
         crouching,
         harwalah: currentHeroCfg.harwalah,
         throwingPhase,
-        hairShort: currentHeroCfg.hairShort,
+        hairShort:
+          Boolean(currentHeroCfg.hairShort) &&
+          currentHeroCfg.characterType !== 'woman' &&
+          currentHeroCfg.characterType !== 'child_f',
+        trimmingHair: currentHeroCfg.trimmingHair,
         wearingRegularClothes: currentHeroCfg.wearingRegularClothes,
         characterType: currentHeroCfg.characterType,
+        facialHair: currentHeroCfg.facialHair ?? 'full_beard',
       },
       elapsed,
       false
     );
 
-    if (currentSite === 'muzdalifah' && pebbleRing.visible) {
+    if (currentSite === 'muzdalifah' && pebbleRing?.visible) {
       const pulse = 1 + Math.sin(elapsed * 3.5) * 0.08;
       pebbleRing.scale.set(pulse, pulse, 1);
     }
 
     if (playing) {
       const crowdT = elapsed * speed;
-      if (currentSite === 'mina') minaCrowd.updateCrowd(crowdT);
-      if (currentSite === 'arafat') arafatCrowd.updateCrowd(crowdT);
-      if (currentSite === 'muzdalifah') muzCrowd.updateCrowd(crowdT);
-      if (currentSite === 'jamarat') jamaratCrowd.updateCrowd(crowdT);
+      if (currentSite === 'mina' && minaCrowd) minaCrowd.updateCrowd(crowdT, cameraPos, qualityState);
+      if (currentSite === 'arafat' && arafatCrowd) arafatCrowd.updateCrowd(crowdT, cameraPos, qualityState);
+      if (currentSite === 'muzdalifah' && muzCrowd) muzCrowd.updateCrowd(crowdT, cameraPos, qualityState);
+      if (currentSite === 'jamarat' && jamaratCrowd) jamaratCrowd.updateCrowd(crowdT, cameraPos, qualityState);
     }
   };
 
   const dispose = () => {
-    disposables.forEach((d) => {
-      try {
-        d.dispose();
-      } catch {}
-    });
+    (['mina', 'arafat', 'muzdalifah', 'jamarat'] as MashairOutsideId[]).forEach(evictSite);
+    disposeTrackedItems(disposables);
   };
 
   return {
     root,
+    sunLight,
     siteGroups,
-    interactiveMeshes: [pebbleSpotHitbox],
+    interactiveMeshes,
     applyLighting,
     setActiveSite,
     setHeroConfig,

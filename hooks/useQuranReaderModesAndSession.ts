@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { ReadingMode } from '../components/QuranReader/constants';
-import { getClusterForLanguage, getClusterPosition } from '../utils/quran/quranClusterSync';
+import { getClusterForLanguage, getClusterPosition, getLatestQuranReadPosition, getMushafMadinahSelectedAyah, isMushafOrMadinahMode } from '../utils/quran/quranClusterSync';
 import { quranData as quranJsonData } from '../utils/quran/quranData';
 
 interface UseQuranReaderModesAndSessionParams {
@@ -43,7 +43,7 @@ export const useQuranReaderModesAndSession = ({
 }: UseQuranReaderModesAndSessionParams) => {
     const [isLandscape, setIsLandscape] = useState(initialLandscape);
     const isLandscapeRef = useRef(initialLandscape);
-    useEffect(() => { isLandscapeRef.current = isLandscape; }, [isLandscape]);
+    isLandscapeRef.current = isLandscape;
     const prevOrientRef = useRef<'h' | 'v'>(initialLandscape ? 'h' : 'v');
 
     const normalizeVisibleMode = useCallback((mode: ReadingMode | undefined, targetLang: string): ReadingMode => {
@@ -133,12 +133,12 @@ export const useQuranReaderModesAndSession = ({
         }
     }, [isLandscape]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         setCurrentPage(`quran_${readingMode}`);
     }, [setCurrentPage, readingMode]);
 
     const readingModeRef = useRef(readingMode);
-    useEffect(() => { readingModeRef.current = readingMode; }, [readingMode]);
+    readingModeRef.current = readingMode;
     const prevReadingModeRef = useRef(readingMode);
 
     const [showResumeModal, setShowResumeModal] = useState(false);
@@ -237,6 +237,16 @@ export const useQuranReaderModesAndSession = ({
                 }
                 return null;
             }
+            const latestUnified = getLatestQuranReadPosition();
+            if (latestUnified?.s) {
+                return { s: latestUnified.s, a: latestUnified.a || 1, isExplicit: latestUnified.isExplicit === true };
+            }
+            if (isMushafOrMadinahMode(targetMode)) {
+                const linkedSelected = getMushafMadinahSelectedAyah();
+                if (linkedSelected?.s) {
+                    return { s: linkedSelected.s, a: linkedSelected.a || 1, isExplicit: true };
+                }
+            }
             const cluster = getClusterForLanguage(language);
             const clusterPos = getClusterPosition(cluster, targetMode, isLandscape);
             if (clusterPos?.s) {
@@ -296,20 +306,30 @@ export const useQuranReaderModesAndSession = ({
                     const saved = localStorage.getItem(`last_pos_memorization_${orient}`);
                     if (saved) parsed = JSON.parse(saved);
                 } else {
-                    const cluster = getClusterForLanguage(language);
-                    const clusterPos = getClusterPosition(cluster, readingMode, initialLandscape);
-                    if (clusterPos?.s) {
-                        parsed = clusterPos;
+                    const latestUnified = getLatestQuranReadPosition();
+                    if (latestUnified?.s) {
+                        parsed = latestUnified;
                     } else {
-                        const modeSaved = localStorage.getItem(`last_read_pos_${readingMode}`);
-                        if (modeSaved) parsed = JSON.parse(modeSaved);
-                        if (!parsed) {
-                            const saved = localStorage.getItem(`last_pos_${readingMode}_${orient}`);
-                            if (saved) parsed = JSON.parse(saved);
-                        }
-                        if (!parsed && readingMode === 'mushaf') {
-                            const globalSaved = localStorage.getItem('last_read_ayah_global') || localStorage.getItem(`last_pos_${orient}`);
-                            if (globalSaved) parsed = JSON.parse(globalSaved);
+                        const linkedSelected = isMushafOrMadinahMode(readingMode) ? getMushafMadinahSelectedAyah() : null;
+                        if (linkedSelected?.s) {
+                            parsed = linkedSelected;
+                        } else {
+                            const cluster = getClusterForLanguage(language);
+                            const clusterPos = getClusterPosition(cluster, readingMode, initialLandscape);
+                            if (clusterPos?.s) {
+                                parsed = clusterPos;
+                            } else {
+                                const modeSaved = localStorage.getItem(`last_read_pos_${readingMode}`);
+                                if (modeSaved) parsed = JSON.parse(modeSaved);
+                                if (!parsed) {
+                                    const saved = localStorage.getItem(`last_pos_${readingMode}_${orient}`);
+                                    if (saved) parsed = JSON.parse(saved);
+                                }
+                                if (!parsed && readingMode === 'mushaf') {
+                                    const globalSaved = localStorage.getItem('last_read_ayah_global') || localStorage.getItem(`last_pos_${orient}`);
+                                    if (globalSaved) parsed = JSON.parse(globalSaved);
+                                }
+                            }
                         }
                     }
                 }
@@ -357,6 +377,13 @@ export const useQuranReaderModesAndSession = ({
                     if (parsed?.s) return { s: parsed.s, a: parsed.a || 1 };
                 }
             } else {
+                const latestUnified = getLatestQuranReadPosition();
+                if (latestUnified?.s) return { s: latestUnified.s, a: latestUnified.a || 1 };
+
+                if (isMushafOrMadinahMode(readingMode)) {
+                    const linkedSelected = getMushafMadinahSelectedAyah();
+                    if (linkedSelected?.s) return { s: linkedSelected.s, a: linkedSelected.a || 1 };
+                }
                 const cluster = getClusterForLanguage(language);
                 const clusterPos = getClusterPosition(cluster, readingMode, initialLandscape);
                 if (clusterPos?.s) return { s: clusterPos.s, a: clusterPos.a || 1 };
@@ -384,7 +411,7 @@ export const useQuranReaderModesAndSession = ({
     });
 
     const currentAyahRef = useRef(currentAyah);
-    useEffect(() => { currentAyahRef.current = currentAyah; }, [currentAyah]);
+    useLayoutEffect(() => { currentAyahRef.current = currentAyah; }, [currentAyah]);
 
     const handleResumeSession = () => {
         if (savedSession) {

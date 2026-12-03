@@ -13,6 +13,7 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
     root,
     track,
     maxAniso,
+    isSoftwareGl,
     curvePoints: _curvePoints,
     textures: { charTextures },
     mats: {
@@ -319,6 +320,35 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
   const landmarksGroup = new THREE.Group();
   root.add(landmarksGroup);
 
+  const createChamferedBlockGeo = (
+    w: number,
+    d: number,
+    h: number,
+    chamfer = Math.min(w, d) * 0.14
+  ) => {
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    const c = Math.max(0.15, Math.min(chamfer, hw * 0.45, hd * 0.45));
+    const s = new THREE.Shape();
+    s.moveTo(-hw + c, -hd);
+    s.lineTo(hw - c, -hd);
+    s.lineTo(hw, -hd + c);
+    s.lineTo(hw, hd - c);
+    s.lineTo(hw - c, hd);
+    s.lineTo(-hw + c, hd);
+    s.lineTo(-hw, hd - c);
+    s.lineTo(-hw, -hd + c);
+    s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    return track(geo);
+  };
+
+  const setTowerShadow = (obj: THREE.Object3D) => {
+    obj.castShadow = !isSoftwareGl;
+    obj.receiveShadow = !isSoftwareGl;
+  };
+
   type TowerCrownStyle = 'pyramid' | 'stepped-arch' | 'lantern' | 'octagonal';
   const buildMakkahTower = (
     x: number,
@@ -333,74 +363,85 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
   ) => {
     const tg = new THREE.Group();
     tg.position.set(x, 0, z);
+    const ch = Math.min(w, d) * 0.15;
 
     const baseH = includeBase ? 6.5 : 0;
     if (includeBase) {
       const base = new THREE.Mesh(
-        track(new THREE.BoxGeometry(w + 2.4, baseH, d + 2.4)),
+        createChamferedBlockGeo(w + 2.4, d + 2.4, baseH, ch + 0.35),
         stoneMat
       );
-      base.position.y = baseH / 2;
+      setTowerShadow(base);
       const baseTrim = new THREE.Mesh(
-        track(new THREE.BoxGeometry(w + 2.7, 0.55, d + 2.7)),
+        createChamferedBlockGeo(w + 2.7, d + 2.7, 0.55, ch + 0.38),
         goldMat
       );
-      baseTrim.position.y = baseH;
+      baseTrim.position.y = baseH - 0.25;
       tg.add(base, baseTrim);
     }
 
     const lowerH = h * 0.68;
-    const shaft = new THREE.Mesh(track(new THREE.BoxGeometry(w, lowerH, d)), mat);
-    shaft.position.y = baseH + lowerH / 2;
+    const shaft = new THREE.Mesh(createChamferedBlockGeo(w, d, lowerH, ch), mat);
+    shaft.position.y = baseH;
+    setTowerShadow(shaft);
+
     const ribA = new THREE.Mesh(
-      track(new THREE.BoxGeometry(w * 0.62, lowerH, d + 1.1)),
+      createChamferedBlockGeo(w * 0.56, d + 0.9, lowerH, ch * 0.55),
       mat
     );
-    ribA.position.y = baseH + lowerH / 2;
+    ribA.position.y = baseH;
+    setTowerShadow(ribA);
+
     const ribB = new THREE.Mesh(
-      track(new THREE.BoxGeometry(w + 1.1, lowerH, d * 0.62)),
+      createChamferedBlockGeo(w + 0.9, d * 0.56, lowerH, ch * 0.55),
       mat
     );
-    ribB.position.y = baseH + lowerH / 2;
+    ribB.position.y = baseH;
+    setTowerShadow(ribB);
 
     const midCornice = new THREE.Mesh(
-      track(new THREE.BoxGeometry(w + 1.4, 0.65, d + 1.4)),
+      createChamferedBlockGeo(w + 1.3, d + 1.3, 0.65, ch + 0.2),
       goldMat
     );
-    midCornice.position.y = baseH + lowerH;
+    midCornice.position.y = baseH + lowerH - 0.32;
+    setTowerShadow(midCornice);
 
     const upperH = h * 0.32;
     const upperW = w * 0.84;
     const upperD = d * 0.84;
+    const upperCh = Math.min(upperW, upperD) * 0.15;
     const upperShaft = new THREE.Mesh(
-      track(new THREE.BoxGeometry(upperW, upperH, upperD)),
+      createChamferedBlockGeo(upperW, upperD, upperH, upperCh),
       mat
     );
-    upperShaft.position.y = baseH + lowerH + upperH / 2;
+    upperShaft.position.y = baseH + lowerH;
+    setTowerShadow(upperShaft);
 
     const topCornice = new THREE.Mesh(
-      track(new THREE.BoxGeometry(upperW + 0.9, 0.6, upperD + 0.9)),
+      createChamferedBlockGeo(upperW + 0.9, upperD + 0.9, 0.6, upperCh + 0.15),
       goldMat
     );
-    topCornice.position.y = baseH + h + 0.25;
+    topCornice.position.y = baseH + h - 0.05;
+    setTowerShadow(topCornice);
 
     tg.add(shaft, ribA, ribB, midCornice, upperShaft, topCornice);
 
     const roofBaseY = baseH + h + 0.55;
     if (crownStyle === 'pyramid') {
-      const pyrR = Math.min(upperW, upperD) * 0.66;
-      const pyrH = Math.max(5.5, Math.min(upperW, upperD) * 0.58);
+      const pyrR = Math.min(upperW, upperD) * 0.64;
+      const pyrH = Math.max(5.2, Math.min(upperW, upperD) * 0.54);
       const pyr = new THREE.Mesh(
         track(new THREE.ConeGeometry(pyrR, pyrH, 4)),
         roofMat
       );
       pyr.rotation.y = Math.PI / 4;
       pyr.position.y = roofBaseY + pyrH / 2;
+      setTowerShadow(pyr);
       const spire = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.14, 0.32, 3.8, 8)),
+        track(new THREE.CylinderGeometry(0.14, 0.32, 3.6, 8)),
         goldMat
       );
-      spire.position.y = roofBaseY + pyrH + 1.7;
+      spire.position.y = roofBaseY + pyrH + 1.6;
       tg.add(pyr, spire);
     } else if (crownStyle === 'octagonal') {
       const oct = new THREE.Mesh(
@@ -408,6 +449,7 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
         mat
       );
       oct.position.y = roofBaseY + 2.2;
+      setTowerShadow(oct);
       const cap = new THREE.Mesh(
         track(new THREE.CylinderGeometry(upperW * 0.18, upperW * 0.42, 3.2, 8)),
         roofMat
@@ -421,36 +463,37 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
       tg.add(oct, cap, finial);
     } else if (crownStyle === 'lantern') {
       const parapet = new THREE.Mesh(
-        track(new THREE.BoxGeometry(upperW * 0.78, 3.6, upperD * 0.78)),
+        createChamferedBlockGeo(upperW * 0.78, upperD * 0.78, 3.6, upperCh * 0.75),
         towerGlassMat
       );
-      parapet.position.y = roofBaseY + 1.8;
+      parapet.position.y = roofBaseY;
       const crownTrim = new THREE.Mesh(
-        track(new THREE.BoxGeometry(upperW * 0.82, 0.5, upperD * 0.82)),
+        createChamferedBlockGeo(upperW * 0.82, upperD * 0.82, 0.5, upperCh * 0.8),
         emissiveGoldMat
       );
-      crownTrim.position.y = roofBaseY + 3.8;
+      crownTrim.position.y = roofBaseY + 3.55;
       tg.add(parapet, crownTrim);
     } else {
       const crown = new THREE.Mesh(
-        track(new THREE.BoxGeometry(upperW * 0.76, 3.8, upperD * 0.76)),
+        createChamferedBlockGeo(upperW * 0.76, upperD * 0.76, 3.8, upperCh * 0.75),
         mat
       );
-      crown.position.y = roofBaseY + 1.9;
+      crown.position.y = roofBaseY;
+      setTowerShadow(crown);
       const cap = new THREE.Mesh(
-        track(new THREE.BoxGeometry(upperW * 0.56, 2.4, upperD * 0.56)),
+        createChamferedBlockGeo(upperW * 0.56, upperD * 0.56, 2.4, upperCh * 0.55),
         roofMat
       );
-      cap.position.y = roofBaseY + 5.0;
-      const cxOff = upperW * 0.36;
-      const czOff = upperD * 0.36;
+      cap.position.y = roofBaseY + 3.8;
+      const cxOff = upperW * 0.35;
+      const czOff = upperD * 0.35;
       [
         [-cxOff, -czOff],
         [cxOff, -czOff],
         [-cxOff, czOff],
         [cxOff, czOff],
       ].forEach(([px, pz]) => {
-        const pin = new THREE.Mesh(track(new THREE.CylinderGeometry(0.25, 0.4, 3.2, 8)), goldMat);
+        const pin = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.38, 3.2, 8)), goldMat);
         pin.position.set(px, roofBaseY + 1.6, pz);
         tg.add(pin);
       });
@@ -467,47 +510,85 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
   landmarksGroup.add(clockComplex);
 
   const abrajPodium1 = new THREE.Mesh(
-    track(new THREE.BoxGeometry(96, 13.5, 38)),
+    createChamferedBlockGeo(96, 42, 13.5, 4.4),
     abrajPodiumMat
   );
-  abrajPodium1.position.set(0, 6.75, 0);
+  setTowerShadow(abrajPodium1);
   const abrajPodium2 = new THREE.Mesh(
-    track(new THREE.BoxGeometry(88, 9.5, 32)),
+    createChamferedBlockGeo(88, 34, 9.5, 3.8),
     stoneMat
   );
-  abrajPodium2.position.set(0, 18.25, 0);
+  abrajPodium2.position.set(0, 13.5, 0);
+  setTowerShadow(abrajPodium2);
   const abrajArchTrim = new THREE.Mesh(
-    track(new THREE.BoxGeometry(90, 0.85, 33.4)),
+    createChamferedBlockGeo(90, 35.4, 0.85, 3.9),
     goldMat
   );
-  abrajArchTrim.position.set(0, 23.2, 0);
+  abrajArchTrim.position.set(0, 22.8, 0);
+  setTowerShadow(abrajArchTrim);
+
+  // NW / West Stepped Annex Cluster descending toward Ibrahim Al-Khalil Street (reference image 6)
+  const annexWestDeck = new THREE.Mesh(
+    createChamferedBlockGeo(34, 44, 6.2, 2.6),
+    abrajPodiumMat
+  );
+  annexWestDeck.position.set(-55, 0, -14);
+  setTowerShadow(annexWestDeck);
+  clockComplex.add(annexWestDeck);
+
+  [
+    { x: -49, z: -24, w: 11.5, d: 11.5, h: 22, c: 1.4 },
+    { x: -62, z: -23, w: 10.8, d: 10.4, h: 17, c: 1.3 },
+    { x: -48, z: -10, w: 12.2, d: 11.5, h: 25, c: 1.5 },
+    { x: -62, z: -9, w: 11.0, d: 11.2, h: 19, c: 1.3 },
+    { x: -50, z: 4, w: 11.8, d: 11.0, h: 23, c: 1.4 },
+    { x: -63, z: 5, w: 10.6, d: 10.4, h: 15, c: 1.2 },
+  ].forEach(({ x, z, w, d, h, c }) => {
+    const block = new THREE.Mesh(createChamferedBlockGeo(w, d, h, c), abrajTowerMat);
+    block.position.set(x, 6.1, z);
+    setTowerShadow(block);
+    const capTrim = new THREE.Mesh(
+      createChamferedBlockGeo(w + 0.5, d + 0.5, 0.6, c + 0.1),
+      stoneMat
+    );
+    capTrim.position.set(x, 6.1 + h, z);
+    setTowerShadow(capTrim);
+    const crownBox = new THREE.Mesh(
+      createChamferedBlockGeo(w * 0.72, d * 0.72, 2.1, c * 0.7),
+      abrajTowerMat
+    );
+    crownBox.position.set(x, 6.7 + h, z);
+    setTowerShadow(crownBox);
+    clockComplex.add(block, capTrim, crownBox);
+  });
 
   const abrajPortalFrame = new THREE.Mesh(
     track(new THREE.BoxGeometry(20, 14.5, 2.2)),
     stoneMat
   );
-  abrajPortalFrame.position.set(0, 7.25, -18.8);
+  abrajPortalFrame.position.set(0, 7.25, -20.8);
+  setTowerShadow(abrajPortalFrame);
   const abrajPortalRecess = new THREE.Mesh(
     track(new THREE.BoxGeometry(13.5, 11.2, 1.2)),
     clockHousingMat
   );
-  abrajPortalRecess.position.set(0, 5.6, -19.5);
+  abrajPortalRecess.position.set(0, 5.6, -21.5);
   const abrajPortalGlow = new THREE.Mesh(
     track(new THREE.BoxGeometry(9.5, 8.2, 0.6)),
     lampGlowMat
   );
-  abrajPortalGlow.position.set(0, 4.1, -19.9);
+  abrajPortalGlow.position.set(0, 4.1, -21.9);
   const abrajPortalCornice = new THREE.Mesh(
     track(new THREE.BoxGeometry(21, 1.0, 2.6)),
     goldMat
   );
-  abrajPortalCornice.position.set(0, 14.8, -18.8);
+  abrajPortalCornice.position.set(0, 14.8, -20.8);
 
   [-34, -22, 22, 34].forEach((ax) => {
     const archBay = new THREE.Mesh(track(new THREE.BoxGeometry(7.2, 9.2, 1.4)), stoneMat);
-    archBay.position.set(ax, 4.6, -19.1);
+    archBay.position.set(ax, 4.6, -21.1);
     const archGlass = new THREE.Mesh(track(new THREE.BoxGeometry(4.6, 6.6, 0.8)), towerGlassMat);
-    archGlass.position.set(ax, 3.6, -19.5);
+    archGlass.position.set(ax, 3.6, -21.5);
     clockComplex.add(archBay, archGlass);
   });
 
@@ -521,6 +602,7 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
     abrajPortalCornice
   );
 
+  // 6 Asymmetric Chamfered Flanking Skyscrapers (kept <= 86m total height so Clock Dials remain unobstructed)
   const flankingSpecs: Array<{
     x: number;
     z: number;
@@ -529,12 +611,12 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
     h: number;
     crown: TowerCrownStyle;
   }> = [
-    { x: -20, z: -4, w: 15.5, d: 15.5, h: 52, crown: 'pyramid' },
-    { x: 20, z: -4, w: 15.5, d: 15.5, h: 52, crown: 'pyramid' },
-    { x: -34, z: 2, w: 15, d: 15, h: 42, crown: 'stepped-arch' },
-    { x: 34, z: 2, w: 15, d: 15, h: 42, crown: 'stepped-arch' },
-    { x: -25, z: 12, w: 14, d: 14, h: 38, crown: 'stepped-arch' },
-    { x: 25, z: 12, w: 14, d: 14, h: 38, crown: 'stepped-arch' },
+    { x: -20.5, z: -5, w: 15.8, d: 15.8, h: 52, crown: 'pyramid' },
+    { x: 20.5, z: -4, w: 15.8, d: 15.8, h: 55, crown: 'pyramid' },
+    { x: -35, z: 2, w: 15.2, d: 15.2, h: 40, crown: 'stepped-arch' },
+    { x: 35, z: 1, w: 15.2, d: 15.2, h: 46, crown: 'stepped-arch' },
+    { x: -25, z: 13, w: 14.2, d: 14.2, h: 36, crown: 'stepped-arch' },
+    { x: 25, z: 13, w: 14.2, d: 14.2, h: 41, crown: 'stepped-arch' },
   ];
   flankingSpecs.forEach(({ x, z, w, d, h, crown }) => {
     const fl = buildMakkahTower(x, z, w, d, h, abrajTowerMat, crown, abrajCopperRoofMat, false);
@@ -542,59 +624,83 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
     clockComplex.add(fl);
   });
 
+  // Central Makkah Royal Clock Tower Shaft (sleek chamfered pier + overhanging observation balcony)
   const ctLowerBody = new THREE.Mesh(
-    track(new THREE.BoxGeometry(20.5, 42, 20.5)),
+    createChamferedBlockGeo(18.8, 18.8, 43.2, 2.2),
     abrajTowerMat
   );
-  ctLowerBody.position.set(0, 44, 0);
+  ctLowerBody.position.set(0, 22.8, 0);
+  setTowerShadow(ctLowerBody);
   const ctLowerRibX = new THREE.Mesh(
-    track(new THREE.BoxGeometry(22.2, 40, 12.8)),
+    createChamferedBlockGeo(20.2, 10.6, 42.4, 1.1),
     abrajTowerMat
   );
-  ctLowerRibX.position.set(0, 44, 0);
+  ctLowerRibX.position.set(0, 22.8, 0);
+  setTowerShadow(ctLowerRibX);
   const ctLowerRibZ = new THREE.Mesh(
-    track(new THREE.BoxGeometry(12.8, 40, 22.2)),
+    createChamferedBlockGeo(10.6, 20.2, 42.4, 1.1),
     abrajTowerMat
   );
-  ctLowerRibZ.position.set(0, 44, 0);
+  ctLowerRibZ.position.set(0, 22.8, 0);
+  setTowerShadow(ctLowerRibZ);
 
   [
-    [-9.6, -9.6],
-    [9.6, -9.6],
-    [-9.6, 9.6],
-    [9.6, 9.6],
+    [-8.9, -8.9],
+    [8.9, -8.9],
+    [-8.9, 8.9],
+    [8.9, 8.9],
   ].forEach(([bx, bz]) => {
     const buttress = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(1.9, 2.4, 44, 8)),
+      track(new THREE.CylinderGeometry(1.7, 2.1, 44, 8)),
       stoneMat
     );
-    buttress.position.set(bx, 45, bz);
+    buttress.position.set(bx, 44.8, bz);
+    setTowerShadow(buttress);
     clockComplex.add(buttress);
   });
 
   const ctShaftCornice = new THREE.Mesh(
-    track(new THREE.BoxGeometry(21.6, 1.1, 21.6)),
+    createChamferedBlockGeo(20.6, 20.6, 1.1, 2.1),
     goldMat
   );
   ctShaftCornice.position.set(0, 65.2, 0);
+  setTowerShadow(ctShaftCornice);
 
   const ctMashrabiyaCollar = new THREE.Mesh(
-    track(new THREE.BoxGeometry(17.8, 20.2, 17.8)),
+    createChamferedBlockGeo(17.4, 17.4, 19.6, 1.8),
     clockMashrabiyaMat
   );
-  ctMashrabiyaCollar.position.set(0, 75.6, 0);
+  ctMashrabiyaCollar.position.set(0, 66.0, 0);
+  setTowerShadow(ctMashrabiyaCollar);
+
+  // Projecting Cantilevered Observation Balcony Ledge right below Clock Housing
+  const ctBalconyCorbel = new THREE.Mesh(
+    createChamferedBlockGeo(19.2, 19.2, 1.1, 1.8),
+    stoneMat
+  );
+  ctBalconyCorbel.position.set(0, 84.4, 0);
+  setTowerShadow(ctBalconyCorbel);
 
   const ctSubClockDeck = new THREE.Mesh(
-    track(new THREE.BoxGeometry(19.6, 1.4, 19.6)),
+    createChamferedBlockGeo(22.0, 22.0, 1.25, 2.0),
     goldMat
   );
-  ctSubClockDeck.position.set(0, 85.9, 0);
+  ctSubClockDeck.position.set(0, 85.4, 0);
+  setTowerShadow(ctSubClockDeck);
+
+  const ctBalconyParapet = new THREE.Mesh(
+    createChamferedBlockGeo(21.6, 21.6, 0.75, 2.0),
+    stoneMat
+  );
+  ctBalconyParapet.position.set(0, 86.4, 0);
+  setTowerShadow(ctBalconyParapet);
 
   const ctClockBox = new THREE.Mesh(
     track(new THREE.BoxGeometry(16.6, 19.8, 16.6)),
     clockHousingMat
   );
   ctClockBox.position.set(0, 96.5, 0);
+  setTowerShadow(ctClockBox);
 
   [
     [-8.3, -8.3],
@@ -607,6 +713,7 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
       stoneMat
     );
     col.position.set(px, 97.6, pz);
+    setTowerShadow(col);
     const cap = new THREE.Mesh(
       track(new THREE.ConeGeometry(1.3, 3.2, 8)),
       goldMat
@@ -681,16 +788,18 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
   });
 
   const ctUpperDeck = new THREE.Mesh(
-    track(new THREE.BoxGeometry(18.6, 1.8, 18.6)),
+    createChamferedBlockGeo(18.6, 18.6, 1.8, 1.8),
     goldMat
   );
-  ctUpperDeck.position.set(0, 109.2, 0);
+  ctUpperDeck.position.set(0, 108.3, 0);
+  setTowerShadow(ctUpperDeck);
 
   const ctLanternBody = new THREE.Mesh(
     track(new THREE.CylinderGeometry(4.8, 7.2, 11.5, 8)),
     towerGlassMat
   );
   ctLanternBody.position.set(0, 115.8, 0);
+  setTowerShadow(ctLanternBody);
 
   for (let r = 0; r < 8; r++) {
     const a = (r / 8) * Math.PI * 2;
@@ -723,6 +832,7 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
     goldMat
   );
   ctSpire.position.set(0, 132.2, 0);
+  setTowerShadow(ctSpire);
 
   const ctCrescentGroup = new THREE.Group();
   ctCrescentGroup.position.set(0, 140.2, 0);
@@ -744,7 +854,9 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
     ctLowerRibZ,
     ctShaftCornice,
     ctMashrabiyaCollar,
+    ctBalconyCorbel,
     ctSubClockDeck,
+    ctBalconyParapet,
     ctClockBox,
     ctUpperDeck,
     ctLanternBody,
@@ -955,20 +1067,22 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
   // 6) SHAMIYAH & AL-GHAZZAH TOWERS
   // -------------------------------------------------------------------------
   const shamiyahHill = new THREE.Mesh(
-    track(new THREE.BoxGeometry(48, 7.5, 24)),
+    createChamferedBlockGeo(48, 24, 7.5, 2.5),
     jabalRockMat
   );
-  shamiyahHill.position.set(-84, 3.75, -154);
+  shamiyahHill.position.set(-96, 0, -166);
   const shamiyahPodium = new THREE.Mesh(
-    track(new THREE.BoxGeometry(44, 7.5, 20)),
+    createChamferedBlockGeo(44, 20, 7.5, 2.2),
     stoneMat
   );
-  shamiyahPodium.position.set(-84, 11.25, -154);
+  shamiyahPodium.position.set(-96, 7.5, -166);
+  setTowerShadow(shamiyahHill);
+  setTowerShadow(shamiyahPodium);
   landmarksGroup.add(shamiyahHill, shamiyahPodium);
 
-  const shamTw1 = buildMakkahTower(-96, -152, 18, 16, 36, shamiyahTowerMat, 'stepped-arch', towerGlassMat, false);
+  const shamTw1 = buildMakkahTower(-108, -164, 18, 16, 36, shamiyahTowerMat, 'stepped-arch', towerGlassMat, false);
   shamTw1.position.y = 15.0;
-  const shamTw2 = buildMakkahTower(-72, -156, 17, 15, 32, shamiyahTowerMat, 'lantern', towerGlassMat, false);
+  const shamTw2 = buildMakkahTower(-84, -168, 17, 15, 32, shamiyahTowerMat, 'lantern', towerGlassMat, false);
   shamTw2.position.y = 15.0;
   landmarksGroup.add(shamTw1, shamTw2);
 
@@ -1444,8 +1558,8 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
   addBarberStation(-3.2, -2.55, 0);
 
   const barberSpecs = [
-    { bx: -2.65, bz: -1.15, yaw: 0.65, skinHex: 0xc68e6b, hairHex: 0x1b1512, shirtHex: 0xf8fafc, pantsHex: 0x1e293b, apronHex: 0x0f5132 },
-    { bx: 2.65, bz: -1.15, yaw: -0.65, skinHex: 0xd8a378, hairHex: 0x241a14, shirtHex: 0xf1f5f9, pantsHex: 0x1e293b, apronHex: 0x0f5132 },
+    { bx: -2.65, bz: -1.15, yaw: 0.65, skinHex: 0xc68e6b, hairHex: 0x1b1512, shirtHex: 0xf8fafc, pantsHex: 0x1e293b, apronHex: 0x0f5132, facialHair: 'light_beard' as const },
+    { bx: 2.65, bz: -1.15, yaw: -0.65, skinHex: 0xd8a378, hairHex: 0x241a14, shirtHex: 0xf1f5f9, pantsHex: 0x1e293b, apronHex: 0x0f5132, facialHair: 'mustache' as const },
   ];
   const barberRigs: Array<{ rig: HeroCharacterRig; phaseOffset: number }> = ctx.objs.barberRigs;
   barberSpecs.forEach((b, bIdx) => {
@@ -1463,6 +1577,7 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
       barefoot: false,
       maleOutfit: 'shirt_trousers',
       maleHeadgear: 'none',
+      facialHair: b.facialHair,
       showApron: true,
     });
     bRig.root.visible = true;

@@ -10,7 +10,8 @@ import {
     SURAH_NAMES_AR, 
     SURAH_NAMES_EN, 
     getTafseerDisplayName,
-    resolveNonConflictingWordHighlightColor
+    resolveNonConflictingWordHighlightColor,
+    isDarkQuranTheme
 } from '../components/QuranReader/constants';
 import MushafPage from '../components/QuranReader/MushafPage';
 import MadinahMushafView from '../components/QuranReader/MadinahMushafView';
@@ -29,9 +30,14 @@ import {
     getClusterForLanguage,
     saveClusterPosition,
     syncClusterSettings,
-    saveMadinahSettings
+    saveMadinahSettings,
+    getMushafMadinahSelectedAyah,
+    saveMushafMadinahSelectedAyah,
+    getLatestQuranReadPosition,
+    isMushafOrMadinahMode
 } from '../utils/quran/quranClusterSync';
 import { quranData as quranJsonData } from '../utils/quran/quranData';
+import { loadMadinahPageFont, preloadAdjacentMadinahFonts } from '../utils/quran/qpcMadinahData';
 import { useTheme, restoreHomeThemeDOMInstantly } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuranReaderAudio } from '../hooks/useQuranReaderAudio';
@@ -50,8 +56,6 @@ import {
     resolveContextualQuranOpen,
     clearContextualQuranSessionAndRestore,
     recordSmartSurahRead,
-    senseAndPropagateColorChoice,
-    getVariantDisplayName,
 } from '../services/smartEngine/smartEngineService';
 import type { ContextualQuranResolution } from '../services/smartEngine/smartEngineTypes';
 
@@ -79,6 +83,11 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     const handleAyahClickRef = useRef<(s: number, a: number, isExplicitSelection?: boolean) => void>(() => {});
     const isMountedRef = useRef<boolean>(true);
     const memorizationSettingsRef = useRef(memorizationSettings);
+    const pendingModeScrollRef = useRef<{ s: number; a: number; page: number; nonce?: number } | null>(null);
+    const modeScrollNonceRef = useRef(0);
+    const [modeScrollNonce, setModeScrollNonce] = useState(0);
+    const [madinahVerticalJump, setMadinahVerticalJump] = useState<{ page: number; seq: number } | null>(null);
+    const clearJumpTimersRef = useRef<() => void>(() => {});
 
     const contextualResolution = useMemo<ContextualQuranResolution>(() => {
         const isNormalQuranOpen =
@@ -222,8 +231,11 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     const [loadingStatus] = useState('');
     const [loadingProgress] = useState(100);
 
+    const initialIsExplicit = navParams?.isExplicit !== false;
+
     const selectedAyahRef = useRef<{ s: number; a: number; page: number; juz: number } | null>((() => {
         if (effectiveInitialSurah && effectiveInitialAyah) {
+            if (!initialIsExplicit) return null;
             let p = effectiveInitialPage;
             let j = 1;
             const surah = quranJsonData.surahs[effectiveInitialSurah - 1];
@@ -248,8 +260,22 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             }
             return null;
         }
+        const latestUnified = getLatestQuranReadPosition();
+        if (latestUnified) {
+            if (latestUnified.isExplicit && latestUnified.s && latestUnified.a) {
+                return { s: latestUnified.s, a: latestUnified.a, page: latestUnified.page || 1, juz: latestUnified.juz || 1 };
+            }
+            return null;
+        }
+        if (isMushafOrMadinahMode(readingMode)) {
+            const linkedSelected = getMushafMadinahSelectedAyah();
+            if (linkedSelected?.s && linkedSelected?.a) {
+                return { s: linkedSelected.s, a: linkedSelected.a, page: linkedSelected.page || 1, juz: linkedSelected.juz || 1 };
+            }
+            return null;
+        }
         try {
-            const saved = localStorage.getItem('last_read_ayah_global');
+            const saved = localStorage.getItem(`last_read_pos_${readingMode}`);
             if (saved) {
                 const parsed = JSON.parse(saved);
                 if (parsed?.isExplicit && parsed?.s && parsed?.a) {
@@ -261,7 +287,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     })());
     const [highlightedAyahId, setHighlightedAyahId] = useState<string | null>(() => {
         if (effectiveInitialSurah && effectiveInitialAyah) {
-            return `ayah-${effectiveInitialSurah}-${effectiveInitialAyah}`;
+            return initialIsExplicit ? `ayah-${effectiveInitialSurah}-${effectiveInitialAyah}` : null;
         }
         if (isWirdMode || localIsMemorizationMode) {
             if (isWirdMode) {
@@ -277,8 +303,22 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             }
             return null;
         }
+        const latestUnified = getLatestQuranReadPosition();
+        if (latestUnified) {
+            if (latestUnified.isExplicit && latestUnified.s && latestUnified.a) {
+                return `ayah-${latestUnified.s}-${latestUnified.a}`;
+            }
+            return null;
+        }
+        if (isMushafOrMadinahMode(readingMode)) {
+            const linkedSelected = getMushafMadinahSelectedAyah();
+            if (linkedSelected?.s && linkedSelected?.a) {
+                return `ayah-${linkedSelected.s}-${linkedSelected.a}`;
+            }
+            return null;
+        }
         try {
-            const saved = localStorage.getItem('last_read_ayah_global');
+            const saved = localStorage.getItem(`last_read_pos_${readingMode}`);
             if (saved) {
                 const parsed = JSON.parse(saved);
                 if (parsed?.isExplicit && parsed?.s && parsed?.a) {
@@ -472,6 +512,11 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         stopAudioRef,
         playAudioRef,
         isPlayingRef: isPlayingBridgeRef,
+        pendingModeScrollRef,
+        modeScrollNonceRef,
+        setModeScrollNonce,
+        setMadinahVerticalJump,
+        clearJumpTimersRef,
     });
     
     const handleScrollRef = useRef<(() => void) | null>(null);
@@ -479,7 +524,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     const mushafContentRef = useRef<HTMLDivElement>(null);
     const isMadinahVertical = !navParams?.forceHorizontal && readingMode === 'madinah' && settings.madinahReadingDirection === 'vertical';
     const isMadinahVerticalRef = useRef(isMadinahVertical);
-    useEffect(() => { isMadinahVerticalRef.current = isMadinahVertical; }, [isMadinahVertical]);
+    isMadinahVerticalRef.current = isMadinahVertical;
     const isAnyMenuOpenRef = useRef(false);
     const isSessionFinishedRef = useRef(false);
     const stopRecordedAudioRef = useRef<() => void>(() => {});
@@ -517,6 +562,24 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         onBack,
         onNavigate,
         stopRecordedAudioRef,
+        onPlayAyahSync: (s: number, a: number) => {
+            currentAyahRef.current = { s, a };
+            const surahObj = quranData?.surahs?.[s - 1];
+            const ayahObj = surahObj?.ayahs?.[a - 1];
+            const pageNum = ayahObj?.page || page || 1;
+            const juzNum = ayahObj?.juz || 1;
+            selectedAyahRef.current = { s, a, page: pageNum, juz: juzNum };
+            if (!shouldSkipSavePositionRef.current && !isWirdMode && !localIsMemorizationMode && isMushafOrMadinahMode(readingModeRef.current)) {
+                saveMushafMadinahSelectedAyah({
+                    s,
+                    a,
+                    page: pageNum,
+                    juz: juzNum,
+                    isExplicit: true,
+                    ts: Date.now(),
+                });
+            }
+        },
     });
 
     useEffect(() => {
@@ -755,7 +818,6 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     const {
         pagesMap,
         getPageData,
-        madinahVerticalJump,
         showRapidScrollToast,
         lastRapidScrollDetectedTimeRef,
         handleAyahClick,
@@ -808,6 +870,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         initialSurah: effectiveInitialSurah,
         initialAyah: effectiveInitialAyah,
         initialPage: effectiveInitialPage,
+        initialIsExplicit,
         localMemorizationSettings,
         isJumpingRef,
         hasJumpedRef,
@@ -815,9 +878,49 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         scrollToAyahRef,
         jumpToAyahRef,
         jumpToPageRef,
+        pendingModeScrollRef,
+        modeScrollNonce,
+        madinahVerticalJump,
+        setMadinahVerticalJump,
+        clearJumpTimersRef,
     });
 
     handleAyahClickRef.current = handleAyahClick;
+
+    saveFinalLastReadRef.current = () => {
+        if (shouldSkipSavePositionRef.current || isWirdMode || localIsMemorizationMode) return;
+        const curMode = readingModeRef.current;
+        const explicitSel = selectedAyahRef.current;
+        if (explicitSel?.s && explicitSel?.a && isMushafOrMadinahMode(curMode)) {
+            saveMushafMadinahSelectedAyah({
+                s: explicitSel.s,
+                a: explicitSel.a,
+                page: explicitSel.page || 1,
+                juz: explicitSel.juz || 1,
+                isExplicit: true,
+                ts: Date.now(),
+            });
+            return;
+        }
+        const cur = currentAyahRef.current;
+        if (cur?.s && cur?.a) {
+            const surahObj = quranJsonData?.surahs?.[cur.s - 1];
+            const ayahObj = surahObj?.ayahs?.[cur.a - 1];
+            saveClusterPosition(
+                getClusterForLanguage(language),
+                {
+                    s: cur.s,
+                    a: cur.a,
+                    page: ayahObj?.page || 1,
+                    juz: ayahObj?.juz || 1,
+                    isExplicit: Boolean(explicitSel),
+                    ts: Date.now(),
+                },
+                isLandscapeRef.current,
+                curMode
+            );
+        }
+    };
 
     // Notify user when an expired contextual Surah session auto-restores their primary Khatma
     useEffect(() => {
@@ -866,6 +969,13 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             ? indexedCurAyah.page
             : curSurahData?.ayahs.find((ay: any) => ay.numberInSurah === currentAyah.a)?.page) || 1;
     const tafseerName = getTafseerDisplayName(settings.tafseer || 'ar.jalalayn', isEn ? 'en' : 'ar');
+
+    useEffect(() => {
+        if (isFloatingMenuOpen && readingMode !== 'madinah' && currentPageNumber >= 1 && currentPageNumber <= 604) {
+            loadMadinahPageFont(currentPageNumber).catch(() => {});
+            preloadAdjacentMadinahFonts(currentPageNumber);
+        }
+    }, [isFloatingMenuOpen, readingMode, currentPageNumber]);
 
     const {
         waqfGuideInfo,
@@ -1253,7 +1363,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
                         <VerticalReadingView 
                             quranData={quranJsonData}
                             readingMode={readingMode as any}
-                            settings={settings}
+                            settings={mushafDisplaySettings}
                             currentTheme={currentTheme}
                             currentAyah={currentAyah}
                             highlightedAyahId={highlightedAyahId}
@@ -1274,10 +1384,14 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
                                         setCurrentAyah({ s, a });
                                         currentAyahRef.current = { s, a };
 
+                                        if (selectedAyahRef.current && (s !== selectedAyahRef.current.s || Math.abs(a - selectedAyahRef.current.a) > 3)) {
+                                            selectedAyahRef.current = null;
+                                            setHighlightedAyahId(null);
+                                        }
+
                                         if (shouldSkipSavePositionRef.current) return;
 
                                         if (isWirdMode) {
-                                            const orient = isLandscapeRef.current ? 'h' : 'v';
                                             localStorage.setItem(`last_pos${posSuffix}`, JSON.stringify({ s, a, ts: Date.now() }));
                                             saveWirdPosition(s, a);
                                             return;
@@ -1291,13 +1405,18 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
                                             return;
                                         }
 
+                                        const surahObj = quranJsonData?.surahs?.[s - 1];
+                                        const ayahObj = surahObj?.ayahs?.[a - 1];
+                                        const pageNum = ayahObj?.page || 1;
+                                        const juzNum = ayahObj?.juz || 1;
                                         const curMode = readingModeRef.current;
                                         const orient = isLandscapeRef.current ? 'h' : 'v';
-                                        localStorage.setItem(`last_read_pos_${curMode}`, JSON.stringify({ s, a, ts: Date.now() }));
-                                        localStorage.setItem(`last_pos_${curMode}_${orient}`, JSON.stringify({ s, a, ts: Date.now() }));
-                                        localStorage.setItem(`last_pos${posSuffix}`, JSON.stringify({ s, a, ts: Date.now() })); 
+                                        const savedPayload = { s, a, page: pageNum, juz: juzNum, isExplicit: false, ts: Date.now() };
+                                        localStorage.setItem(`last_read_pos_${curMode}`, JSON.stringify(savedPayload));
+                                        localStorage.setItem(`last_pos_${curMode}_${orient}`, JSON.stringify(savedPayload));
+                                        localStorage.setItem(`last_pos${posSuffix}`, JSON.stringify(savedPayload));
                                         const cluster = getClusterForLanguage(language);
-                                        saveClusterPosition(cluster, { s, a, ts: Date.now() }, isLandscapeRef.current);
+                                        saveClusterPosition(cluster, savedPayload, isLandscapeRef.current, curMode);
                                     }, 0);
                                 }
                             }}
@@ -1333,8 +1452,10 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             id="app-container" 
             data-quran-theme={currentTheme.id}
             style={{ 
-            backgroundColor: settings.bgColor || currentTheme.bg || '#ffffff', 
-            color: settings.textColor, 
+            backgroundColor: (settings.bgColor && settings.bgColor !== 'transparent')
+                ? settings.bgColor
+                : (!isDarkQuranTheme(currentTheme) ? '#ffffff' : (currentTheme.bg || '#000000')), 
+            color: (settings.textColor && settings.textColor !== 'transparent') ? settings.textColor : currentTheme.text, 
             fontFamily: settings.fontFamily, 
             position: 'relative', 
             height: (readingMode === 'madinah' && lockedMadinahHeight) ? `${lockedMadinahHeight}px` : '100dvh',
@@ -1344,22 +1465,17 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             '--quran-border-color': currentTheme.barBorder || currentTheme.accent || '#000000',
             ...madinahMenuVars
         } as React.CSSProperties}>
-            {readingMode === 'madinah' ? (
-                <div className="madinah-shell">
+            <div className={readingMode === 'madinah' ? 'madinah-shell' : 'contents'}>
+                {readingMode === 'madinah' ? (
                     <MadinahShellSideFrames currentTheme={currentTheme} frameDesign={settings.madinahFrameDesign} />
-                    {headerAndMushaf}
-                </div>
-            ) : (
-                <>
-                    {isMushafFramed && (
-                        <MushafPageFrameOverlay
-                            currentTheme={currentTheme}
-                            frameDesign={settings.madinahFrameDesign}
-                        />
-                    )}
-                    {headerAndMushaf}
-                </>
-            )}
+                ) : isMushafFramed ? (
+                    <MushafPageFrameOverlay
+                        currentTheme={currentTheme}
+                        frameDesign={settings.madinahFrameDesign}
+                    />
+                ) : null}
+                {headerAndMushaf}
+            </div>
             <FloatingMenu 
                 page={page}
                 isFloatingMenuOpen={isFloatingMenuOpen}
@@ -1399,55 +1515,67 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
                 setAyahContextColorField={setAyahContextColorField}
                 setAyahContextMenu={setAyahContextMenu}
                 onTempSettingsChange={(newSettings, fieldChanged) => {
-                    setSettings(prev => {
-                        const updated = { ...prev, ...newSettings };
-                        if (
-                            updated.wordHighlightEnabled &&
-                            (fieldChanged === 'highlightTextColor' || 'highlightTextColor' in newSettings) &&
-                            updated.wordHighlightColor &&
-                            updated.wordHighlightColor !== 'auto'
-                        ) {
-                            const effectiveAyahHighlightColor =
-                                updated.highlightTextColor || currentTheme?.highlightText || currentTheme?.accent;
-                            const resolvedWordColor = resolveNonConflictingWordHighlightColor(
-                                effectiveAyahHighlightColor,
-                                updated.wordHighlightColor
-                            );
-                            if (resolvedWordColor !== updated.wordHighlightColor) {
-                                updated.wordHighlightColor = resolvedWordColor;
-                            }
+                    const prev = settingsRef.current || settings;
+                    const updated = { ...prev };
+                    if (fieldChanged) {
+                        updated[fieldChanged] = newSettings[fieldChanged];
+                        if (fieldChanged === 'highlightTextColor') {
+                            updated.lockHighlightColor = true;
                         }
-                        if (!isWirdMode && !localIsMemorizationMode) {
-                            if (readingMode === 'madinah') {
-                                saveMadinahSettings(updated, { markCustomColors: true, isLandscape: isLandscapeRef.current });
-                            } else {
-                                localStorage.setItem('quran_settings' + themeSuffix, JSON.stringify(updated));
-                                const cluster = getClusterForLanguage(language);
-                                syncClusterSettings(cluster, updated, isLandscapeRef.current, { markCustomColors: true, readingMode });
-                            }
+                    } else {
+                        Object.assign(updated, newSettings);
+                    }
+                    if (
+                        updated.wordHighlightEnabled &&
+                        (fieldChanged === 'highlightTextColor' || (!fieldChanged && 'highlightTextColor' in newSettings)) &&
+                        updated.wordHighlightColor &&
+                        updated.wordHighlightColor !== 'auto'
+                    ) {
+                        const effectiveAyahHighlightColor =
+                            (updated.highlightTextColor && updated.highlightTextColor !== 'transparent' ? updated.highlightTextColor : null) ||
+                            currentTheme?.highlightText ||
+                            currentTheme?.accent;
+                        const resolvedWordColor = resolveNonConflictingWordHighlightColor(
+                            effectiveAyahHighlightColor,
+                            updated.wordHighlightColor
+                        );
+                        if (resolvedWordColor !== updated.wordHighlightColor) {
+                            updated.wordHighlightColor = resolvedWordColor;
+                        }
+                    }
+                    settingsRef.current = updated;
+                    setSettings(updated);
+
+                    const effectiveScopeMode = isWirdMode ? 'wird' : localIsMemorizationMode ? 'memorization' : readingMode;
+                    const orient = isLandscapeRef.current ? 'h' : 'v';
+                    const scopedSettingsKey = `quran_settings_modern_${effectiveScopeMode}_${orient}`;
+
+                    if (!isWirdMode && !localIsMemorizationMode) {
+                        if (readingMode === 'madinah') {
+                            saveMadinahSettings(updated, { markCustomColors: true, isLandscape: isLandscapeRef.current });
                         } else {
+                            localStorage.setItem(scopedSettingsKey, JSON.stringify(updated));
                             localStorage.setItem('quran_settings' + themeSuffix, JSON.stringify(updated));
-                            window.dispatchEvent(new Event('settings-change'));
+                            const cluster = getClusterForLanguage(language);
+                            syncClusterSettings(cluster, updated, isLandscapeRef.current, { markCustomColors: true, readingMode });
                         }
-                        return updated;
-                    });
+                    } else {
+                        localStorage.setItem(scopedSettingsKey, JSON.stringify(updated));
+                        localStorage.setItem('quran_settings' + themeSuffix, JSON.stringify(updated));
+                        if (isNightMode) {
+                            localStorage.setItem(`quran_settings_${effectiveScopeMode}_night_colors_custom_${orient}`, 'true');
+                        } else {
+                            localStorage.setItem(`quran_settings_${effectiveScopeMode}_colors_custom_${orient}`, 'true');
+                        }
+                        window.dispatchEvent(new Event('settings-change'));
+                    }
+
                     if (fieldChanged === 'textColor') {
                         showToast(isEn ? 'Text color updated' : 'تم تغيير لون النص');
                     } else if (fieldChanged === 'bgColor') {
                         showToast(isEn ? 'Background color updated' : 'تم تغيير لون الخلفية');
                     } else if (fieldChanged === 'highlightTextColor') {
-                        const propRes = newSettings.highlightTextColor
-                            ? senseAndPropagateColorChoice('custom_color', newSettings.highlightTextColor)
-                            : { propagated: false, variant: null };
-                        if (propRes.propagated && propRes.variant) {
-                            showToast(
-                                isEn
-                                    ? `Highlight updated • Synced (${getVariantDisplayName(propRes.variant, true)}) across app`
-                                    : `تم تغيير التحديد وتعميم الطابع (${getVariantDisplayName(propRes.variant, false)})`
-                            );
-                        } else {
-                            showToast(isEn ? 'Highlight color updated' : 'تم تغيير لون التحديد');
-                        }
+                        showToast(isEn ? 'Highlight color updated' : 'تم تغيير لون التحديد');
                     }
                 }}
                 renderCheckerboard={renderCheckerboard}

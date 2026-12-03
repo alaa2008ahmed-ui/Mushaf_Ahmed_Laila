@@ -3,6 +3,8 @@ import { HARAM_DIMENSIONS } from '../../../data/worshipAndHistory/masjidHaram3DD
 import { createSaudiRibbedDome } from '../masjidHaramArchitecture';
 import { getMasaFloorSlabY } from './typesAndPaths';
 import type { HaramSceneContext } from './materialsAndContext';
+import { buildMaqamIbrahimModel } from './maqamIbrahimBuilder';
+import { StaticMergeAccumulator } from '../threePerformanceOptimizer';
 
 export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const {
@@ -28,6 +30,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
       domeMat,
       canopyMat,
       roofMatStandard,
+      roofMatAccent,
     },
     archCtx,
     createPointedArchBayGeometry,
@@ -42,49 +45,43 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const exteriorGroup = new THREE.Group();
   root.add(exteriorGroup);
 
-  // Outer Marble Plaza Platform (clean architectural plinth — everything outside deleted)
-  const plazaGeo = track(new THREE.BoxGeometry(238, 0.5, 296));
+  // Outer Marble Plaza Platform (clean architectural plinth extended north for 3rd Expansion)
+  const plazaGeo = track(new THREE.BoxGeometry(238, 0.5, 314));
   const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
-  plazaMesh.position.set(6, -0.25, -18);
+  plazaMesh.position.set(6, -0.25, -27);
   plazaMesh.receiveShadow = !isSoftwareGl;
   exteriorGroup.add(plazaMesh);
 
   // Stepped Granite & White Marble Base Podium Skirt
   const plinthUpper = new THREE.Mesh(
-    track(new THREE.BoxGeometry(241, 0.9, 299)),
+    track(new THREE.BoxGeometry(241, 0.9, 317)),
     whiteMarbleMat
   );
-  plinthUpper.position.set(6, -0.95, -18);
+  plinthUpper.position.set(6, -0.95, -27);
   exteriorGroup.add(plinthUpper);
 
   const plinthLower = new THREE.Mesh(
-    track(new THREE.BoxGeometry(246, 1.4, 304)),
+    track(new THREE.BoxGeometry(246, 1.4, 322)),
     darkMarbleMat
   );
-  plinthLower.position.set(6, -2.1, -18);
+  plinthLower.position.set(6, -2.1, -27);
   exteriorGroup.add(plinthLower);
 
   // Perimeter Plaza Balustrade Walls (segmented around plaza borders with entrance staircases)
   const plazaMinX = -113;
   const plazaMaxX = 125;
-  const plazaMinZ = -166;
+  const plazaMinZ = -184;
   const plazaMaxZ = 130;
 
+  const plazaBorderMerge = new StaticMergeAccumulator();
   const addPlazaWallRail = (x1: number, z1: number, x2: number, z2: number) => {
     const len = Math.hypot(x2 - x1, z2 - z1);
     if (len < 1) return;
     const cx = (x1 + x2) / 2;
     const cz = (z1 + z2) / 2;
     const ang = Math.atan2(x2 - x1, z2 - z1);
-    const rail = new THREE.Mesh(track(new THREE.BoxGeometry(0.9, 1.15, len)), stoneMat);
-    rail.position.set(cx, 0.57, cz);
-    rail.rotation.y = ang;
-    exteriorGroup.add(rail);
-
-    const coping = new THREE.Mesh(track(new THREE.BoxGeometry(1.15, 0.22, len + 0.2)), whiteMarbleMat);
-    coping.position.set(cx, 1.22, cz);
-    coping.rotation.y = ang;
-    exteriorGroup.add(coping);
+    plazaBorderMerge.addBox(stoneMat, 0.9, 1.15, len, cx, 0.57, cz, 0, ang, 0);
+    plazaBorderMerge.addBox(whiteMarbleMat, 1.15, 0.22, len + 0.2, cx, 1.22, cz, 0, ang, 0);
   };
 
   // South Plaza Border with wide central staircase opening
@@ -102,25 +99,31 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
 
   // Plaza Access Staircases at the 4 main outer approaches
   const addPlazaStairs = (cx: number, cz: number, rotY: number, width: number) => {
-    const stairGroup = new THREE.Group();
-    stairGroup.position.set(cx, 0, cz);
-    stairGroup.rotation.y = rotY;
+    const sinR = Math.sin(rotY);
+    const cosR = Math.cos(rotY);
     for (let s = 0; s < 4; s++) {
-      const step = new THREE.Mesh(
-        track(new THREE.BoxGeometry(width, 0.42, 1.2)),
-        s % 2 === 0 ? whiteMarbleMat : stoneMat
+      const lz = s * 1.15;
+      plazaBorderMerge.addBox(
+        s % 2 === 0 ? whiteMarbleMat : stoneMat,
+        width,
+        0.42,
+        1.2,
+        cx + sinR * lz,
+        -0.22 - s * 0.42,
+        cz + cosR * lz,
+        0,
+        rotY,
+        0
       );
-      step.position.set(0, -0.22 - s * 0.42, s * 1.15);
-      stairGroup.add(step);
     }
-    exteriorGroup.add(stairGroup);
   };
   addPlazaStairs(0, plazaMaxZ + 0.6, 0, 44);
   addPlazaStairs(0, plazaMinZ - 0.6, Math.PI, 48);
   addPlazaStairs(plazaMinX - 0.6, 18, -Math.PI / 2, 52);
   addPlazaStairs(plazaMaxX + 0.6, 0, Math.PI / 2, 40);
+  plazaBorderMerge.buildIntoGroup(exteriorGroup, track);
 
-  // Detailed Makkah Courtyard Shading Umbrellas (Composite pole + rib arms + pitched canopy + night lantern)
+  // Detailed Makkah Courtyard Shading Umbrellas (positioned clear of bridges & Tahallul zones)
   const umbrellaPositions: Array<[number, number]> = [
     // South Plaza
     [-46, 84], [-26, 84], [24, 84], [46, 84],
@@ -129,18 +132,18 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     [-86, -24], [-86, 4], [-86, 42],
     // East Plaza
     [104, -36], [104, 0], [104, 36],
-    // North 3rd Expansion Plaza
-    [-46, -138], [-20, -138], [20, -138], [46, -138],
+    // North Forecourt & Outer Gate 100 Plaza
+    [36, -114], [-46, -167], [-18, -167], [18, -167], [46, -167],
   ];
   const umbBaseGeo = track(new THREE.CylinderGeometry(1.15, 1.4, 1.2, 8));
   const umbMastGeo = track(new THREE.CylinderGeometry(0.32, 0.42, 10.6, 8));
   const umbCanopyGeo = track(new THREE.ConeGeometry(6.4, 1.6, 4, 1, true));
   const umbCapGeo = track(new THREE.ConeGeometry(0.65, 1.1, 4));
 
-  const umbBaseInst = new THREE.InstancedMesh(umbBaseGeo, whiteMarbleMat, umbrellaPositions.length);
-  const umbMastInst = new THREE.InstancedMesh(umbMastGeo, stoneMat, umbrellaPositions.length);
-  const umbCanopyInst = new THREE.InstancedMesh(umbCanopyGeo, canopyMat, umbrellaPositions.length);
-  const umbCapInst = new THREE.InstancedMesh(umbCapGeo, goldMat, umbrellaPositions.length);
+  const umbBaseInst = track(new THREE.InstancedMesh(umbBaseGeo, whiteMarbleMat, umbrellaPositions.length));
+  const umbMastInst = track(new THREE.InstancedMesh(umbMastGeo, stoneMat, umbrellaPositions.length));
+  const umbCanopyInst = track(new THREE.InstancedMesh(umbCanopyGeo, canopyMat, umbrellaPositions.length));
+  const umbCapInst = track(new THREE.InstancedMesh(umbCapGeo, goldMat, umbrellaPositions.length));
 
   umbrellaPositions.forEach(([x, z], idx) => {
     _dummy.position.set(x, 0.6, z);
@@ -175,13 +178,13 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     [-68, 92], [-14, 108], [14, 108], [68, 92],
     [-96, -54], [-96, -12], [-96, 28], [-96, 68],
     [112, -56], [112, -18], [112, 18], [112, 56],
-    [-68, -148], [-32, -148], [32, -148], [68, -148],
-    [-82, -110], [82, -110],
+    [-68, -166], [-32, -166], [32, -166], [68, -166],
+    [-46, -124], [46, -124],
   ];
   const lampPoleGeo = track(new THREE.CylinderGeometry(0.16, 0.26, 7.6, 8));
   const lampHeadGeo = track(new THREE.SphereGeometry(0.58, 10, 8));
-  const lampPoleInst = new THREE.InstancedMesh(lampPoleGeo, bronzeMat, plazaLampCoords.length);
-  const lampHeadInst = new THREE.InstancedMesh(lampHeadGeo, lampGlowMat, plazaLampCoords.length);
+  const lampPoleInst = track(new THREE.InstancedMesh(lampPoleGeo, bronzeMat, plazaLampCoords.length));
+  const lampHeadInst = track(new THREE.InstancedMesh(lampHeadGeo, lampGlowMat, plazaLampCoords.length));
   plazaLampCoords.forEach(([lx, lz], idx) => {
     _dummy.position.set(lx, 3.8, lz);
     _dummy.rotation.set(0, 0, 0);
@@ -217,7 +220,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   };
   addEscalatorPavilion(-74, 68, Math.PI / 5);
   addEscalatorPavilion(91, 82, -Math.PI / 6);
-  addEscalatorPavilion(-84, -74, Math.PI / 2);
+  addEscalatorPavilion(-94, -64, Math.PI / 2);
   addEscalatorPavilion(96, -94, Math.PI / 2);
 
   // =========================================================================
@@ -274,8 +277,8 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     tieRingCoords.push([kw / 2 + 0.42, 0.42, i * 1.25, Math.PI / 2]);
     tieRingCoords.push([-kw / 2 - 0.42, 0.42, i * 1.25, -Math.PI / 2]);
   }
-  const tieRingInst = new THREE.InstancedMesh(tieRingGeo, goldMat, tieRingCoords.length);
-  const tiePlateInst = new THREE.InstancedMesh(tiePlateGeo, bronzeMat, tieRingCoords.length);
+  const tieRingInst = track(new THREE.InstancedMesh(tieRingGeo, goldMat, tieRingCoords.length));
+  const tiePlateInst = track(new THREE.InstancedMesh(tiePlateGeo, bronzeMat, tieRingCoords.length));
   tieRingCoords.forEach(([tx, ty, tz, ry], idx) => {
     _dummy.position.set(tx, ty, tz);
     _dummy.rotation.set(0.25, ry, 0);
@@ -512,37 +515,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   // =========================================================================
   // 3. MAQAM IBRAHIM, ZAMZAM STATIONS & MATAF DETAILS
   // =========================================================================
-  const maqamGroup = new THREE.Group();
-  maqamGroup.position.set(11.5, 0, -0.6);
-  root.add(maqamGroup);
-
-  const mqPlinth = new THREE.Mesh(track(new THREE.CylinderGeometry(1.75, 1.95, 0.22, 16)), whiteMarbleMat);
-  mqPlinth.position.y = 0.11;
-  const mqBase = new THREE.Mesh(track(new THREE.CylinderGeometry(1.15, 1.35, 0.36, 8)), whiteMarbleMat);
-  mqBase.position.y = 0.38;
-  const mqMid = new THREE.Mesh(track(new THREE.CylinderGeometry(0.76, 0.86, 1.18, 8)), goldMat);
-  mqMid.position.y = 1.12;
-  const mqGlass = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.62, 0.62, 1.0, 12)),
-    track(
-      new THREE.MeshStandardMaterial({
-        color: 0xe6f7ff,
-        roughness: 0.08,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.55,
-      })
-    )
-  );
-  mqGlass.position.y = 2.05;
-  const mqDome = new THREE.Mesh(
-    track(new THREE.SphereGeometry(0.7, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2)),
-    goldMat
-  );
-  mqDome.position.y = 2.55;
-  const mqFinial = new THREE.Mesh(track(new THREE.ConeGeometry(0.12, 0.55, 8)), goldMat);
-  mqFinial.position.y = 3.4;
-  maqamGroup.add(mqPlinth, mqBase, mqMid, mqGlass, mqDome, mqFinial);
+  buildMaqamIbrahimModel(ctx);
 
   // Imam Prayer Niche & Minbar near South Mataf Edge + Imam Prayer Carpet
   const mihrabGroup = new THREE.Group();
@@ -691,7 +664,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     }
     curbCoords.push([Math.cos(ang) * 42.3, Math.sin(ang) * 42.3, -ang + Math.PI / 2]);
   }
-  const curbInst = new THREE.InstancedMesh(curbGeo, whiteMarbleMat, curbCoords.length);
+  const curbInst = track(new THREE.InstancedMesh(curbGeo, whiteMarbleMat, curbCoords.length));
   curbCoords.forEach(([cx, cz, ry], idx) => {
     _dummy.position.set(cx, 0.45, cz);
     _dummy.rotation.set(0, ry, 0);
@@ -709,10 +682,11 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     const count = 48 + rIdx * 8;
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2;
-      if (Math.abs(ang) < 0.52) continue; // Open to Mas'a
-      if (Math.abs(ang + Math.PI / 2) < 0.44) continue; // Open to 3rd Expansion
-      if (isNearGateAngle(ang)) continue;
-      pillarPositions.push([Math.cos(ang) * radius, Math.sin(ang) * radius, ang]);
+      const normAng = Math.atan2(Math.sin(ang), Math.cos(ang));
+      if (Math.abs(normAng) < 0.52) continue; // Open to Mas'a
+      if (Math.abs(normAng + Math.PI / 2) < 0.44) continue; // Open to 3rd Expansion
+      if (isNearGateAngle(normAng)) continue;
+      pillarPositions.push([Math.cos(normAng) * radius, Math.sin(normAng) * radius, normAng]);
     }
   });
 
@@ -724,12 +698,12 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const colCapGeo = track(new THREE.CylinderGeometry(0.92, 0.56, 0.85, 8));
   const colAbacusGeo = track(new THREE.BoxGeometry(1.72, 0.28, 1.72));
 
-  const colBaseInst = new THREE.InstancedMesh(colBaseGeo, whiteMarbleMat, pillarPositions.length);
-  const colDadoInst = new THREE.InstancedMesh(colDadoGeo, warmGraniteMat, pillarPositions.length);
-  const colShaftInst = new THREE.InstancedMesh(colShaftGeo, stoneMat, pillarPositions.length);
-  const colNeckInst = new THREE.InstancedMesh(colNeckGeo, goldMat, pillarPositions.length);
-  const colCapInst = new THREE.InstancedMesh(colCapGeo, goldMat, pillarPositions.length);
-  const colAbacusInst = new THREE.InstancedMesh(colAbacusGeo, whiteMarbleMat, pillarPositions.length);
+  const colBaseInst = track(new THREE.InstancedMesh(colBaseGeo, whiteMarbleMat, pillarPositions.length));
+  const colDadoInst = track(new THREE.InstancedMesh(colDadoGeo, warmGraniteMat, pillarPositions.length));
+  const colShaftInst = track(new THREE.InstancedMesh(colShaftGeo, stoneMat, pillarPositions.length));
+  const colNeckInst = track(new THREE.InstancedMesh(colNeckGeo, goldMat, pillarPositions.length));
+  const colCapInst = track(new THREE.InstancedMesh(colCapGeo, goldMat, pillarPositions.length));
+  const colAbacusInst = track(new THREE.InstancedMesh(colAbacusGeo, whiteMarbleMat, pillarPositions.length));
   colShaftInst.castShadow = !isSoftwareGl;
   colShaftInst.receiveShadow = !isSoftwareGl;
 
@@ -818,19 +792,27 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const innerRingCount = 48;
   for (let i = 0; i < innerRingCount; i++) {
     const ang = ((i + 0.5) / innerRingCount) * Math.PI * 2;
-    if (Math.abs(ang) < 0.5 || Math.abs(ang + Math.PI / 2) < 0.42) continue;
-    if (isNearGateAngle(ang, 0.055)) continue;
-    innerArchCoords.push([Math.cos(ang) * 43.2, Math.sin(ang) * 43.2, -ang + Math.PI / 2]);
+    const normAng = Math.atan2(Math.sin(ang), Math.cos(ang));
+    if (Math.abs(normAng) < 0.5 || Math.abs(normAng + Math.PI / 2) < 0.42) continue;
+    if (isNearGateAngle(normAng, 0.095, true)) continue;
+    innerArchCoords.push([Math.cos(normAng) * 43.2, Math.sin(normAng) * 43.2, -normAng + Math.PI / 2]);
   }
   const groundArchBayGeo = createPointedArchBayGeometry(5.68, 6.2, 4.1, 3.3, 5.35, 0.92);
   const upperArchBayGeo = createPointedArchBayGeometry(5.68, 5.5, 3.85, 2.8, 4.65, 0.86);
   const archCorniceGeo = track(new THREE.BoxGeometry(5.76, 0.28, 1.08));
 
-  const groundArchInst = new THREE.InstancedMesh(groundArchBayGeo, stoneMat, innerArchCoords.length);
-  const upperArchInst = new THREE.InstancedMesh(upperArchBayGeo, stoneMat, innerArchCoords.length);
-  const archCorniceInst = new THREE.InstancedMesh(archCorniceGeo, goldMat, innerArchCoords.length * 2);
+  const groundArchInst = track(new THREE.InstancedMesh(groundArchBayGeo, stoneMat, innerArchCoords.length));
+  const upperArchInst = track(new THREE.InstancedMesh(upperArchBayGeo, stoneMat, innerArchCoords.length));
+  const archCorniceInst = track(new THREE.InstancedMesh(archCorniceGeo, goldMat, innerArchCoords.length * 2));
 
   innerArchCoords.forEach(([ax, az, ry], idx) => {
+    const cosR = Math.cos(ry);
+    const sinR = Math.sin(ry);
+    ctx.layout.archPierObbs.push(
+      { cx: ax - 2.445 * cosR, cz: az + 2.445 * sinR, halfW: 0.42, halfD: 0.48, rotY: ry },
+      { cx: ax + 2.445 * cosR, cz: az - 2.445 * sinR, halfW: 0.42, halfD: 0.48, rotY: ry }
+    );
+
     _dummy.position.set(ax, 0, az);
     _dummy.rotation.set(0, ry, 0);
     _dummy.scale.set(1, 1, 1);
@@ -860,15 +842,23 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const midRingCount = 54;
   for (let i = 0; i < midRingCount; i++) {
     const ang = ((i + 0.5) / midRingCount) * Math.PI * 2;
-    if (Math.abs(ang) < 0.52 || Math.abs(ang + Math.PI / 2) < 0.44) continue;
-    if (isNearGateAngle(ang, 0.06)) continue;
-    midArchCoords.push([Math.cos(ang) * 52.5, Math.sin(ang) * 52.5, -ang + Math.PI / 2]);
+    const normAng = Math.atan2(Math.sin(ang), Math.cos(ang));
+    if (Math.abs(normAng) < 0.52 || Math.abs(normAng + Math.PI / 2) < 0.44) continue;
+    if (isNearGateAngle(normAng, 0.095, true)) continue;
+    midArchCoords.push([Math.cos(normAng) * 52.5, Math.sin(normAng) * 52.5, -normAng + Math.PI / 2]);
   }
   const midGroundArchGeo = createPointedArchBayGeometry(6.15, 6.2, 4.45, 3.4, 5.4, 0.85);
   const midUpperArchGeo = createPointedArchBayGeometry(6.15, 5.5, 4.2, 2.8, 4.7, 0.8);
-  const midGroundArchInst = new THREE.InstancedMesh(midGroundArchGeo, stoneMat, midArchCoords.length);
-  const midUpperArchInst = new THREE.InstancedMesh(midUpperArchGeo, stoneMat, midArchCoords.length);
+  const midGroundArchInst = track(new THREE.InstancedMesh(midGroundArchGeo, stoneMat, midArchCoords.length));
+  const midUpperArchInst = track(new THREE.InstancedMesh(midUpperArchGeo, stoneMat, midArchCoords.length));
   midArchCoords.forEach(([ax, az, ry], idx) => {
+    const cosR = Math.cos(ry);
+    const sinR = Math.sin(ry);
+    ctx.layout.archPierObbs.push(
+      { cx: ax - 2.65 * cosR, cz: az + 2.65 * sinR, halfW: 0.45, halfD: 0.45, rotY: ry },
+      { cx: ax + 2.65 * cosR, cz: az - 2.65 * sinR, halfW: 0.45, halfD: 0.45, rotY: ry }
+    );
+
     _dummy.position.set(ax, 0, az);
     _dummy.rotation.set(0, ry, 0);
     _dummy.scale.set(1, 1, 1);
@@ -885,35 +875,95 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   midUpperArchInst.computeBoundingSphere();
   matafGroup.add(midGroundArchInst, midUpperArchInst);
 
-  // 2nd-Floor Mezzanine Slab & Balustrade inside Riwaq (y = 6.2)
-  const mezzFloorShape = new THREE.Shape();
-  mezzFloorShape.absarc(0, 0, 61.5, -0.45, Math.PI * 1.42, false);
-  mezzFloorShape.absarc(0, 0, 44.6, Math.PI * 1.42, -0.45, true);
-  mezzFloorShape.closePath();
-  const mezzFloorGeo = track(new THREE.ExtrudeGeometry(mezzFloorShape, { depth: 0.45, bevelEnabled: false }));
-  mezzFloorGeo.rotateX(Math.PI / 2);
-  const mezzFloor = new THREE.Mesh(mezzFloorGeo, whiteMarbleMat);
-  mezzFloor.position.y = 6.2;
-  lowerRoofMeshes.push(mezzFloor);
-  roofMeshes.push(mezzFloor);
-  matafGroup.add(mezzFloor);
+  // 2nd-Floor Mezzanine Slabs & Balustrades inside Riwaq (y = 6.2), split around East Mas'a & North Expansion openings
+  const mezzSegments: Array<[number, number]> = [
+    [0.52, Math.PI * 2 - 2.02], // South, West, and North-West gallery crescent
+    [Math.PI * 2 - 1.12, Math.PI * 2 - 0.52], // North-East gallery crescent
+  ];
+  const mezzEndRailGeo = track(new THREE.CylinderGeometry(0.18, 0.18, 16.9, 6));
+  const mezzEndPostGeo = track(new THREE.CylinderGeometry(0.22, 0.24, 0.9, 6));
+  mezzSegments.forEach(([startAng, endAng]) => {
+    const segShape = new THREE.Shape();
+    segShape.absarc(0, 0, 61.5, startAng, endAng, false);
+    segShape.absarc(0, 0, 44.6, endAng, startAng, true);
+    segShape.closePath();
+    const segGeo = track(new THREE.ExtrudeGeometry(segShape, { depth: 0.45, bevelEnabled: false }));
+    segGeo.rotateX(Math.PI / 2);
+    const segMesh = new THREE.Mesh(segGeo, whiteMarbleMat);
+    segMesh.position.y = 6.2;
+    lowerRoofMeshes.push(segMesh);
+    roofMeshes.push(segMesh);
+    matafGroup.add(segMesh);
 
-  // Mezzanine Inner Balustrade Railing & Roof Parapet Railing facing Mataf
-  const mezzRailGeo = track(new THREE.TorusGeometry(44.6, 0.24, 6, 64, Math.PI * 1.72));
-  const mezzRail = new THREE.Mesh(mezzRailGeo, whiteMarbleMat);
-  mezzRail.rotation.x = Math.PI / 2;
-  mezzRail.rotation.z = 0.45;
-  mezzRail.position.y = 7.05;
-  lowerRoofMeshes.push(mezzRail);
-  matafGroup.add(mezzRail);
+    const railGeo = track(new THREE.TorusGeometry(44.6, 0.24, 6, 48, endAng - startAng));
+    const railMesh = new THREE.Mesh(railGeo, whiteMarbleMat);
+    railMesh.rotation.x = Math.PI / 2;
+    railMesh.rotation.z = startAng;
+    railMesh.position.y = 7.05;
+    lowerRoofMeshes.push(railMesh);
+    matafGroup.add(railMesh);
+
+    [startAng, endAng].forEach((edgeAng) => {
+      const cosE = Math.cos(edgeAng);
+      const sinE = Math.sin(edgeAng);
+      const endRail = new THREE.Mesh(mezzEndRailGeo, whiteMarbleMat);
+      endRail.position.set(cosE * 53.05, 7.05, sinE * 53.05);
+      endRail.rotation.order = 'YXZ';
+      endRail.rotation.y = -edgeAng + Math.PI / 2;
+      endRail.rotation.x = Math.PI / 2;
+
+      const endPost = new THREE.Mesh(mezzEndPostGeo, whiteMarbleMat);
+      endPost.position.set(cosE * 44.6, 6.62, sinE * 44.6);
+
+      lowerRoofMeshes.push(endRail, endPost);
+      matafGroup.add(endRail, endPost);
+    });
+  });
+
+  // Faceted Crescent/Octagonal Mataf Roof Inner Opening Polygon (in Shape XZ where Y_shape = -Z_world)
+  const MATAF_FACET_VERTS: ReadonlyArray<[number, number]> = [
+    [41.8, 13.0],
+    [35.5, 25.5],
+    [19.0, 42.4],
+    [-15.0, 42.4],
+    [-31.5, 31.5],
+    [-43.6, 14.0],
+    [-43.6, -11.0],
+    [-36.5, -26.0],
+    [-18.0, -42.4],
+    [14.0, -42.4],
+    [29.0, -32.0],
+    [41.8, -13.0],
+  ];
+
+  const roofInnerParapetShape = new THREE.Shape();
+  MATAF_FACET_VERTS.forEach(([vx, vy], idx) => {
+    const scaleOut = 1.016;
+    if (idx === 0) roofInnerParapetShape.moveTo(vx * scaleOut, vy * scaleOut);
+    else roofInnerParapetShape.lineTo(vx * scaleOut, vy * scaleOut);
+  });
+  roofInnerParapetShape.closePath();
+  const roofInnerParapetHole = new THREE.Path();
+  for (let idx = MATAF_FACET_VERTS.length - 1; idx >= 0; idx--) {
+    const [vx, vy] = MATAF_FACET_VERTS[idx];
+    if (idx === MATAF_FACET_VERTS.length - 1) roofInnerParapetHole.moveTo(vx, vy);
+    else roofInnerParapetHole.lineTo(vx, vy);
+  }
+  roofInnerParapetHole.closePath();
+  roofInnerParapetShape.holes.push(roofInnerParapetHole);
 
   const roofInnerParapet = new THREE.Mesh(
-    track(new THREE.TorusGeometry(42.4, 0.32, 6, 64, Math.PI * 1.72)),
+    track(
+      new THREE.ExtrudeGeometry(roofInnerParapetShape, {
+        depth: 0.95,
+        bevelEnabled: false,
+      })
+    ),
     whiteMarbleMat
   );
-  roofInnerParapet.rotation.x = Math.PI / 2;
-  roofInnerParapet.rotation.z = 0.45;
-  roofInnerParapet.position.y = HARAM_DIMENSIONS.riwaqHeight + 0.9;
+  roofInnerParapet.rotation.x = -Math.PI / 2;
+  roofInnerParapet.position.y = HARAM_DIMENSIONS.riwaqHeight;
+  roofInnerParapet.castShadow = !isSoftwareGl;
   lowerRoofMeshes.push(roofInnerParapet);
   matafGroup.add(roofInnerParapet);
 
@@ -962,13 +1012,13 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const wallCorniceGeo = track(new THREE.BoxGeometry(baseBayW + 0.06, 0.45, 1.65));
   const wallMerlonGeo = track(new THREE.BoxGeometry(1.1, 1.15, 0.85));
 
-  const wallBodyInst = new THREE.InstancedMesh(wallBodyGeo, stoneMat, wallBayCoords.length);
-  const wallDadoInst = new THREE.InstancedMesh(wallDadoGeo, warmGraniteMat, wallBayCoords.length);
-  const wallWinInst = new THREE.InstancedMesh(wallWinGeo, mashrabiyaMat, wallBayCoords.length);
-  const wallWinFrameInst = new THREE.InstancedMesh(wallWinFrameGeo, whiteMarbleMat, wallBayCoords.length);
-  const wallWinSillInst = new THREE.InstancedMesh(wallWinSillGeo, goldMat, wallBayCoords.length);
-  const wallCorniceInst = new THREE.InstancedMesh(wallCorniceGeo, whiteMarbleMat, wallBayCoords.length);
-  const wallMerlonInst = new THREE.InstancedMesh(wallMerlonGeo, whiteMarbleMat, wallBayCoords.length * 3);
+  const wallBodyInst = track(new THREE.InstancedMesh(wallBodyGeo, stoneMat, wallBayCoords.length));
+  const wallDadoInst = track(new THREE.InstancedMesh(wallDadoGeo, warmGraniteMat, wallBayCoords.length));
+  const wallWinInst = track(new THREE.InstancedMesh(wallWinGeo, mashrabiyaMat, wallBayCoords.length));
+  const wallWinFrameInst = track(new THREE.InstancedMesh(wallWinFrameGeo, whiteMarbleMat, wallBayCoords.length));
+  const wallWinSillInst = track(new THREE.InstancedMesh(wallWinSillGeo, goldMat, wallBayCoords.length));
+  const wallCorniceInst = track(new THREE.InstancedMesh(wallCorniceGeo, whiteMarbleMat, wallBayCoords.length));
+  const wallMerlonInst = track(new THREE.InstancedMesh(wallMerlonGeo, whiteMarbleMat, wallBayCoords.length * 3));
 
   wallBayCoords.forEach(([wx, wz, ry, bayW], idx) => {
     const sx = bayW / baseBayW;
@@ -1025,13 +1075,14 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const chandelierCoords: Array<[number, number, number]> = [];
   for (let i = 0; i < 28; i++) {
     const ang = (i / 28) * Math.PI * 2;
-    if (Math.abs(ang) < 0.5 || Math.abs(ang + Math.PI / 2) < 0.44) continue;
-    chandelierCoords.push([Math.cos(ang) * 47.5, 4.6, Math.sin(ang) * 47.5]);
+    const normAng = Math.atan2(Math.sin(ang), Math.cos(ang));
+    if (Math.abs(normAng) < 0.5 || Math.abs(normAng + Math.PI / 2) < 0.44) continue;
+    chandelierCoords.push([Math.cos(normAng) * 47.5, 4.6, Math.sin(normAng) * 47.5]);
   }
   const chandRingGeo = track(new THREE.TorusGeometry(1.1, 0.12, 6, 16));
   const chandCoreGeo = track(new THREE.SphereGeometry(0.42, 8, 8));
-  const chandRingInst = new THREE.InstancedMesh(chandRingGeo, goldMat, chandelierCoords.length);
-  const chandCoreInst = new THREE.InstancedMesh(chandCoreGeo, lampGlowMat, chandelierCoords.length);
+  const chandRingInst = track(new THREE.InstancedMesh(chandRingGeo, goldMat, chandelierCoords.length));
+  const chandCoreInst = track(new THREE.InstancedMesh(chandCoreGeo, lampGlowMat, chandelierCoords.length));
   chandelierCoords.forEach(([cx, cy, cz], idx) => {
     _dummy.position.set(cx, cy, cz);
     _dummy.rotation.set(Math.PI / 2, 0, 0);
@@ -1051,7 +1102,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   matafGroup.add(chandRingInst, chandCoreInst);
 
   // =========================================================================
-  // 4A. TIER 1: COMPLETE 360° OTTOMAN / ABBASID RIWAQ ROOF + DOUBLE DOME RINGS
+  // 4A. TIER 1: FACETED-CRESCENT RIWAQ ROOF DECK (CLEAN REALISTIC TOP SURFACE)
   // =========================================================================
   const riwaqEastAng = 0.58; // ~33.2°
   const riwaqJoinX = Math.cos(riwaqEastAng) * 55.0; // 46.02
@@ -1064,7 +1115,12 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   riwaqRoofShape.closePath();
 
   const riwaqInnerHole = new THREE.Path();
-  riwaqInnerHole.absarc(0, 0, 42.4, 0, Math.PI * 2, true);
+  for (let idx = MATAF_FACET_VERTS.length - 1; idx >= 0; idx--) {
+    const [vx, vy] = MATAF_FACET_VERTS[idx];
+    if (idx === MATAF_FACET_VERTS.length - 1) riwaqInnerHole.moveTo(vx, vy);
+    else riwaqInnerHole.lineTo(vx, vy);
+  }
+  riwaqInnerHole.closePath();
   riwaqRoofShape.holes.push(riwaqInnerHole);
 
   const riwaqRoofGeo = track(
@@ -1075,63 +1131,29 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     })
   );
   riwaqRoofGeo.rotateX(-Math.PI / 2);
-  const riwaqRoof = new THREE.Mesh(riwaqRoofGeo, roofMatStandard);
+  const riwaqRoof = new THREE.Mesh(riwaqRoofGeo, roofMatAccent);
   riwaqRoof.position.y = 10.5;
+  riwaqRoof.castShadow = !isSoftwareGl;
+  riwaqRoof.receiveShadow = !isSoftwareGl;
   lowerRoofMeshes.push(riwaqRoof);
   roofMeshes.push(riwaqRoof);
   matafGroup.add(riwaqRoof);
 
-  // Double Concentric Rings of Authentic White Ottoman Domes + Collars + Golden Finials
-  const ottoCollarGeo = track(new THREE.CylinderGeometry(2.05, 2.15, 0.5, 12));
-  const ottoDomeGeo = track(new THREE.SphereGeometry(2.02, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2));
-  const ottoSpireGeo = track(new THREE.ConeGeometry(0.14, 0.85, 8));
-
-  const ottoDomeCoords: Array<[number, number]> = [];
-  for (let i = 0; i < 44; i++) {
-    const a = (i / 44) * Math.PI * 2;
-    ottoDomeCoords.push([Math.cos(a) * 45.8, Math.sin(a) * 45.8]);
-  }
-  for (let i = 0; i < 50; i++) {
-    const a = ((i + 0.5) / 50) * Math.PI * 2;
-    ottoDomeCoords.push([Math.cos(a) * 51.4, Math.sin(a) * 51.4]);
-  }
-  [-19, -11.5, -4, 4, 11.5, 19].forEach((ez) => {
-    ottoDomeCoords.push([56.2, ez]);
-  });
-
-  const ottoCollarInst = new THREE.InstancedMesh(ottoCollarGeo, whiteMarbleMat, ottoDomeCoords.length);
-  const ottoDomeInst = new THREE.InstancedMesh(ottoDomeGeo, domeMat, ottoDomeCoords.length);
-  const ottoSpireInst = new THREE.InstancedMesh(ottoSpireGeo, goldMat, ottoDomeCoords.length);
-  ottoDomeCoords.forEach(([dx, dz], idx) => {
-    _dummy.position.set(dx, 11.72, dz);
-    _dummy.rotation.set(0, 0, 0);
-    _dummy.scale.set(1, 1, 1);
-    _dummy.updateMatrix();
-    ottoCollarInst.setMatrixAt(idx, _dummy.matrix);
-
-    _dummy.position.set(dx, 11.95, dz);
-    _dummy.scale.set(1, 0.9, 1);
-    _dummy.updateMatrix();
-    ottoDomeInst.setMatrixAt(idx, _dummy.matrix);
-
-    _dummy.position.set(dx, 14.15, dz);
-    _dummy.scale.set(1, 1, 1);
-    _dummy.updateMatrix();
-    ottoSpireInst.setMatrixAt(idx, _dummy.matrix);
-  });
-  [ottoCollarInst, ottoDomeInst, ottoSpireInst].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    inst.computeBoundingSphere();
-    lowerRoofMeshes.push(inst);
-    roofMeshes.push(inst);
-    matafGroup.add(inst);
-  });
-
   // =========================================================================
-  // 4B. TIER 2: UNIFIED SAUDI EXPANSION TERRACE, KING FAHD WING & SE/NE WINGS
+  // 4B. TIER 2: UNIFIED SAUDI EXPANSION TERRACE, KING FAHD WING & NW 4 DOMES
   // =========================================================================
   const fahdWingGroup = new THREE.Group();
   root.add(fahdWingGroup);
+
+  // Clean Marble Floor Paving inside the Open Western Courtyard U-bay (5)
+  const westCourtFloor = new THREE.Mesh(
+    track(new THREE.BoxGeometry(24, 0.1, 58)),
+    plazaMat
+  );
+  westCourtFloor.position.set(-67, 0.03, -30);
+  westCourtFloor.receiveShadow = !isSoftwareGl;
+  westCourtFloor.userData.ignoreCameraOcclusion = true;
+  fahdWingGroup.add(westCourtFloor);
 
   const saudiRoofShape = new THREE.Shape();
   buildOuterMosqueShape(saudiRoofShape);
@@ -1156,12 +1178,13 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   saudiRoofGeo.rotateX(-Math.PI / 2);
   const saudiRoof = new THREE.Mesh(saudiRoofGeo, roofMatStandard);
   saudiRoof.position.y = 12.55;
+  saudiRoof.castShadow = !isSoftwareGl;
   saudiRoof.receiveShadow = !isSoftwareGl;
   upperRoofMeshes.push(saudiRoof);
   roofMeshes.push(saudiRoof);
   fahdWingGroup.add(saudiRoof);
 
-  // Inner step-up white marble parapet separating Tier 1 Ottoman Riwaq (11.5m) and Tier 2 Saudi Terrace (14.0m)
+  // Inner step-up white marble parapet separating Tier 1 Riwaq (11.5m) and Tier 2 Saudi Terrace (14.0m)
   const tierStepParapet = new THREE.Mesh(
     track(new THREE.TorusGeometry(54.8, 0.34, 6, 64, Math.PI * 2 - 1.16)),
     whiteMarbleMat
@@ -1172,7 +1195,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   upperRoofMeshes.push(tierStepParapet);
   fahdWingGroup.add(tierStepParapet);
 
-  // King Fahd West Wing Outer Arched Facades
+  // King Fahd West Wing Outer Arched Facades (South wall of the Western Courtyard (5))
   buildArchedSaudiWall(fahdWingGroup, -78.0, 1.5, -78.0, 15.8, 14.0, 4.8);
   buildArchedSaudiWall(fahdWingGroup, -78.0, 32.2, -78.0, 42.5, 14.0, 5.0);
   buildArchedSaudiWall(fahdWingGroup, -75.5, -1.0, -78.0, 1.5, 14.0, 3.6);
@@ -1181,17 +1204,36 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   buildArchedSaudiWall(fahdWingGroup, -75.5, 45.0, -43.4, 45.0, 14.0, 5.3);
 
   // Interior Marble Columns & Zamzam Stations inside King Fahd Wing (clear of Gate 79 z = 24 axis)
-  [-62, -71].forEach((fx) => {
-    [7, 16, 32, 40].forEach((fz) => {
-      const fBase = new THREE.Mesh(track(new THREE.BoxGeometry(1.5, 0.6, 1.5)), whiteMarbleMat);
-      fBase.position.set(fx, 0.3, fz);
-      const fShaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.5, 0.58, 12.2, 10)), stoneMat);
-      fShaft.position.set(fx, 6.6, fz);
-      const fCap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.85, 0.52, 0.8, 8)), goldMat);
-      fCap.position.set(fx, 12.9, fz);
-      fahdWingGroup.add(fBase, fShaft, fCap);
+  {
+    const fBaseGeo = track(new THREE.BoxGeometry(1.5, 0.6, 1.5));
+    const fShaftGeo = track(new THREE.CylinderGeometry(0.5, 0.58, 12.2, 10));
+    const fCapGeo = track(new THREE.CylinderGeometry(0.85, 0.52, 0.8, 8));
+    const fBaseInst = track(new THREE.InstancedMesh(fBaseGeo, whiteMarbleMat, 8));
+    const fShaftInst = track(new THREE.InstancedMesh(fShaftGeo, stoneMat, 8));
+    const fCapInst = track(new THREE.InstancedMesh(fCapGeo, goldMat, 8));
+    _dummy.rotation.set(0, 0, 0);
+    _dummy.scale.set(1, 1, 1);
+    let fIdx = 0;
+    [-62, -71].forEach((fx) => {
+      [7, 16, 32, 40].forEach((fz) => {
+        _dummy.position.set(fx, 0.3, fz);
+        _dummy.updateMatrix();
+        fBaseInst.setMatrixAt(fIdx, _dummy.matrix);
+        _dummy.position.set(fx, 6.6, fz);
+        _dummy.updateMatrix();
+        fShaftInst.setMatrixAt(fIdx, _dummy.matrix);
+        _dummy.position.set(fx, 12.9, fz);
+        _dummy.updateMatrix();
+        fCapInst.setMatrixAt(fIdx, _dummy.matrix);
+        fIdx++;
+      });
     });
-  });
+    [fBaseInst, fShaftInst, fCapInst].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      fahdWingGroup.add(inst);
+    });
+  }
   colmanRacks.push(
     { x: -76.2, z: 7.5, rotY: Math.PI / 2, barrels: 4 },
     { x: -76.2, z: 39.5, rotY: Math.PI / 2, barrels: 4 }
@@ -1201,21 +1243,35 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     { x: -76.2, z: 34.5, rotY: Math.PI / 2, taps: 4 }
   );
 
-  // Authentic Saudi Ribbed Domes on Octagonal Clerestory Drums crowning King Fahd Wing
+  // Signature 4 Aligned White Ottoman Domes on NW / West Terrace (matching reference visual)
   [
-    { x: -66, z: 24, r: 6.2, drumH: 2.8, ribs: 16 },
-    { x: -66, z: 8, r: 4.6, drumH: 2.1, ribs: 12 },
-    { x: -66, z: 38, r: 4.6, drumH: 2.1, ribs: 12 },
-  ].forEach(({ x, z, r, drumH, ribs }) => {
-    const d = createSaudiRibbedDome(archCtx, r, drumH, {
-      ribCount: ribs,
-      finialScale: r / 5.2,
-      sideSegments: 16,
+    [-49.5, -26.0],
+    [-51.5, -18.0],
+    [-53.0, -10.0],
+    [-54.0, -2.0],
+  ].forEach(([dx, dz]) => {
+    const d = createSaudiRibbedDome(archCtx, 2.55, 1.2, {
+      ribCount: 0,
+      finialScale: 0.42,
+      sideSegments: 18,
     });
-    d.position.set(x, 14.0, z);
+    d.position.set(dx, 14.0, dz);
+    d.traverse((c) => {
+      if ((c as THREE.Mesh).isMesh) c.castShadow = !isSoftwareGl;
+    });
     upperRoofMeshes.push(d);
     fahdWingGroup.add(d);
   });
+
+  // Subtle low stepped central roof monitor over King Fahd Axis (z = 24)
+  const fahdAxisDeck = new THREE.Mesh(
+    track(new THREE.BoxGeometry(20, 0.55, 16)),
+    roofMatAccent
+  );
+  fahdAxisDeck.position.set(-66, 14.28, 24);
+  fahdAxisDeck.receiveShadow = !isSoftwareGl;
+  upperRoofMeshes.push(fahdAxisDeck);
+  fahdWingGroup.add(fahdAxisDeck);
 
   // South-East Corner Arched Facades flanking Bab Ismail (gate-8) & Open Pointed Viewing Arcade facing Safa
   buildArchedSaudiWall(fahdWingGroup, 37.0, 57.8, 41.6, 57.8, 14.0, 4.6);
@@ -1236,20 +1292,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     seCornice.position.set(56.1, 14.18, 57.8);
     fahdWingGroup.add(seLowerArch, seUpperArch, seCornice);
   }
-
-  // Corner Ribbed Domes on Octagonal Clerestory Drums crowning SE & NE Transition Galleries
-  [
-    { x: 48.5, z: 45.5 },
-    { x: 48.5, z: -45.5 },
-  ].forEach(({ x, z }) => {
-    const cornerDome = createSaudiRibbedDome(archCtx, 4.4, 2.0, {
-      ribCount: 12,
-      finialScale: 0.85,
-      sideSegments: 12,
-    });
-    cornerDome.position.set(x, 14.0, z);
-    fahdWingGroup.add(cornerDome);
-  });
 
   // Populate shared layout & object references on context
   ctx.layout.umbrellaPositions.push(...umbrellaPositions);

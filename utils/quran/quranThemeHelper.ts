@@ -1,4 +1,4 @@
-import { THEMES, getLinkedQuranThemeForHomeVariant } from '../../components/QuranReader/constants';
+import { THEMES, getLinkedQuranThemeForHomeVariant, isLegacyThemeBgColor } from '../../components/QuranReader/constants';
 
 export type QuranLayoutMode = 'modern';
 
@@ -203,6 +203,14 @@ export function getQuranSettingsForLayout(modeSuffix: string = '_v', navParams?:
         : (parsedBase?.lockHighlightColor ? parsedBase.highlightTextColor : deepBlack.highlightText),
       theme: (hasCustomNight && nightSaved?.theme) ? nightSaved.theme : deepBlack.id,
     };
+  }
+  if (parsedBase) {
+    const hasCustomDayColors =
+      localStorage.getItem(`quran_settings_${mKey}_colors_custom_${orientKey}`) === 'true' ||
+      (mKey === 'madinah' && orient === '_v' && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
+    if (!hasCustomDayColors || !parsedBase.bgColor || isLegacyThemeBgColor(parsedBase.bgColor)) {
+      return { ...parsedBase, bgColor: '#ffffff' };
+    }
   }
   return parsedBase;
 }

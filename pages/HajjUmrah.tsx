@@ -31,8 +31,7 @@ import {
   ZoomIn,
   Copy,
   Check,
-  Share2,
-  Compass
+  Share2
 } from 'lucide-react';
 import { shareAsImage } from '../utils/share/shareAsImage';
 import { getTawafCounterState, saveTawafCounterState, subscribeTawafCounter } from '../utils/prayerAndWorship/tawafCounterStorage';
@@ -1610,10 +1609,9 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
             <div className="fixed inset-0 z-[110] bg-[#0b1220]" dir={dir}>
                 <Suspense
                     fallback={
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-[#0f172a] text-white px-6 text-center gap-3">
-                            <Compass className="w-10 h-10 text-amber-400 animate-spin" />
+                        <div className="w-full h-full flex items-center justify-center bg-[#0f172a] text-white px-6 text-center">
                             <p className="text-sm font-extrabold">
-                                {isEn ? 'Loading 3D Masjid al-Haram…' : 'جارٍ تحميل مجسم المسجد الحرام ثلاثي الأبعاد…'}
+                                {isEn ? 'Loading Masjid al-Haram…' : 'جارٍ تحميل مجسم المسجد الحرام…'}
                             </p>
                         </div>
                     }
@@ -1633,10 +1631,9 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
             <div className="fixed inset-0 z-[110] bg-[#0b1220]" dir={dir}>
                 <Suspense
                     fallback={
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-[#0f172a] text-white px-6 text-center gap-3">
-                            <Compass className="w-10 h-10 text-amber-400 animate-spin" />
+                        <div className="w-full h-full flex items-center justify-center bg-[#0f172a] text-white px-6 text-center">
                             <p className="text-sm font-extrabold">
-                                {isEn ? 'Loading 3D Umrah Tour…' : 'جارٍ تحميل الجولة المجسمة للعمرة…'}
+                                {isEn ? 'Loading Umrah Tour…' : 'جارٍ تحميل جولة العمرة…'}
                             </p>
                         </div>
                     }
@@ -1655,10 +1652,9 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
             <div className="fixed inset-0 z-[110] bg-[#0b1220]" dir={dir}>
                 <Suspense
                     fallback={
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-[#0f172a] text-white px-6 text-center gap-3">
-                            <Compass className="w-10 h-10 text-amber-400 animate-spin" />
+                        <div className="w-full h-full flex items-center justify-center bg-[#0f172a] text-white px-6 text-center">
                             <p className="text-sm font-extrabold">
-                                {isEn ? 'Loading 3D Hajj Tour…' : 'جارٍ تحميل جولة مجسمة للحج…'}
+                                {isEn ? 'Loading Hajj Tour…' : 'جارٍ تحميل جولة الحج…'}
                             </p>
                         </div>
                     }

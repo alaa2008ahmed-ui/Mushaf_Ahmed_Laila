@@ -11,7 +11,7 @@ interface HomeQuranCardProps {
   isEn: boolean;
   isNightMode: boolean;
   isBlackTheme: boolean;
-  lastReadQuran: { surah: number; surahName: string; ayah: number; page: number; juz: number };
+  lastReadQuran: { surah: number; surahName: string; ayah: number; page: number; juz: number; isExplicit?: boolean };
   currentAyahText: string;
   formatNumber: (n: number | string) => string;
   handleOpenQuranFromCard: () => void;
@@ -58,7 +58,14 @@ export const HomeQuranCard: React.FC<HomeQuranCardProps> = ({
         <button
           id="home-quran-madinah-btn"
           type="button"
-          onClick={() => onNavigate('quran', { from: 'modern_home', readingMode: 'madinah' })}
+          onClick={() => onNavigate('quran', {
+            from: 'modern_home',
+            readingMode: 'madinah',
+            surah: lastReadQuran.surah,
+            ayah: lastReadQuran.ayah,
+            page: lastReadQuran.page,
+            isExplicit: lastReadQuran.isExplicit === true,
+          })}
           className="px-4 sm:px-5 min-w-[68px] sm:min-w-[84px] py-1.5 rounded-full font-bold text-xs flex items-center justify-center shrink-0 active:scale-95 transition-all golden-3d-pill-btn cursor-pointer"
           title={isEn ? 'Madinah Mushaf (Horizontal)' : 'مصحف المدينة (أفقي)'}
         >
@@ -68,7 +75,14 @@ export const HomeQuranCard: React.FC<HomeQuranCardProps> = ({
           <button
             id="home-quran-landscape-btn"
             type="button"
-            onClick={() => onNavigate('quran-landscape', { from: 'modern_home', surah: lastReadQuran.surah, ayah: lastReadQuran.ayah, page: lastReadQuran.page, ...(isEn ? { readingMode: getResolvedEnglishQuranMode('h') } : {}) })}
+            onClick={() => onNavigate('quran-landscape', {
+              from: 'modern_home',
+              surah: lastReadQuran.surah,
+              ayah: lastReadQuran.ayah,
+              page: lastReadQuran.page,
+              isExplicit: lastReadQuran.isExplicit === true,
+              ...(isEn ? { readingMode: getResolvedEnglishQuranMode('h') } : {})
+            })}
             className="px-4 sm:px-5 min-w-[68px] sm:min-w-[84px] py-1.5 rounded-full font-bold text-xs flex items-center justify-center shrink-0 active:scale-95 transition-all golden-3d-pill-btn cursor-pointer"
             title={isEn ? 'Landscape Reading' : 'تلاوة عرضية للمصحف'}
           >

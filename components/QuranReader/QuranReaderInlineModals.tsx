@@ -7,6 +7,7 @@ import {
     getLinkedQuranThemeForHomeVariant,
     getToolbarColorsForTheme,
     isDarkQuranTheme,
+    isLegacyThemeBgColor,
     normalizeQuranFontId
 } from './constants';
 import { resolveQuranModalPalette } from './modalThemeUtils';
@@ -54,17 +55,25 @@ export const resolveReaderSettingsWithTheme = (
                 ? scopedFlag === 'true'
                 : (modeKey === 'madinah' && !isLandscapeFlag && localStorage.getItem('quran_settings_madinah_night_colors_custom') === 'true');
         } catch {}
-        if (
-            !hasCustomNightColors ||
-            isHexLightForMadinahGuard(merged.bgColor) ||
-            !isHexLightForMadinahGuard(merged.textColor)
-        ) {
+        if (!hasCustomNightColors) {
             merged.bgColor = themeObj?.bg || '#000000';
             merged.textColor = themeObj?.text || '#ffffff';
             merged.theme = themeObj?.id || 'deep_black';
             if (!merged.lockHighlightColor) {
                 merged.highlightTextColor = themeObj?.highlightText || themeObj?.accent || '#f59e0b';
             }
+        }
+    } else {
+        const orient = isLandscapeFlag ? 'h' : 'v';
+        let hasCustomDayColors = false;
+        try {
+            const scopedFlag = localStorage.getItem(`quran_settings_${modeKey}_colors_custom_${orient}`);
+            hasCustomDayColors = scopedFlag !== null
+                ? scopedFlag === 'true'
+                : (modeKey === 'madinah' && !isLandscapeFlag && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
+        } catch {}
+        if (!hasCustomDayColors || !merged.bgColor || isLegacyThemeBgColor(merged.bgColor)) {
+            merged.bgColor = '#ffffff';
         }
     }
     return merged;
@@ -540,10 +549,11 @@ export const sanitizeRemovedThemeInStorage = (modeSuffix: string) => {
             localStorage.setItem('current_theme_id' + modeSuffix, fallbackTheme.id);
             localStorage.removeItem('toolbar_colors_v2' + modeSuffix);
             if (parsedSettings) {
+                const isMadinahSuffix = modeSuffix.includes('_madinah');
                 const updated = {
                     ...parsedSettings,
                     theme: fallbackTheme.id,
-                    bgColor: fallbackTheme.bg,
+                    bgColor: isMadinahSuffix ? '#ffffff' : fallbackTheme.bg,
                     textColor: fallbackTheme.text,
                     ...(parsedSettings.lockHighlightColor
                         ? {}

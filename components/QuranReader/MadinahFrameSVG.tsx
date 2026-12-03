@@ -379,7 +379,7 @@ const MadinahFrameSVG: React.FC<MadinahFrameSVGProps> = ({
     })();
     const pageBg = isDark
         ? (!bgColor || isBgLight ? (currentTheme?.bg || '#000000') : bgColor)
-        : (bgColor || currentTheme?.bg || '#ffffff');
+        : (bgColor || '#ffffff');
     const palette = getMadinahThemePalette(currentTheme);
     const design = normalizeMadinahFrameDesign(frameDesign);
 

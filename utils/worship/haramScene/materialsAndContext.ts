@@ -5,16 +5,12 @@ import {
   RitualOverlayMode,
 } from '../../../data/worshipAndHistory/masjidHaram3DData';
 import {
-  createAbayaClothTextures,
   createCalligraphyPlaqueTexture,
   createClockCrestTexture,
   createClockFaceTexture,
   createClockMashrabiyaTexture,
-  createContactShadowTexture,
   createFacadeStoneTexture,
   createGraniteRockTexture,
-  createHairStrandTexture,
-  createIhramClothTextures,
   createKaabaRoofTexture,
   createKiswahTexture,
   createMasaFloorTexture,
@@ -22,15 +18,16 @@ import {
   createMatafMarbleTexture,
   createPlazaMarbleTexture,
   createPrayerCarpetTexture,
-  createSkinPbrTextures,
   createTowerFacadeTexture,
   createZamzamSignTexture,
 } from '../masjidHaram3DTextures';
 import { HaramArchContext, MinaretTier } from '../masjidHaramArchitecture';
-import type {
-  CharacterTextureBundle,
-  CrowdCharacterGeometries,
-  HeroCharacterRig,
+import {
+  acquireSharedCharacterAssets,
+  type CharacterTextureBundle,
+  type CrowdCharacterGeometries,
+  type HeroCharacterRig,
+  type LowDetailCrowdCharacterGeometries,
 } from '../haramCharacters3D';
 import type {
   CarpetWorshipperSeed,
@@ -181,6 +178,7 @@ export interface HaramSceneContext {
     minaretPlacements: Array<{ x: number; z: number; tier: MinaretTier; scale?: number }>;
     gateHitboxes: THREE.Mesh[];
     gateJambObbs: GateJambObb[];
+    archPierObbs: GateJambObb[];
     gateThresholdZones: GateThresholdZone[];
     outerMosquePolyXZ: Array<[number, number]>;
     safaWalkPolyXZ: Array<[number, number]>;
@@ -319,12 +317,14 @@ export interface HaramSceneContext {
 
   crowd: {
     geos: CrowdCharacterGeometries;
+    lowGeos: LowDetailCrowdCharacterGeometries;
     skinBaseMat: THREE.MeshStandardMaterial;
     clothBaseMat: THREE.MeshStandardMaterial;
     ihramBaseMat: THREE.MeshStandardMaterial;
     hairBaseMat: THREE.MeshStandardMaterial;
     faceFeatureMat: THREE.MeshStandardMaterial;
     faceScleraMat: THREE.MeshStandardMaterial;
+    faceGlintMat: THREE.MeshBasicMaterial;
     faceLipMat: THREE.MeshStandardMaterial;
     crowdAgalMat: THREE.MeshStandardMaterial;
     caneMat: THREE.MeshStandardMaterial;
@@ -351,8 +351,11 @@ export interface HaramSceneContext {
       crowdHeadInst: THREE.InstancedMesh;
       crowdFaceScleraInst: THREE.InstancedMesh;
       crowdFaceInst: THREE.InstancedMesh;
+      crowdFaceGlintInst: THREE.InstancedMesh;
       crowdFaceLipsInst: THREE.InstancedMesh;
       crowdBeardInst: THREE.InstancedMesh;
+      crowdLightBeardInst: THREE.InstancedMesh;
+      crowdMustacheInst: THREE.InstancedMesh;
       crowdTorsoInst: THREE.InstancedMesh;
       crowdShirtTorsoInst: THREE.InstancedMesh;
       crowdSuitJacketInst: THREE.InstancedMesh;
@@ -391,6 +394,21 @@ export interface HaramSceneContext {
       crowdCaneInst: THREE.InstancedMesh;
       crowdCupInst: THREE.InstancedMesh;
       crowdInstList: THREE.InstancedMesh[];
+      crowdHeadLowInst: THREE.InstancedMesh;
+      crowdTorsoLowInst: THREE.InstancedMesh;
+      crowdIzarLowInst: THREE.InstancedMesh;
+      crowdThobeLowInst: THREE.InstancedMesh;
+      crowdTrouserPelvisLowInst: THREE.InstancedMesh;
+      crowdAbayaLowInst: THREE.InstancedMesh;
+      crowdHijabLowInst: THREE.InstancedMesh;
+      crowdKhimarLowInst: THREE.InstancedMesh;
+      crowdArmLLowInst: THREE.InstancedMesh;
+      crowdArmRLowInst: THREE.InstancedMesh;
+      crowdHandLLowInst: THREE.InstancedMesh;
+      crowdHandRLowInst: THREE.InstancedMesh;
+      crowdLegLLowInst: THREE.InstancedMesh;
+      crowdLegRLowInst: THREE.InstancedMesh;
+      crowdLowInstList: THREE.InstancedMesh[];
     };
     seatedSeeds: CarpetWorshipperSeed[];
     totalSeated: number;
@@ -398,17 +416,22 @@ export interface HaramSceneContext {
       seatHeadInst: THREE.InstancedMesh;
       seatFaceScleraInst: THREE.InstancedMesh;
       seatFaceInst: THREE.InstancedMesh;
+      seatFaceGlintInst: THREE.InstancedMesh;
       seatFaceLipsInst: THREE.InstancedMesh;
       seatBeardInst: THREE.InstancedMesh;
+      seatLightBeardInst: THREE.InstancedMesh;
+      seatMustacheInst: THREE.InstancedMesh;
       seatTorsoInst: THREE.InstancedMesh;
       seatShirtTorsoInst: THREE.InstancedMesh;
       seatSuitJacketInst: THREE.InstancedMesh;
       seatIzarInst: THREE.InstancedMesh;
       seatThobeInst: THREE.InstancedMesh;
+      seatThobeLowerInst: THREE.InstancedMesh;
       seatTrouserPelvisInst: THREE.InstancedMesh;
       seatTrouserLegLInst: THREE.InstancedMesh;
       seatTrouserLegRInst: THREE.InstancedMesh;
       seatAbayaInst: THREE.InstancedMesh;
+      seatAbayaLowerInst: THREE.InstancedMesh;
       seatLowerInst: THREE.InstancedMesh;
       seatHijabInst: THREE.InstancedMesh;
       seatKhimarInst: THREE.InstancedMesh;
@@ -430,6 +453,24 @@ export interface HaramSceneContext {
       seatMushafPagesInst: THREE.InstancedMesh;
       seatRehalInst: THREE.InstancedMesh;
       seatedInstList: THREE.InstancedMesh[];
+      seatHeadLowInst: THREE.InstancedMesh;
+      seatTorsoLowInst: THREE.InstancedMesh;
+      seatIzarLowInst: THREE.InstancedMesh;
+      seatThobeLowInst: THREE.InstancedMesh;
+      seatThobeLowerLowInst: THREE.InstancedMesh;
+      seatTrouserPelvisLowInst: THREE.InstancedMesh;
+      seatAbayaLowInst: THREE.InstancedMesh;
+      seatAbayaLowerLowInst: THREE.InstancedMesh;
+      seatLowerLowInst: THREE.InstancedMesh;
+      seatHijabLowInst: THREE.InstancedMesh;
+      seatKhimarLowInst: THREE.InstancedMesh;
+      seatArmLLowInst: THREE.InstancedMesh;
+      seatArmRLowInst: THREE.InstancedMesh;
+      seatHandLLowInst: THREE.InstancedMesh;
+      seatHandRLowInst: THREE.InstancedMesh;
+      seatLegLLowInst: THREE.InstancedMesh;
+      seatLegRLowInst: THREE.InstancedMesh;
+      seatedLowInstList: THREE.InstancedMesh[];
     };
     wheelchairAgents: WheelchairAgent[];
     electricCartAgents: ElectricCartAgent[];
@@ -450,6 +491,8 @@ export interface HaramSceneContext {
     walkerGoingNorth: Uint8Array;
     walkerMaxExtentZ: Float32Array;
     walkerSummitSnap: Float32Array;
+    walkerLodState: Uint8Array;
+    seatLodState: Uint8Array;
     crowdGridHead: Int32Array;
     crowdGridNext: Int32Array;
     poseState: {
@@ -475,9 +518,15 @@ export interface HaramSceneContext {
       swing: number,
       bob: number,
       harwalahLean: boolean,
-      groundSlopeZ?: number
+      groundSlopeZ?: number,
+      lodMode?: 0 | 1 | 2
     ) => void;
-    writeSeatedWorshipper: (idx: number, s: CarpetWorshipperSeed, simTime: number) => void;
+    writeSeatedWorshipper: (
+      idx: number,
+      s: CarpetWorshipperSeed,
+      simTime: number,
+      lodMode?: 0 | 1 | 2
+    ) => void;
   };
 }
 
@@ -532,30 +581,9 @@ export function createSceneContext(
     createCalligraphyPlaqueTexture('مكتبة مكة المكرمة', 'شعب علي · أمام باب السلام', '#0a3d2e', maxAniso)
   );
 
-  const ihramClothTex = createIhramClothTextures(maxAniso);
-  const abayaClothTex = createAbayaClothTextures(maxAniso);
-  const skinPbrTex = createSkinPbrTextures(maxAniso);
-  const hairStrandBumpTex = track(createHairStrandTexture(maxAniso));
-  const contactShadowTex = track(createContactShadowTexture(maxAniso));
-  track(ihramClothTex.colorMap);
-  track(ihramClothTex.bumpMap);
-  track(ihramClothTex.roughnessMap);
-  track(abayaClothTex.bumpMap);
-  track(abayaClothTex.roughnessMap);
-  track(skinPbrTex.colorMap);
-  track(skinPbrTex.roughnessMap);
-
-  const charTextures: CharacterTextureBundle = {
-    ihramColorMap: ihramClothTex.colorMap,
-    ihramBumpMap: ihramClothTex.bumpMap,
-    ihramRoughnessMap: ihramClothTex.roughnessMap,
-    abayaBumpMap: abayaClothTex.bumpMap,
-    abayaRoughnessMap: abayaClothTex.roughnessMap,
-    skinColorMap: skinPbrTex.colorMap,
-    skinRoughnessMap: skinPbrTex.roughnessMap,
-    hairBumpMap: hairStrandBumpTex,
-    contactShadowMap: contactShadowTex,
-  };
+  const sharedCharAssets = acquireSharedCharacterAssets(maxAniso);
+  track({ dispose: () => sharedCharAssets.release() });
+  const charTextures = sharedCharAssets.charTextures;
 
   // --- Shared PBR Materials ---
   const matafMat = track(new THREE.MeshStandardMaterial({ map: matafTex, roughness: 0.24, metalness: 0.05 }));
@@ -565,7 +593,7 @@ export function createSceneContext(
   const plazaMat = track(new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.42, metalness: 0.04 }));
   const carpetMat = track(new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.9, metalness: 0.0 }));
   const stoneMat = track(
-    new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xf4ead8, roughness: 0.62, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xf4ede0, roughness: 0.56, metalness: 0.04 })
   );
   const warmGraniteMat = track(new THREE.MeshStandardMaterial({ color: 0x7b6a58, roughness: 0.55, metalness: 0.08 }));
   const darkMarbleMat = track(new THREE.MeshStandardMaterial({ color: 0x35302a, roughness: 0.34, metalness: 0.14 }));
@@ -631,7 +659,7 @@ export function createSceneContext(
       metalness: 0.1,
     })
   );
-  const domeMat = track(new THREE.MeshStandardMaterial({ color: 0xf3ede2, roughness: 0.42, metalness: 0.08 }));
+  const domeMat = track(new THREE.MeshStandardMaterial({ color: 0xf7f3eb, roughness: 0.36, metalness: 0.06 }));
   const canopyMat = track(
     new THREE.MeshStandardMaterial({ color: 0xf8f3e8, roughness: 0.58, metalness: 0.04, side: THREE.DoubleSide })
   );
@@ -713,10 +741,10 @@ export function createSceneContext(
   const clockHandDarkMat = track(new THREE.MeshStandardMaterial({ color: 0x0c1a15, roughness: 0.28, metalness: 0.48 }));
 
   const roofMatStandard = track(
-    new THREE.MeshStandardMaterial({ color: 0xe3d7c3, roughness: 0.58, metalness: 0.05, transparent: true, opacity: 1 })
+    new THREE.MeshStandardMaterial({ color: 0xf0e9dc, roughness: 0.52, metalness: 0.04, transparent: true, opacity: 1 })
   );
   const roofMatAccent = track(
-    new THREE.MeshStandardMaterial({ color: 0xebe1d2, roughness: 0.5, metalness: 0.08, transparent: true, opacity: 1 })
+    new THREE.MeshStandardMaterial({ color: 0xf8f4ec, roughness: 0.44, metalness: 0.06, transparent: true, opacity: 1 })
   );
 
   const pointedArchGeoCache = new Map<string, THREE.BufferGeometry>();
@@ -772,6 +800,8 @@ export function createSceneContext(
     const wallMesh = new THREE.Mesh(track(new THREE.BoxGeometry(totalLen, wallH, 1.45)), stoneMat);
     wallMesh.position.set((x1 + x2) / 2, wallH / 2, (z1 + z2) / 2);
     wallMesh.rotation.y = ry;
+    wallMesh.castShadow = !isSoftwareGl;
+    wallMesh.receiveShadow = !isSoftwareGl;
     parent.add(wallMesh);
 
     const dadoMesh = new THREE.Mesh(track(new THREE.BoxGeometry(totalLen + 0.1, 2.2, 1.62)), warmGraniteMat);
@@ -795,10 +825,10 @@ export function createSceneContext(
     const baySillGeo = track(new THREE.BoxGeometry(winW + 0.5, 0.26, 1.76));
     const pierGeo = track(new THREE.BoxGeometry(0.62, wallH + 0.25, 1.64));
 
-    const winInst = new THREE.InstancedMesh(bayWinGeo, mashrabiyaMat, bays);
-    const frameInst = new THREE.InstancedMesh(bayFrameGeo, whiteMarbleMat, bays);
-    const sillInst = new THREE.InstancedMesh(baySillGeo, goldMat, bays);
-    const pierInst = bays > 1 ? new THREE.InstancedMesh(pierGeo, stoneMat, bays - 1) : null;
+    const winInst = track(new THREE.InstancedMesh(bayWinGeo, mashrabiyaMat, bays));
+    const frameInst = track(new THREE.InstancedMesh(bayFrameGeo, whiteMarbleMat, bays));
+    const sillInst = track(new THREE.InstancedMesh(baySillGeo, goldMat, bays));
+    const pierInst = bays > 1 ? track(new THREE.InstancedMesh(pierGeo, stoneMat, bays - 1)) : null;
 
     dummy.scale.set(1, 1, 1);
     dummy.rotation.set(0, ry, 0);
@@ -1057,6 +1087,7 @@ export function createSceneContext(
       minaretPlacements: [],
       gateHitboxes: [],
       gateJambObbs: [],
+      archPierObbs: [],
       gateThresholdZones: [],
       outerMosquePolyXZ: [],
       safaWalkPolyXZ: [],
@@ -1106,6 +1137,9 @@ export function createSceneContext(
       safePos: new THREE.Vector3(),
       maqamWorshippers: [],
     } as unknown as HaramSceneContext['hero'],
-    crowd: {} as HaramSceneContext['crowd'],
+    crowd: {
+      geos: sharedCharAssets.crowdGeos,
+      lowGeos: sharedCharAssets.crowdLowGeos,
+    } as HaramSceneContext['crowd'],
   };
 }

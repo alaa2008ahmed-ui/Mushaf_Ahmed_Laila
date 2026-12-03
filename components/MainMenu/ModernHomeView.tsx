@@ -33,6 +33,7 @@ import { useHabitTracker } from '../../hooks/useHabitTracker';
 import { getLocalizedLocationName } from '../../utils/prayerAndWorship/prayerTimesTranslations';
 import { SURAH_NAMES_AR, SURAH_NAMES_EN } from '../QuranReader/constants';
 import { quranData as quranJsonData } from '../../utils/quran/quranData';
+import { getLatestQuranReadPosition } from '../../utils/quran/quranClusterSync';
 import { loadQuranEnglishTranslation, getCachedQuranEnglishTranslation, QuranEnglishSurah } from '../../utils/quran/quranTranslationHelper';
 import ShareAppQrModal from './ShareAppQrModal';
 import TawafCounterCard from './TawafCounterCard';
@@ -582,72 +583,56 @@ export const ModernHomeView: React.FC<ModernHomeViewProps> = ({
     }
   }, [isEn, enQuranData]);
 
-  const [lastReadQuran, setLastReadQuran] = useState<{ surah: number; surahName: string; ayah: number; page: number; juz: number }>({
+  const [lastReadQuran, setLastReadQuran] = useState<{ surah: number; surahName: string; ayah: number; page: number; juz: number; isExplicit?: boolean }>({
     surah: 1,
     surahName: isEn ? 'Surah Al-Fatihah' : 'سورة الفاتحة',
     ayah: 1,
     page: 1,
-    juz: 1
+    juz: 1,
+    isExplicit: false
   });
 
   useEffect(() => {
     const loadLastRead = () => {
       try {
-        let savedGlobal: string | null = null;
-        if (isEn) {
-          savedGlobal = localStorage.getItem('last_read_pos_bilingual')
-                     || localStorage.getItem('last_pos_bilingual_v')
-                     || localStorage.getItem('last_pos_bilingual_h')
-                     || localStorage.getItem('last_read_pos_translation')
-                     || localStorage.getItem('last_pos_translation_v')
-                     || localStorage.getItem('last_pos_translation_h')
-                     || localStorage.getItem('last_read_ayah_global')
-                     || localStorage.getItem('last_read_pos_mushaf');
-        } else {
-          savedGlobal = localStorage.getItem('last_read_pos_mushaf')
-                     || localStorage.getItem('last_read_ayah_global')
-                     || localStorage.getItem('last_pos_mushaf_v')
-                     || localStorage.getItem('last_pos_mushaf_h');
-        }
+        const parsed = getLatestQuranReadPosition();
+        if (parsed && parsed.s && parsed.a) {
+          const s = Number(parsed.s);
+          const a = Number(parsed.a);
+          const sName = isEn
+            ? (SURAH_NAMES_EN[s - 1] ? `Surah ${SURAH_NAMES_EN[s - 1]}` : `Surah ${s}`)
+            : (SURAH_NAMES_AR[s - 1] ? `سورة ${SURAH_NAMES_AR[s - 1]}` : 'سورة الفاتحة');
 
-        if (savedGlobal) {
-          const parsed = JSON.parse(savedGlobal);
-          if (parsed && parsed.s && parsed.a) {
-            const s = Number(parsed.s);
-            const a = Number(parsed.a);
-            const sName = isEn
-              ? (SURAH_NAMES_EN[s - 1] ? `Surah ${SURAH_NAMES_EN[s - 1]}` : `Surah ${s}`)
-              : (SURAH_NAMES_AR[s - 1] ? `سورة ${SURAH_NAMES_AR[s - 1]}` : 'سورة الفاتحة');
-
-            let pageNum = parsed.page;
-            let juzNum = parsed.juz;
-            if (!pageNum || !juzNum || (pageNum === 1 && s > 1)) {
-              const surah = quranJsonData?.surahs?.[s - 1];
-              const ayahObj = surah?.ayahs?.[a - 1];
-              if (ayahObj) {
-                pageNum = ayahObj.page;
-                juzNum = ayahObj.juz;
-              }
+          let pageNum = parsed.page;
+          let juzNum = parsed.juz;
+          if (!pageNum || !juzNum || (pageNum === 1 && s > 1)) {
+            const surah = quranJsonData?.surahs?.[s - 1];
+            const ayahObj = surah?.ayahs?.[a - 1];
+            if (ayahObj) {
+              pageNum = ayahObj.page;
+              juzNum = ayahObj.juz;
             }
-            if (!juzNum) {
-              juzNum = getJuzForAyah(s, a);
-            }
-
-            setLastReadQuran({
-              surah: s,
-              surahName: sName,
-              ayah: a,
-              page: pageNum || 1,
-              juz: juzNum || 1
-            });
           }
+          if (!juzNum) {
+            juzNum = getJuzForAyah(s, a);
+          }
+
+          setLastReadQuran({
+            surah: s,
+            surahName: sName,
+            ayah: a,
+            page: pageNum || 1,
+            juz: juzNum || 1,
+            isExplicit: parsed.isExplicit === true
+          });
         } else {
           setLastReadQuran({
             surah: 1,
             surahName: isEn ? 'Surah Al-Fatihah' : 'سورة الفاتحة',
             ayah: 1,
             page: 1,
-            juz: 1
+            juz: 1,
+            isExplicit: false
           });
         }
       } catch {}
@@ -706,6 +691,7 @@ export const ModernHomeView: React.FC<ModernHomeViewProps> = ({
         surah: lastReadQuran.surah,
         ayah: lastReadQuran.ayah,
         page: lastReadQuran.page,
+        isExplicit: lastReadQuran.isExplicit === true,
         readingMode: getResolvedEnglishQuranMode('v'),
       });
       return;
@@ -717,9 +703,10 @@ export const ModernHomeView: React.FC<ModernHomeViewProps> = ({
       surah: lastReadQuran.surah,
       ayah: lastReadQuran.ayah,
       page: lastReadQuran.page,
+      isExplicit: lastReadQuran.isExplicit === true,
       readingMode: resolvedMode,
     });
-  }, [onNavigate, lastReadQuran.surah, lastReadQuran.ayah, lastReadQuran.page, isEn, getResolvedEnglishQuranMode]);
+  }, [onNavigate, lastReadQuran.surah, lastReadQuran.ayah, lastReadQuran.page, lastReadQuran.isExplicit, isEn, getResolvedEnglishQuranMode]);
 
   const handleOpenPrayerTimes = useCallback(() => {
     onNavigate('prayer-times');
@@ -1155,6 +1142,7 @@ export const ModernHomeView: React.FC<ModernHomeViewProps> = ({
             favScrollMask={favScrollMask}
             onNavigate={onNavigate}
             getResolvedEnglishQuranMode={getResolvedEnglishQuranMode}
+            lastReadQuran={lastReadQuran}
           />
         );
       case 'apps':
@@ -1174,6 +1162,7 @@ export const ModernHomeView: React.FC<ModernHomeViewProps> = ({
             displayedServices={displayedServices}
             onNavigate={onNavigate}
             getResolvedEnglishQuranMode={getResolvedEnglishQuranMode}
+            lastReadQuran={lastReadQuran}
           />
         );
       case 'tracker':

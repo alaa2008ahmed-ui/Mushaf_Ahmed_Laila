@@ -27,6 +27,37 @@ export function initGroundTerrain(ctx: HaramSceneContext): void {
     return inside;
   };
 
+  const innerExpansionPolyXZ: Array<[number, number]> = [
+    [-56.0, -59.8],
+    [-76.0, -59.8],
+    [-76.0, -99.0],
+    [-71.0, -102.0],
+    [56.0, -102.0],
+    [56.0, -59.8],
+  ];
+
+  const outerCrescentPolyXZ: Array<[number, number]> = [
+    [54.0, -116.0],
+    [54.0, -134.0],
+    [36.0, -150.5],
+    [12.0, -155.0],
+    [-12.0, -155.0],
+    [-36.0, -150.5],
+    [-58.0, -141.0],
+    [-78.0, -128.0],
+    [-92.0, -112.0],
+    [-92.0, -100.0],
+    [-74.0, -100.0],
+    [-74.0, -110.0],
+    [-58.0, -122.0],
+    [-34.0, -129.0],
+    [-14.0, -132.0],
+    [14.0, -132.0],
+    [34.0, -129.0],
+    [47.0, -123.0],
+    [47.0, -116.0],
+  ];
+
   const getHaramGroundHeightAt = (x: number, z: number): number => {
     if (x >= masaX - 14.1 && x <= masaX + 14.2 && Math.abs(z) <= 82.0) {
       return getMasaGroundHeightAt(x, z);
@@ -54,8 +85,18 @@ export function initGroundTerrain(ctx: HaramSceneContext): void {
     const r = Math.hypot(x, z);
     if (pointInPolyXZ(x, z, ctx.layout.safaWalkPolyXZ)) {
       baseY = 0.105;
-    } else if (Math.abs(x) <= 58.2 && z >= -116.2 && z <= -59.6) {
-      baseY = Math.abs(x) <= 5.65 ? 0.195 : 0.15;
+    } else if (Math.abs(x) <= 5.65 && z >= -155.6 && z <= -59.6) {
+      baseY = 0.195;
+    } else if (
+      pointInPolyXZ(x, z, innerExpansionPolyXZ) ||
+      pointInPolyXZ(x, z, outerCrescentPolyXZ)
+    ) {
+      baseY = 0.15;
+    } else if (
+      (x >= -78.0 && x <= 54.0 && z >= -135.0 && z <= -101.0) ||
+      (x >= -79.0 && x <= -55.0 && z >= -59.0 && z <= -1.0)
+    ) {
+      baseY = 0.08;
     } else if (r <= 42.4) {
       baseY = Math.abs(x) <= 2.15 && z >= 37.65 && z <= 40.95 ? 0.09 : 0.05;
     } else if (pointInPolyXZ(x, z, ctx.layout.outerMosquePolyXZ)) {
@@ -80,7 +121,12 @@ export function initGroundTerrain(ctx: HaramSceneContext): void {
     if (x >= masaX - 14.2 && x <= masaX + 14.2 && Math.abs(z) <= 81.5) return true;
     if (x >= 53.8 && x <= 59.8 && Math.abs(z - 53.28) <= 3.0) return true;
     if (Math.hypot(x, z) <= 42.4) return true;
-    if (Math.abs(x) <= 58.5 && z >= -116.2 && z <= -59.6) return true;
+    if (
+      pointInPolyXZ(x, z, innerExpansionPolyXZ) ||
+      pointInPolyXZ(x, z, outerCrescentPolyXZ)
+    ) {
+      return true;
+    }
     if (pointInPolyXZ(x, z, ctx.layout.outerMosquePolyXZ)) return true;
     return false;
   };
@@ -116,6 +162,7 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     wallBayCoords,
     curbCoords,
     gateJambObbs,
+    archPierObbs,
     colmanRacks,
     drinkingFountains,
     pillarPositions,
@@ -405,18 +452,32 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     { minX: masaX + 2.5, maxX: masaX + 2.8, minZ: -57.0, maxZ: -6.0 },
     { minX: masaX - 2.8, maxX: masaX - 2.5, minZ: 6.0, maxZ: 57.0 },
     { minX: masaX + 2.5, maxX: masaX + 2.8, minZ: 6.0, maxZ: 57.0 },
-    { minX: -58.0, maxX: -29.0, minZ: -116.9, maxZ: -115.1 },
-    { minX: -23.0, maxX: -8.5, minZ: -116.9, maxZ: -115.1 },
-    { minX: 8.5, maxX: 23.0, minZ: -116.9, maxZ: -115.1 },
-    { minX: 29.0, maxX: 58.0, minZ: -116.9, maxZ: -115.1 },
-    { minX: -58.9, maxX: -57.1, minZ: -83.0, maxZ: -60.0 },
-    { minX: -58.9, maxX: -57.1, minZ: -116.0, maxZ: -89.0 },
-    { minX: 57.1, maxX: 58.9, minZ: -83.0, maxZ: -74.0 },
-    { minX: 57.1, maxX: 58.9, minZ: -116.0, maxZ: -89.0 },
-    { minX: -58.0, maxX: -41.6, minZ: -60.8, maxZ: -59.2 },
-    { minX: -36.4, maxX: -23.0, minZ: -60.8, maxZ: -59.2 },
-    { minX: 20.0, maxX: 39.4, minZ: -60.8, maxZ: -59.2 },
-    { minX: 44.6, maxX: 51.2, minZ: -60.8, maxZ: -59.2 },
+    // Inner Hall North Courtyard Wall (z = -102, open at Central Nave & Sky-Bridge Portals)
+    { minX: -71.2, maxX: -18.3, minZ: -102.9, maxZ: -101.1 },
+    { minX: -11.7, maxX: -5.6, minZ: -102.9, maxZ: -101.1 },
+    { minX: 5.6, maxX: 11.7, minZ: -102.9, maxZ: -101.1 },
+    { minX: 18.3, maxX: 56.2, minZ: -102.9, maxZ: -101.1 },
+    // Inner Hall West Shoulder Walls (open at Gate 160 z = -86)
+    { minX: -76.9, maxX: -75.1, minZ: -99.2, maxZ: -89.3 },
+    { minX: -76.9, maxX: -75.1, minZ: -82.7, maxZ: -59.8 },
+    { minX: -76.2, maxX: -55.8, minZ: -60.9, maxZ: -59.1 },
+    // Inner Hall East Wall (open at Gate 119 z = -86)
+    { minX: 55.1, maxX: 56.9, minZ: -102.2, maxZ: -89.3 },
+    { minX: 55.1, maxX: 56.9, minZ: -82.7, maxZ: -74.8 },
+    // Inner Hall South Walls linking into Northern Riwaq
+    { minX: -56.2, maxX: -41.4, minZ: -60.9, maxZ: -59.1 },
+    { minX: -36.6, maxX: -22.8, minZ: -60.9, maxZ: -59.1 },
+    { minX: 19.8, maxX: 39.6, minZ: -60.9, maxZ: -59.1 },
+    { minX: 44.4, maxX: 51.2, minZ: -60.9, maxZ: -59.1 },
+    // Forecourt Side Recessed Courtyard Bays
+    { minX: 53.1, maxX: 54.9, minZ: -124.2, maxZ: -101.8 },
+    { minX: -74.9, maxX: -73.1, minZ: -110.2, maxZ: -101.8 },
+    // Two East Mas'a Protruding Escalator / Service Bays
+    { minX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 - 0.3, maxX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 + 4.1, minZ: -18.3, maxZ: -10.7 },
+    { minX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 - 0.3, maxX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 + 4.1, minZ: 10.7, maxZ: 18.3 },
+    // Marwah Northern Vestibule Wings flanking Gate 25
+    { minX: masaX - 13.6, maxX: masaX - 4.8, minZ: -86.9, maxZ: -80.7 },
+    { minX: masaX + 4.8, maxX: masaX + 13.6, minZ: -86.9, maxZ: -80.7 },
     { minX: BARBER_CENTER_X - 5.65, maxX: BARBER_CENTER_X + 5.65, minZ: BARBER_CENTER_Z - 4.25, maxZ: BARBER_CENTER_Z - 3.6 },
     { minX: BARBER_CENTER_X - 5.65, maxX: BARBER_CENTER_X - 5.05, minZ: BARBER_CENTER_Z - 4.2, maxZ: BARBER_CENTER_Z + 4.2 },
     { minX: BARBER_CENTER_X + 5.05, maxX: BARBER_CENTER_X + 5.65, minZ: BARBER_CENTER_Z - 4.2, maxZ: BARBER_CENTER_Z + 4.2 },
@@ -471,7 +532,7 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   });
 
   expColCoords.forEach(([cx, cz]) => {
-    staticAabbs.push({ minX: cx - 0.98, maxX: cx + 0.98, minZ: cz - 0.98, maxZ: cz + 0.98 });
+    staticAabbs.push({ minX: cx - 1.08, maxX: cx + 1.08, minZ: cz - 1.08, maxZ: cz + 1.08 });
   });
 
   minaretPlacements.forEach(({ x: mx, z: mz, tier }) => {
@@ -492,30 +553,68 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   gateJambObbs.forEach((g) => {
     pushObb(g.cx, g.cz, g.halfW, g.halfD, g.rotY);
   });
+  archPierObbs.forEach((p) => {
+    pushObb(p.cx, p.cz, p.halfW, p.halfD, p.rotY);
+  });
   colmanRacks.forEach((r) => {
     pushObb(r.x, r.z, 1.06, 0.34, r.rotY);
   });
   drinkingFountains.forEach((f) => {
     pushObb(f.x, f.z, 1.06, 0.34, f.rotY);
   });
+  const pushWallSegObb = (x1: number, z1: number, x2: number, z2: number, halfThick = 0.85) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.1) return;
+    pushObb((x1 + x2) * 0.5, (z1 + z2) * 0.5, len * 0.5, halfThick, Math.atan2(-dz, dx));
+  };
+
+  // West Shoulder diagonal bevel
+  pushWallSegObb(-76.0, -99.0, -71.0, -102.0);
+  // Outer Crescent Perimeter Facades (open at Gate 100 [-8.5..8.5], Gate 104 [26..34], Gate 142 [-34..-26])
+  pushWallSegObb(-12.0, -155.0, -8.5, -155.0);
+  pushWallSegObb(8.5, -155.0, 12.0, -155.0);
+  pushWallSegObb(12.0, -155.0, 26.0, -152.3);
+  pushWallSegObb(34.0, -150.8, 36.0, -150.5);
+  pushWallSegObb(36.0, -150.5, 54.0, -134.0);
+  pushWallSegObb(54.0, -134.0, 54.0, -116.0);
+  pushWallSegObb(-12.0, -155.0, -26.0, -152.3);
+  pushWallSegObb(-34.0, -150.8, -36.0, -150.5);
+  pushWallSegObb(-36.0, -150.5, -58.0, -141.0);
+  pushWallSegObb(-58.0, -141.0, -78.0, -128.0);
+  pushWallSegObb(-78.0, -128.0, -92.0, -112.0);
+  pushWallSegObb(-92.0, -112.0, -92.0, -100.0);
+  pushWallSegObb(-92.0, -100.0, -74.0, -100.0);
+  // Outer Crescent Inner Courtyard Facades (open at central aisle & sky-bridge portals)
+  pushWallSegObb(47.0, -116.0, 47.0, -123.0);
+  pushWallSegObb(47.0, -123.0, 34.0, -129.0);
+  pushWallSegObb(34.0, -129.0, 18.0, -131.5);
+  pushWallSegObb(11.2, -132.0, 5.8, -132.0);
+  pushWallSegObb(-5.8, -132.0, -11.2, -132.0);
+  pushWallSegObb(-18.0, -131.5, -34.0, -129.0);
+  pushWallSegObb(-34.0, -129.0, -58.0, -122.0);
+  pushWallSegObb(-58.0, -122.0, -74.0, -110.0);
+  pushWallSegObb(-74.0, -110.0, -74.0, -100.0);
+
   [
     [-74, 68, Math.PI / 5],
     [91, 82, -Math.PI / 6],
-    [-84, -74, Math.PI / 2],
+    [-94, -64, Math.PI / 2],
     [96, -94, Math.PI / 2],
   ].forEach(([px, pz, ry]) => {
     pushObb(px, pz, 5.05, 3.3, ry);
   });
 
   const staticCircles: PillarCircle[] = [
-    { x: 11.5, z: -0.6, r: 1.95 },
+    { x: HARAM_DIMENSIONS.maqamX, z: HARAM_DIMENSIONS.maqamZ, r: 1.08 },
     { x: -4.275, z: -4.45, r: 0.42 },
     { x: 4.275, z: -4.45, r: 0.42 },
     { x: masaX, z: 71.8, r: 4.5 },
     { x: masaX, z: -71.8, r: 4.5 },
   ];
   pillarPositions.forEach(([px, pz]) => {
-    staticCircles.push({ x: px, z: pz, r: 0.94 });
+    staticCircles.push({ x: px, z: pz, r: 1.08 });
   });
   umbrellaPositions.forEach(([ux, uz]) => {
     staticCircles.push({ x: ux, z: uz, r: 1.38 });
@@ -648,7 +747,7 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     out.set(
       THREE.MathUtils.clamp(x, -110, 120),
       0,
-      THREE.MathUtils.clamp(z, -160, 122)
+      THREE.MathUtils.clamp(z, -182, 122)
     );
     resolveArchitectureCollision(out, bodyRadius);
     out.y = getHaramGroundHeightAt(out.x, out.z);
@@ -677,7 +776,32 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
       }
     };
 
-    clearObstacleOutward(11.5, -0.6, 2.55);
+    const clearCircularObstacle = (ox: number, oz: number, minDist: number) => {
+      const dx = pos.x - ox;
+      const dz = pos.z - oz;
+      if (dx * dx + dz * dz >= minDist * minDist) return;
+      const r = Math.hypot(pos.x, pos.z) || 1;
+      const rx = pos.x / r;
+      const rz = pos.z / r;
+      const proj = ox * rx + oz * rz;
+      const perpSq = Math.max(0, ox * ox + oz * oz - proj * proj);
+      const radClear = Math.sqrt(Math.max(0, minDist * minDist - perpSq));
+      if (r < proj) {
+        const rIn = Math.max(0.5, proj - radClear - 0.04);
+        if (rIn < r) {
+          pos.x = rx * rIn;
+          pos.z = rz * rIn;
+        }
+      } else {
+        const rOut = proj + radClear + 0.04;
+        if (rOut > r) {
+          pos.x = rx * rOut;
+          pos.z = rz * rOut;
+        }
+      }
+    };
+
+    clearCircularObstacle(HARAM_DIMENSIONS.maqamX, HARAM_DIMENSIONS.maqamZ, 1.52);
 
     if (avoidStationaryHero) {
       const heroState = ctx.hero.state;
@@ -706,7 +830,7 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
       pos.z = rz * minSanctuaryR;
     }
 
-    clearObstacleOutward(11.5, -0.6, 2.45);
+    clearCircularObstacle(HARAM_DIMENSIONS.maqamX, HARAM_DIMENSIONS.maqamZ, 1.48);
   };
 
   const resolveMasaCollisions = (

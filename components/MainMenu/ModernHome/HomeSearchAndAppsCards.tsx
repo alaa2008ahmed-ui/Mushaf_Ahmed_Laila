@@ -24,6 +24,7 @@ interface HomeSearchCardProps {
   favScrollMask: string;
   onNavigate: (pageId: string, params?: any) => void;
   getResolvedEnglishQuranMode: (orient?: 'v' | 'h') => string;
+  lastReadQuran?: { surah: number; ayah: number; page: number; juz: number; isExplicit?: boolean };
 }
 
 export const HomeSearchCard: React.FC<HomeSearchCardProps> = ({
@@ -46,6 +47,7 @@ export const HomeSearchCard: React.FC<HomeSearchCardProps> = ({
   favScrollMask,
   onNavigate,
   getResolvedEnglishQuranMode,
+  lastReadQuran,
 }) => (
   <div className="w-full golden-3d-card p-3.5 sm:p-4 select-none">
     <div className="flex items-center gap-2 sm:gap-2.5">
@@ -165,9 +167,27 @@ export const HomeSearchCard: React.FC<HomeSearchCardProps> = ({
                   markPageAsSeen(service.id);
                   recordAppVisit(service.id);
                   if (service.id === 'quran-horizontal') {
-                    onNavigate('quran', { from: 'modern_home', readingMode: 'madinah' });
+                    onNavigate('quran', {
+                      from: 'modern_home',
+                      readingMode: 'madinah',
+                      ...(lastReadQuran ? {
+                        surah: lastReadQuran.surah,
+                        ayah: lastReadQuran.ayah,
+                        page: lastReadQuran.page,
+                        isExplicit: lastReadQuran.isExplicit === true,
+                      } : {})
+                    });
                   } else {
-                    onNavigate(service.id, (service.id === 'quran' || service.id === 'quran-landscape') ? { from: 'modern_home', ...(isEn ? { readingMode: getResolvedEnglishQuranMode(service.id === 'quran-landscape' ? 'h' : 'v') } : {}) } : undefined);
+                    onNavigate(service.id, (service.id === 'quran' || service.id === 'quran-landscape') ? {
+                      from: 'modern_home',
+                      ...(lastReadQuran ? {
+                        surah: lastReadQuran.surah,
+                        ayah: lastReadQuran.ayah,
+                        page: lastReadQuran.page,
+                        isExplicit: lastReadQuran.isExplicit === true,
+                      } : {}),
+                      ...(isEn ? { readingMode: getResolvedEnglishQuranMode(service.id === 'quran-landscape' ? 'h' : 'v') } : {})
+                    } : undefined);
                   }
                 }}
                 className="snap-start shrink-0 flex flex-col items-center justify-start p-0.5 group cursor-pointer active:scale-90 hover:scale-105 transition-all duration-200 w-[66px] sm:w-[74px] min-h-[66px] sm:min-h-[74px] select-none focus:outline-none"
@@ -230,6 +250,7 @@ interface HomeAppsCardProps {
   displayedServices: HomeServiceItem[];
   onNavigate: (pageId: string, params?: any) => void;
   getResolvedEnglishQuranMode: (orient?: 'v' | 'h') => string;
+  lastReadQuran?: { surah: number; ayah: number; page: number; juz: number; isExplicit?: boolean };
 }
 
 export const HomeAppsCard: React.FC<HomeAppsCardProps> = ({
@@ -247,6 +268,7 @@ export const HomeAppsCard: React.FC<HomeAppsCardProps> = ({
   displayedServices,
   onNavigate,
   getResolvedEnglishQuranMode,
+  lastReadQuran,
 }) => (
   <div id="modern-islamic-apps-card" className="w-full golden-3d-card select-none">
     <div
@@ -320,9 +342,27 @@ export const HomeAppsCard: React.FC<HomeAppsCardProps> = ({
                     markPageAsSeen(service.id);
                     recordAppVisit(service.id);
                     if (service.id === 'quran-horizontal') {
-                      onNavigate('quran', { from: 'modern_home', readingMode: 'madinah' });
+                      onNavigate('quran', {
+                        from: 'modern_home',
+                        readingMode: 'madinah',
+                        ...(lastReadQuran ? {
+                          surah: lastReadQuran.surah,
+                          ayah: lastReadQuran.ayah,
+                          page: lastReadQuran.page,
+                          isExplicit: lastReadQuran.isExplicit === true,
+                        } : {})
+                      });
                     } else {
-                      onNavigate(service.id, (service.id === 'quran' || service.id === 'quran-landscape') ? { from: 'modern_home', ...(isEn ? { readingMode: getResolvedEnglishQuranMode(service.id === 'quran-landscape' ? 'h' : 'v') } : {}) } : undefined);
+                      onNavigate(service.id, (service.id === 'quran' || service.id === 'quran-landscape') ? {
+                        from: 'modern_home',
+                        ...(lastReadQuran ? {
+                          surah: lastReadQuran.surah,
+                          ayah: lastReadQuran.ayah,
+                          page: lastReadQuran.page,
+                          isExplicit: lastReadQuran.isExplicit === true,
+                        } : {}),
+                        ...(isEn ? { readingMode: getResolvedEnglishQuranMode(service.id === 'quran-landscape' ? 'h' : 'v') } : {})
+                      } : undefined);
                     }
                   }}
                   className="flex flex-col items-center justify-between p-1.5 sm:p-2 group cursor-pointer active:scale-90 hover:scale-105 transition-all duration-200 w-full min-h-[92px] select-none focus:outline-none"

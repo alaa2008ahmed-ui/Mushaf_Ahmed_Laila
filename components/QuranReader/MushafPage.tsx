@@ -125,33 +125,15 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
     let currentSurah = -1;
     
     const isDark = isDarkQuranTheme(currentTheme);
-    const isHexLight = (color?: string): boolean => {
-        if (!color || typeof color !== 'string') return false;
-        const c = color.trim().toLowerCase();
-        if (c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return false;
-        const hex = c.startsWith('#') ? c.slice(1) : '';
-        if (!hex) return false;
-        let r = 0, g = 0, b = 0;
-        if (hex.length === 3) {
-            r = parseInt(hex[0] + hex[0], 16);
-            g = parseInt(hex[1] + hex[1], 16);
-            b = parseInt(hex[2] + hex[2], 16);
-        } else if (hex.length === 6) {
-            r = parseInt(hex.slice(0, 2), 16);
-            g = parseInt(hex.slice(2, 4), 16);
-            b = parseInt(hex.slice(4, 6), 16);
-        } else {
-            return false;
-        }
-        if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-        return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.45;
-    };
-    const resolvedPageBg = isDark
-        ? ((settings as any)?.bgColor && !isHexLight((settings as any).bgColor) ? (settings as any).bgColor : (currentTheme?.bg || '#000000'))
-        : 'var(--qr-bg, #ffffff)';
-    const resolvedTextColor = isDark
-        ? (settings?.textColor && isHexLight(settings.textColor) ? settings.textColor : (currentTheme?.text || '#ffffff'))
-        : 'var(--qr-text)';
+    const resolvedPageBg = ((settings as any)?.bgColor && (settings as any).bgColor !== 'transparent')
+        ? (settings as any).bgColor
+        : (isDark ? (currentTheme?.bg || '#000000') : '#ffffff');
+    const resolvedTextColor = (settings?.textColor && settings.textColor !== 'transparent')
+        ? settings.textColor
+        : (currentTheme?.text || (isDark ? '#ffffff' : '#000000'));
+    const resolvedHighlightColor = (settings?.highlightTextColor && settings.highlightTextColor !== 'transparent')
+        ? settings.highlightTextColor
+        : (currentTheme?.highlightText || currentTheme?.accent || (isDark ? '#f59e0b' : '#d97706'));
 
     const pageStyle = {
         fontSize: settings ? `${settings.fontSize}rem` : '1.6rem',
@@ -291,7 +273,7 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
                             <span 
                                 id={id} 
                                 className={`ayah-text-block ${highlightedAyahId === id ? 'highlighted' : ''} ${isSajdah ? 'ayah-sajdah' : ''} ${shouldHide ? 'hide-text' : ''}`} 
-                                style={highlightedAyahId === id && isDark ? { color: 'var(--qr-highlight-text, #f59e0b)', textShadow: '0 0 1px rgba(245, 158, 11, 0.45)' } : undefined}
+                                style={highlightedAyahId === id ? { color: resolvedHighlightColor, textShadow: 'none' } : undefined}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     if (!isLongPressTriggered.current) {

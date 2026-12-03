@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { HARAM_DIMENSIONS } from '../../../data/worshipAndHistory/masjidHaram3DData';
 import {
-  createCrowdCharacterGeometries,
   FemaleOutfitStyle,
   FootwearStyle,
+  MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
 } from '../haramCharacters3D';
@@ -26,7 +26,16 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
 
   const { kaabaWidth: kw, kaabaDepth: kd, masaX } = HARAM_DIMENSIONS;
 
-  const SKIN_TONES = [0xe8be9e, 0xd8a378, 0xc68b5e, 0xa86f49, 0x8d5738, 0xf0cbb0, 0xb87c53];
+  const SKIN_TONES = [
+    0xf5d6bc,
+    0xecc3a3,
+    0xdba87e,
+    0xc88e60,
+    0xae7248,
+    0x935b38,
+    0x764528,
+    0x5c341d,
+  ];
   const FEMALE_ABAYA_TONES = [
     0x14151a,
     0x17181f,
@@ -337,6 +346,20 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
       waypointDists.push(totalPathDist);
     }
 
+    let facialHair: MaleFacialHairStyle = 'none';
+    if (!isFemale && !isChild) {
+      if (isElderly) {
+        const er = idxSalt % 5;
+        facialHair = er < 3 ? 'full_beard' : er === 3 ? 'light_beard' : 'mustache';
+      } else if (archetype === 'youth_m') {
+        const yr = idxSalt % 6;
+        facialHair = yr < 2 ? 'light_beard' : yr === 2 ? 'mustache' : yr === 3 ? 'full_beard' : 'none';
+      } else {
+        const mr = idxSalt % 7;
+        facialHair = mr < 3 ? 'full_beard' : mr < 5 ? 'light_beard' : mr === 5 ? 'mustache' : 'none';
+      }
+    }
+
     return {
       arena,
       archetype,
@@ -348,6 +371,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
       maleOutfit,
       maleHeadgear,
       femaleStyle,
+      facialHair,
       outdoorFootwear,
       shortSleeves,
       parentSeedIndex,
@@ -657,8 +681,14 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     const r = Math.hypot(sx, sz);
     if (r < 42.5) return 0.06;
     if (sx > 58 && sx < 89 && Math.abs(sz) < 82) return getMasaFloorSlabY(sz);
-    if (sx < -52 && sx > -79 && sz > -2 && sz < 46) return 0.15;
-    if (Math.abs(sx) < 59 && sz < -59 && sz > -117) return 0.15;
+    if (sx < -52 && sx > -79 && sz > -2 && sz < 46) return 0.085;
+    if (
+      (Math.abs(sx) < 57 && sz < -59 && sz > -103) ||
+      (sx < -54 && sx > -77 && sz < -59 && sz > -103) ||
+      (Math.abs(sx) < 55 && sz <= -132 && sz >= -155)
+    ) {
+      return 0.15;
+    }
     if (r < 62.5) return 0.08;
     return 0.0;
   };
@@ -788,44 +818,61 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     },
     {
       pts: [
-        [-3.4, 0.02, -152],
-        [-3.1, 0.17, -116],
+        [-3.4, 0.02, -168],
+        [-3.2, 0.17, -144],
+        [-3.1, 0.17, -118],
+        [-3.0, 0.17, -88],
         [-2.9, 0.17, -60],
         [-2.5, 0.06, -35],
         [2.5, 0.06, -35],
         [2.9, 0.17, -60],
-        [3.1, 0.17, -116],
-        [3.4, 0.02, -152],
+        [3.0, 0.17, -88],
+        [3.1, 0.17, -118],
+        [3.2, 0.17, -144],
+        [3.4, 0.02, -168],
       ],
       count: 18,
-      speed: 0.0102,
+      speed: 0.0095,
       spread: 1.2,
     },
     {
       pts: [
-        [-54, 0.02, -128],
-        [-18, 0.02, -126],
-        [18, 0.02, -126],
-        [54, 0.02, -128],
-        [50, 0.02, -148],
-        [0, 0.02, -150],
-        [-50, 0.02, -148],
+        [-44, 0.08, -113],
+        [0, 0.18, -113],
+        [31, 0.08, -113],
+        [31, 0.08, -123],
+        [0, 0.18, -123],
+        [-44, 0.08, -123],
       ],
-      count: 28,
-      speed: 0.0088,
-      spread: 3.4,
+      count: 20,
+      speed: 0.0096,
+      spread: 1.8,
     },
     {
       pts: [
-        [-78, 0.02, -114],
-        [-70, 0.02, -84],
-        [-72, 0.02, -52],
-        [-88, 0.02, -46],
-        [-94, 0.02, -96],
+        [-50, 0.02, -160],
+        [0, 0.02, -160],
+        [50, 0.02, -160],
+        [46, 0.02, -174],
+        [0, 0.02, -176],
+        [-46, 0.02, -174],
+      ],
+      count: 22,
+      speed: 0.009,
+      spread: 2.8,
+    },
+    {
+      pts: [
+        [-98, 0.02, -120],
+        [-82, 0.02, -104],
+        [-82, 0.02, -62],
+        [-70, 0.08, -42],
+        [-96, 0.02, -48],
+        [-104, 0.02, -88],
       ],
       count: 16,
-      speed: 0.0108,
-      spread: 2.5,
+      speed: 0.0104,
+      spread: 2.2,
     },
     {
       pts: [
@@ -923,10 +970,11 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   const crowdClothBaseMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
+      map: charTextures.abayaColorMap,
       bumpMap: charTextures.abayaBumpMap,
-      bumpScale: 0.015,
+      bumpScale: 0.017,
       roughnessMap: charTextures.abayaRoughnessMap,
-      roughness: 0.82,
+      roughness: 0.80,
       metalness: 0.02,
     })
   );
@@ -951,10 +999,13 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     })
   );
   const crowdFaceFeatureMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x1a120f, roughness: 0.42, metalness: 0.04 })
+    new THREE.MeshStandardMaterial({ color: 0x1a120f, roughness: 0.36, metalness: 0.06 })
   );
   const crowdFaceScleraMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.36, metalness: 0.02 })
+    new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.34, metalness: 0.02 })
+  );
+  const crowdFaceGlintMat = track(
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
   );
   const crowdFaceLipMat = track(
     new THREE.MeshStandardMaterial({ color: 0xb26c60, roughness: 0.56, metalness: 0.02 })
@@ -976,13 +1027,17 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.52, metalness: 0.18 })
   );
 
-  const crowdGeos = createCrowdCharacterGeometries(track);
+  const crowdGeos = ctx.crowd.geos;
+  const crowdLowGeos = ctx.crowd.lowGeos;
   const {
     cHeadGeo,
     cFaceScleraGeo,
     cFaceDetailGeo,
+    cFaceGlintGeo,
     cFaceLipsGeo,
     cMaleBeardGeo,
+    cLightBeardGeo,
+    cMustacheGeo,
     cHairCapGeo,
     cShortHairGeo,
     cTorsoGeo,
@@ -1011,6 +1066,20 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     cContactShadowGeo,
   } = crowdGeos;
 
+  const {
+    cHeadGeoLow,
+    cTorsoGeoLow,
+    cIzarGeoLow,
+    cThobeGeoLow,
+    cTrouserPelvisGeoLow,
+    cAbayaGeoLow,
+    cHijabGeoLow,
+    cKhimarGeoLow,
+    cArmGeoLow,
+    cHandGeoLow,
+    cLegBareGeoLow: cLegGeoLow,
+  } = crowdLowGeos;
+
   const cCaneGeo = track(new THREE.CylinderGeometry(0.016, 0.013, 0.86, 6));
   const cCupGeo = track(new THREE.CylinderGeometry(0.038, 0.025, 0.095, 8));
   const zamzamCupMat = track(
@@ -1023,70 +1092,90 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.56, metalness: 0.08 })
   );
 
-  ctx.crowd.geos = crowdGeos;
   ctx.crowd.skinBaseMat = crowdSkinBaseMat;
   ctx.crowd.clothBaseMat = crowdClothBaseMat;
   ctx.crowd.ihramBaseMat = crowdIhramBaseMat;
   ctx.crowd.hairBaseMat = crowdHairBaseMat;
   ctx.crowd.faceFeatureMat = crowdFaceFeatureMat;
   ctx.crowd.faceScleraMat = crowdFaceScleraMat;
+  ctx.crowd.faceGlintMat = crowdFaceGlintMat;
   ctx.crowd.faceLipMat = crowdFaceLipMat;
   ctx.crowd.crowdAgalMat = crowdAgalMat;
   ctx.crowd.caneMat = caneMat;
 
-  const crowdHeadInst = new THREE.InstancedMesh(cHeadGeo, crowdSkinBaseMat, totalWalkers);
-  const crowdFaceScleraInst = new THREE.InstancedMesh(cFaceScleraGeo, crowdFaceScleraMat, totalWalkers);
-  const crowdFaceInst = new THREE.InstancedMesh(cFaceDetailGeo, crowdFaceFeatureMat, totalWalkers);
-  const crowdFaceLipsInst = new THREE.InstancedMesh(cFaceLipsGeo, crowdFaceLipMat, totalWalkers);
-  const crowdBeardInst = new THREE.InstancedMesh(cMaleBeardGeo, crowdHairBaseMat, totalWalkers);
-  const crowdTorsoInst = new THREE.InstancedMesh(cTorsoGeo, crowdClothBaseMat, totalWalkers);
-  const crowdShirtTorsoInst = new THREE.InstancedMesh(cShirtTorsoGeo, crowdClothBaseMat, totalWalkers);
-  const crowdSuitJacketInst = new THREE.InstancedMesh(cSuitJacketGeo, crowdClothBaseMat, totalWalkers);
-  const crowdIzarInst = new THREE.InstancedMesh(cIzarGeo, crowdIhramBaseMat, totalWalkers);
-  const crowdThobeInst = new THREE.InstancedMesh(cThobeGeo, crowdClothBaseMat, totalWalkers);
-  const crowdTrouserPelvisInst = new THREE.InstancedMesh(cTrouserPelvisGeo, crowdClothBaseMat, totalWalkers);
-  const crowdTrouserLegLInst = new THREE.InstancedMesh(cTrouserTubeGeo, crowdClothBaseMat, totalWalkers);
-  const crowdTrouserLegRInst = new THREE.InstancedMesh(cTrouserTubeGeo, crowdClothBaseMat, totalWalkers);
-  const crowdAbayaInst = new THREE.InstancedMesh(cAbayaGeo, crowdClothBaseMat, totalWalkers);
-  const crowdHijabInst = new THREE.InstancedMesh(cHijabGeo, crowdClothBaseMat, totalWalkers);
-  const crowdKhimarInst = new THREE.InstancedMesh(cKhimarGeo, crowdClothBaseMat, totalWalkers);
-  const crowdNiqabInst = new THREE.InstancedMesh(cNiqabGeo, crowdClothBaseMat, totalWalkers);
-  const crowdHairInst = new THREE.InstancedMesh(cHairCapGeo, crowdHairBaseMat, totalWalkers);
-  const crowdShortHairInst = new THREE.InstancedMesh(cShortHairGeo, crowdHairBaseMat, totalWalkers);
-  const crowdTaqiyahInst = new THREE.InstancedMesh(cTaqiyahGeo, crowdClothBaseMat, totalWalkers);
-  const crowdShemaghInst = new THREE.InstancedMesh(cShemaghGeo, crowdClothBaseMat, totalWalkers);
-  const crowdAgalInst = new THREE.InstancedMesh(cAgalGeo, crowdAgalMat, totalWalkers);
-  const crowdSashInst = new THREE.InstancedMesh(cSashGeo, crowdIhramBaseMat, totalWalkers);
-  const crowdArmLInst = new THREE.InstancedMesh(cArmGeo, crowdClothBaseMat, totalWalkers);
-  const crowdArmRInst = new THREE.InstancedMesh(cArmGeo, crowdClothBaseMat, totalWalkers);
-  const crowdShortSleeveLInst = new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalWalkers);
-  const crowdShortSleeveRInst = new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalWalkers);
-  const crowdHandLInst = new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalWalkers);
-  const crowdHandRInst = new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalWalkers);
-  const crowdLegLInst = new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalWalkers);
-  const crowdLegRInst = new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalWalkers);
-  const crowdSandalLInst = new THREE.InstancedMesh(cSandalGeo, crowdSandalMat, totalWalkers);
-  const crowdSandalRInst = new THREE.InstancedMesh(cSandalGeo, crowdSandalMat, totalWalkers);
-  const crowdSneakerLInst = new THREE.InstancedMesh(cSneakerGeo, crowdShoeBaseMat, totalWalkers);
-  const crowdSneakerRInst = new THREE.InstancedMesh(cSneakerGeo, crowdShoeBaseMat, totalWalkers);
-  const crowdDressShoeLInst = new THREE.InstancedMesh(cDressShoeGeo, crowdShoeBaseMat, totalWalkers);
-  const crowdDressShoeRInst = new THREE.InstancedMesh(cDressShoeGeo, crowdShoeBaseMat, totalWalkers);
-  const crowdFemaleFlatLInst = new THREE.InstancedMesh(cFemaleFlatGeo, crowdShoeBaseMat, totalWalkers);
-  const crowdFemaleFlatRInst = new THREE.InstancedMesh(cFemaleFlatGeo, crowdShoeBaseMat, totalWalkers);
-  const crowdContactShadowInst = new THREE.InstancedMesh(
-    cContactShadowGeo,
-    crowdContactShadowMat,
-    totalWalkers
+  const crowdHeadInst = track(new THREE.InstancedMesh(cHeadGeo, crowdSkinBaseMat, totalWalkers));
+  const crowdFaceScleraInst = track(new THREE.InstancedMesh(cFaceScleraGeo, crowdFaceScleraMat, totalWalkers));
+  const crowdFaceInst = track(new THREE.InstancedMesh(cFaceDetailGeo, crowdFaceFeatureMat, totalWalkers));
+  const crowdFaceGlintInst = track(new THREE.InstancedMesh(cFaceGlintGeo, crowdFaceGlintMat, totalWalkers));
+  const crowdFaceLipsInst = track(new THREE.InstancedMesh(cFaceLipsGeo, crowdFaceLipMat, totalWalkers));
+  const crowdBeardInst = track(new THREE.InstancedMesh(cMaleBeardGeo, crowdHairBaseMat, totalWalkers));
+  const crowdLightBeardInst = track(new THREE.InstancedMesh(cLightBeardGeo, crowdHairBaseMat, totalWalkers));
+  const crowdMustacheInst = track(new THREE.InstancedMesh(cMustacheGeo, crowdHairBaseMat, totalWalkers));
+  const crowdTorsoInst = track(new THREE.InstancedMesh(cTorsoGeo, crowdClothBaseMat, totalWalkers));
+  const crowdShirtTorsoInst = track(new THREE.InstancedMesh(cShirtTorsoGeo, crowdClothBaseMat, totalWalkers));
+  const crowdSuitJacketInst = track(new THREE.InstancedMesh(cSuitJacketGeo, crowdClothBaseMat, totalWalkers));
+  const crowdIzarInst = track(new THREE.InstancedMesh(cIzarGeo, crowdIhramBaseMat, totalWalkers));
+  const crowdThobeInst = track(new THREE.InstancedMesh(cThobeGeo, crowdClothBaseMat, totalWalkers));
+  const crowdTrouserPelvisInst = track(new THREE.InstancedMesh(cTrouserPelvisGeo, crowdClothBaseMat, totalWalkers));
+  const crowdTrouserLegLInst = track(new THREE.InstancedMesh(cTrouserTubeGeo, crowdClothBaseMat, totalWalkers));
+  const crowdTrouserLegRInst = track(new THREE.InstancedMesh(cTrouserTubeGeo, crowdClothBaseMat, totalWalkers));
+  const crowdAbayaInst = track(new THREE.InstancedMesh(cAbayaGeo, crowdClothBaseMat, totalWalkers));
+  const crowdHijabInst = track(new THREE.InstancedMesh(cHijabGeo, crowdClothBaseMat, totalWalkers));
+  const crowdKhimarInst = track(new THREE.InstancedMesh(cKhimarGeo, crowdClothBaseMat, totalWalkers));
+  const crowdNiqabInst = track(new THREE.InstancedMesh(cNiqabGeo, crowdClothBaseMat, totalWalkers));
+  const crowdHairInst = track(new THREE.InstancedMesh(cHairCapGeo, crowdHairBaseMat, totalWalkers));
+  const crowdShortHairInst = track(new THREE.InstancedMesh(cShortHairGeo, crowdHairBaseMat, totalWalkers));
+  const crowdTaqiyahInst = track(new THREE.InstancedMesh(cTaqiyahGeo, crowdClothBaseMat, totalWalkers));
+  const crowdShemaghInst = track(new THREE.InstancedMesh(cShemaghGeo, crowdClothBaseMat, totalWalkers));
+  const crowdAgalInst = track(new THREE.InstancedMesh(cAgalGeo, crowdAgalMat, totalWalkers));
+  const crowdSashInst = track(new THREE.InstancedMesh(cSashGeo, crowdIhramBaseMat, totalWalkers));
+  const crowdArmLInst = track(new THREE.InstancedMesh(cArmGeo, crowdClothBaseMat, totalWalkers));
+  const crowdArmRInst = track(new THREE.InstancedMesh(cArmGeo, crowdClothBaseMat, totalWalkers));
+  const crowdShortSleeveLInst = track(new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalWalkers));
+  const crowdShortSleeveRInst = track(new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalWalkers));
+  const crowdHandLInst = track(new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalWalkers));
+  const crowdHandRInst = track(new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalWalkers));
+  const crowdLegLInst = track(new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalWalkers));
+  const crowdLegRInst = track(new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalWalkers));
+  const crowdSandalLInst = track(new THREE.InstancedMesh(cSandalGeo, crowdSandalMat, totalWalkers));
+  const crowdSandalRInst = track(new THREE.InstancedMesh(cSandalGeo, crowdSandalMat, totalWalkers));
+  const crowdSneakerLInst = track(new THREE.InstancedMesh(cSneakerGeo, crowdShoeBaseMat, totalWalkers));
+  const crowdSneakerRInst = track(new THREE.InstancedMesh(cSneakerGeo, crowdShoeBaseMat, totalWalkers));
+  const crowdDressShoeLInst = track(new THREE.InstancedMesh(cDressShoeGeo, crowdShoeBaseMat, totalWalkers));
+  const crowdDressShoeRInst = track(new THREE.InstancedMesh(cDressShoeGeo, crowdShoeBaseMat, totalWalkers));
+  const crowdFemaleFlatLInst = track(new THREE.InstancedMesh(cFemaleFlatGeo, crowdShoeBaseMat, totalWalkers));
+  const crowdFemaleFlatRInst = track(new THREE.InstancedMesh(cFemaleFlatGeo, crowdShoeBaseMat, totalWalkers));
+  const crowdContactShadowInst = track(
+    new THREE.InstancedMesh(cContactShadowGeo, crowdContactShadowMat, totalWalkers)
   );
-  const crowdCaneInst = new THREE.InstancedMesh(cCaneGeo, caneMat, totalWalkers);
-  const crowdCupInst = new THREE.InstancedMesh(cCupGeo, zamzamCupMat, totalWalkers);
+  const crowdCaneInst = track(new THREE.InstancedMesh(cCaneGeo, caneMat, totalWalkers));
+  const crowdCupInst = track(new THREE.InstancedMesh(cCupGeo, zamzamCupMat, totalWalkers));
+
+  // Distant Low-LOD Instances (~85% fewer triangles, zero-scaled at init)
+  const crowdHeadLowInst = track(new THREE.InstancedMesh(cHeadGeoLow, crowdSkinBaseMat, totalWalkers));
+  const crowdTorsoLowInst = track(new THREE.InstancedMesh(cTorsoGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdIzarLowInst = track(new THREE.InstancedMesh(cIzarGeoLow, crowdIhramBaseMat, totalWalkers));
+  const crowdThobeLowInst = track(new THREE.InstancedMesh(cThobeGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdTrouserPelvisLowInst = track(new THREE.InstancedMesh(cTrouserPelvisGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdAbayaLowInst = track(new THREE.InstancedMesh(cAbayaGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdHijabLowInst = track(new THREE.InstancedMesh(cHijabGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdKhimarLowInst = track(new THREE.InstancedMesh(cKhimarGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdArmLLowInst = track(new THREE.InstancedMesh(cArmGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdArmRLowInst = track(new THREE.InstancedMesh(cArmGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdHandLLowInst = track(new THREE.InstancedMesh(cHandGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdHandRLowInst = track(new THREE.InstancedMesh(cHandGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdLegLLowInst = track(new THREE.InstancedMesh(cLegGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdLegRLowInst = track(new THREE.InstancedMesh(cLegGeoLow, crowdClothBaseMat, totalWalkers));
 
   const crowdInstList = [
     crowdHeadInst,
     crowdFaceScleraInst,
     crowdFaceInst,
+    crowdFaceGlintInst,
     crowdFaceLipsInst,
     crowdBeardInst,
+    crowdLightBeardInst,
+    crowdMustacheInst,
     crowdTorsoInst,
     crowdShirtTorsoInst,
     crowdSuitJacketInst,
@@ -1125,8 +1214,31 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdCaneInst,
     crowdCupInst,
   ];
+  const crowdLowInstList = [
+    crowdHeadLowInst,
+    crowdTorsoLowInst,
+    crowdIzarLowInst,
+    crowdThobeLowInst,
+    crowdTrouserPelvisLowInst,
+    crowdAbayaLowInst,
+    crowdHijabLowInst,
+    crowdKhimarLowInst,
+    crowdArmLLowInst,
+    crowdArmRLowInst,
+    crowdHandLLowInst,
+    crowdHandRLowInst,
+    crowdLegLLowInst,
+    crowdLegRLowInst,
+  ];
+  const _zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
   crowdInstList.forEach((inst) => {
     inst.frustumCulled = false;
+    root.add(inst);
+  });
+  crowdLowInstList.forEach((inst) => {
+    inst.frustumCulled = false;
+    for (let k = 0; k < totalWalkers; k++) inst.setMatrixAt(k, _zeroMat);
+    inst.instanceMatrix.needsUpdate = true;
     root.add(inst);
   });
 
@@ -1135,12 +1247,17 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     const s = walkingSeeds[i];
     _tmpColor.setHex(s.skinHex);
     crowdHeadInst.setColorAt(i, _tmpColor);
+    crowdHeadLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.skinHex);
     crowdHandLInst.setColorAt(i, _tmpColor);
     crowdHandRInst.setColorAt(i, _tmpColor);
     crowdLegLInst.setColorAt(i, _tmpColor);
     crowdLegRInst.setColorAt(i, _tmpColor);
+    crowdHandLLowInst.setColorAt(i, _tmpColor);
+    crowdHandRLowInst.setColorAt(i, _tmpColor);
+    crowdLegLLowInst.setColorAt(i, _tmpColor);
+    crowdLegRLowInst.setColorAt(i, _tmpColor);
 
     const hasIdtiba =
       s.isIhram &&
@@ -1156,6 +1273,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
             : s.shirtOrJacketHex;
     _tmpColor.setHex(torsoHex);
     crowdTorsoInst.setColorAt(i, _tmpColor);
+    crowdTorsoLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.shirtOrJacketHex);
     crowdShirtTorsoInst.setColorAt(i, _tmpColor);
@@ -1165,6 +1283,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
 
     _tmpColor.setHex(s.pantsHex);
     crowdTrouserPelvisInst.setColorAt(i, _tmpColor);
+    crowdTrouserPelvisLowInst.setColorAt(i, _tmpColor);
     crowdTrouserLegLInst.setColorAt(i, _tmpColor);
     crowdTrouserLegRInst.setColorAt(i, _tmpColor);
 
@@ -1172,10 +1291,15 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdIzarInst.setColorAt(i, _tmpColor);
     crowdThobeInst.setColorAt(i, _tmpColor);
     crowdAbayaInst.setColorAt(i, _tmpColor);
+    crowdIzarLowInst.setColorAt(i, _tmpColor);
+    crowdThobeLowInst.setColorAt(i, _tmpColor);
+    crowdAbayaLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.hijabOrHairHex);
     crowdHijabInst.setColorAt(i, _tmpColor);
     crowdKhimarInst.setColorAt(i, _tmpColor);
+    crowdHijabLowInst.setColorAt(i, _tmpColor);
+    crowdKhimarLowInst.setColorAt(i, _tmpColor);
     _tmpColor.setHex(
       s.femaleStyle === 'female_ihram' || s.femaleStyle === 'female_ihram_niqab'
         ? 0xf8fafc
@@ -1188,6 +1312,8 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdHairInst.setColorAt(i, _tmpColor);
     crowdShortHairInst.setColorAt(i, _tmpColor);
     crowdBeardInst.setColorAt(i, _tmpColor);
+    crowdLightBeardInst.setColorAt(i, _tmpColor);
+    crowdMustacheInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.taqiyahHex);
     crowdTaqiyahInst.setColorAt(i, _tmpColor);
@@ -1216,10 +1342,14 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     _tmpColor.setHex(armHex);
     crowdArmLInst.setColorAt(i, _tmpColor);
     crowdArmRInst.setColorAt(i, _tmpColor);
+    crowdArmLLowInst.setColorAt(i, _tmpColor);
+    crowdArmRLowInst.setColorAt(i, _tmpColor);
   }
   [
     crowdHeadInst,
     crowdBeardInst,
+    crowdLightBeardInst,
+    crowdMustacheInst,
     crowdLegLInst,
     crowdLegRInst,
     crowdTorsoInst,
@@ -1251,6 +1381,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdDressShoeRInst,
     crowdFemaleFlatLInst,
     crowdFemaleFlatRInst,
+    ...crowdLowInstList,
   ].forEach((inst) => {
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   });
@@ -1259,8 +1390,11 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdHeadInst,
     crowdFaceScleraInst,
     crowdFaceInst,
+    crowdFaceGlintInst,
     crowdFaceLipsInst,
     crowdBeardInst,
+    crowdLightBeardInst,
+    crowdMustacheInst,
     crowdTorsoInst,
     crowdShirtTorsoInst,
     crowdSuitJacketInst,
@@ -1299,6 +1433,21 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdCaneInst,
     crowdCupInst,
     crowdInstList,
+    crowdHeadLowInst,
+    crowdTorsoLowInst,
+    crowdIzarLowInst,
+    crowdThobeLowInst,
+    crowdTrouserPelvisLowInst,
+    crowdAbayaLowInst,
+    crowdHijabLowInst,
+    crowdKhimarLowInst,
+    crowdArmLLowInst,
+    crowdArmRLowInst,
+    crowdHandLLowInst,
+    crowdHandRLowInst,
+    crowdLegLLowInst,
+    crowdLegRLowInst,
+    crowdLowInstList,
   };
 
   ctx.crowd.walkerOffX = new Float32Array(totalWalkers);
@@ -1314,4 +1463,5 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   ctx.crowd.walkerGoingNorth = new Uint8Array(totalWalkers);
   ctx.crowd.walkerMaxExtentZ = new Float32Array(totalWalkers);
   ctx.crowd.walkerSummitSnap = new Float32Array(totalWalkers);
+  ctx.crowd.walkerLodState = new Uint8Array(totalWalkers).fill(255);
 }

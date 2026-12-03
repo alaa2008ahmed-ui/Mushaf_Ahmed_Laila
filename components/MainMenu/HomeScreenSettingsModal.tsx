@@ -16,7 +16,7 @@ import WhatsNewModal from './WhatsNewModal';
 import InteractiveAppTourModal from './InteractiveAppTourModal';
 import ShareDesignSelectorSection from './ShareDesignSelectorSection';
 import SmartEngineSettingsSection from './SmartEngineSettingsSection';
-import { READERS, ARABIC_READERS, MEMORIZATION_READERS, SURAH_INFO, THEMES, DEFAULT_SETTINGS, getValidReaderForMode, normalizeQuranFontId } from '../QuranReader/constants';
+import { READERS, ARABIC_READERS, MEMORIZATION_READERS, SURAH_INFO, THEMES, DEFAULT_SETTINGS, getValidReaderForMode, normalizeQuranFontId, isLegacyThemeBgColor } from '../QuranReader/constants';
 import { QuranDownloadModal, TafsirDownloadModal } from '../QuranReader/DownloadModals';
 import { quranData as rawQuranData } from '../../utils/quran/quranData';
 import { RECITERS, SURAH_LIST } from '../../data/listenQuran/listenQuranData';
@@ -308,10 +308,18 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
     try {
       if (currentSettingsMode === 'madinah') {
         const madinahSaved = getMadinahSettings(isStorageLandscape);
-        return madinahSaved ? { ...DEFAULT_SETTINGS, ...madinahSaved } : DEFAULT_SETTINGS;
+        const merged = madinahSaved ? { ...DEFAULT_SETTINGS, ...madinahSaved } : { ...DEFAULT_SETTINGS };
+        if (!isNightMode && (!merged.bgColor || isLegacyThemeBgColor(merged.bgColor))) {
+          merged.bgColor = '#ffffff';
+        }
+        return merged;
       }
       const modeSaved = getClusterSettings('unified', currentSettingsMode, isStorageLandscape);
-      return modeSaved ? { ...DEFAULT_SETTINGS, ...modeSaved } : DEFAULT_SETTINGS;
+      const merged = modeSaved ? { ...DEFAULT_SETTINGS, ...modeSaved } : { ...DEFAULT_SETTINGS };
+      if (!isNightMode && (!merged.bgColor || isLegacyThemeBgColor(merged.bgColor))) {
+        merged.bgColor = '#ffffff';
+      }
+      return merged;
     } catch {
       return DEFAULT_SETTINGS;
     }

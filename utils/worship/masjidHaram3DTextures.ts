@@ -1,6 +1,20 @@
 import * as THREE from 'three';
 
 const canvasCache = new Map<string, HTMLCanvasElement>();
+let textureResolutionScale = 1;
+
+export function setTextureResolutionScale(scale: number): void {
+  const clamped = Math.max(0.45, Math.min(1, Number.isFinite(scale) ? scale : 1));
+  textureResolutionScale = clamped;
+}
+
+export function getTextureResolutionScale(): number {
+  return textureResolutionScale;
+}
+
+export function clearTextureCanvasCache(): void {
+  canvasCache.clear();
+}
 
 function getOrCreateCanvas(
   key: string,
@@ -8,15 +22,24 @@ function getOrCreateCanvas(
   height: number,
   draw: (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 ): HTMLCanvasElement {
-  const cached = canvasCache.get(key);
+  const s = textureResolutionScale;
+  const scaledW = Math.max(64, Math.round(width * s));
+  const scaledH = Math.max(64, Math.round(height * s));
+  const cacheKey = `${key}@${scaledW}x${scaledH}`;
+  const cached = canvasCache.get(cacheKey);
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = scaledW;
+  canvas.height = scaledH;
   const ctx = canvas.getContext('2d')!;
+  ctx.save();
+  if (s !== 1) {
+    ctx.scale(scaledW / width, scaledH / height);
+  }
   draw(ctx, width, height);
-  canvasCache.set(key, canvas);
+  ctx.restore();
+  canvasCache.set(cacheKey, canvas);
   return canvas;
 }
 
@@ -1353,94 +1376,113 @@ export function createIhramClothTextures(maxAnisotropy = 4): {
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 } {
-  const S = 128;
+  const S = 256;
 
-  // 1) Color map (albedo)
-  const cCanvas = getOrCreateCanvas('ihramColor', S, S, (cCtx) => {
-    cCtx.fillStyle = '#fcfbf8';
+  // 1) Color map (albedo: neutral natural unbleached-to-pure cotton weave + fold AO)
+  const cCanvas = getOrCreateCanvas('ihramColorV2', S, S, (cCtx) => {
+    cCtx.fillStyle = '#fdfcf9';
     cCtx.fillRect(0, 0, S, S);
 
+    // Fine double-ply cotton warp/weft yarn grid
     const tile = document.createElement('canvas');
-    tile.width = 8;
-    tile.height = 8;
+    tile.width = 16;
+    tile.height = 16;
     const tCtx = tile.getContext('2d')!;
-    tCtx.fillStyle = 'rgba(225, 220, 210, 0.22)';
-    tCtx.fillRect(0, 0, 8, 2);
-    tCtx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-    tCtx.fillRect(0, 4, 8, 2);
-    tCtx.fillStyle = 'rgba(218, 213, 204, 0.18)';
-    tCtx.fillRect(0, 0, 2, 8);
-    tCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-    tCtx.fillRect(4, 0, 2, 8);
+    tCtx.fillStyle = 'rgba(222, 217, 206, 0.24)';
+    tCtx.fillRect(0, 0, 16, 2);
+    tCtx.fillRect(0, 8, 16, 2);
+    tCtx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    tCtx.fillRect(0, 4, 16, 2);
+    tCtx.fillRect(0, 12, 16, 2);
+    tCtx.fillStyle = 'rgba(215, 210, 198, 0.20)';
+    tCtx.fillRect(0, 0, 2, 16);
+    tCtx.fillRect(8, 0, 2, 16);
+    tCtx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    tCtx.fillRect(4, 0, 2, 16);
+    tCtx.fillRect(12, 0, 2, 16);
     const pat = cCtx.createPattern(tile, 'repeat');
     if (pat) {
       cCtx.fillStyle = pat;
       cCtx.fillRect(0, 0, S, S);
     }
 
-    // Soft vertical/diagonal fold crevice shading
-    for (let i = 0; i < 6; i++) {
-      const x = (i / 6) * S;
-      const g = cCtx.createLinearGradient(x, 0, x + 20, 14);
-      g.addColorStop(0, 'rgba(210, 206, 198, 0.0)');
-      g.addColorStop(0.45, 'rgba(202, 197, 188, 0.16)');
-      g.addColorStop(0.75, 'rgba(255, 255, 255, 0.12)');
-      g.addColorStop(1, 'rgba(210, 206, 198, 0.0)');
+    // Layered vertical & diagonal draped fold shading
+    for (let i = 0; i < 8; i++) {
+      const x = (i / 8) * S;
+      const g = cCtx.createLinearGradient(x, 0, x + 34, 28);
+      g.addColorStop(0, 'rgba(206, 201, 192, 0.0)');
+      g.addColorStop(0.42, 'rgba(196, 190, 180, 0.20)');
+      g.addColorStop(0.72, 'rgba(255, 255, 255, 0.15)');
+      g.addColorStop(1, 'rgba(206, 201, 192, 0.0)');
       cCtx.fillStyle = g;
       cCtx.fillRect(0, 0, S, S);
     }
+
+    // Gentle top-to-bottom fabric weight vignette
+    const vGrad = cCtx.createLinearGradient(0, 0, 0, S);
+    vGrad.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
+    vGrad.addColorStop(0.65, 'rgba(255, 255, 255, 0)');
+    vGrad.addColorStop(1, 'rgba(205, 200, 190, 0.14)');
+    cCtx.fillStyle = vGrad;
+    cCtx.fillRect(0, 0, S, S);
   });
 
   // 2) Bump / Wrinkle height map (linear)
-  const bCanvas = getOrCreateCanvas('ihramBump', S, S, (bCtx) => {
+  const bCanvas = getOrCreateCanvas('ihramBumpV2', S, S, (bCtx) => {
     bCtx.fillStyle = '#808080';
     bCtx.fillRect(0, 0, S, S);
 
-    // Towel/cotton terry weave bumps via 8x8 pattern (1 fillRect vs 4096)
+    // Towel/cotton terry micro-loops via 12x12 pattern
     const tile = document.createElement('canvas');
-    tile.width = 8;
-    tile.height = 8;
+    tile.width = 12;
+    tile.height = 12;
     const tCtx = tile.getContext('2d')!;
     tCtx.fillStyle = '#808080';
-    tCtx.fillRect(0, 0, 8, 8);
-    tCtx.fillStyle = 'rgb(110,110,110)';
-    tCtx.fillRect(0, 0, 3, 3);
-    tCtx.fillRect(4, 4, 3, 3);
-    tCtx.fillStyle = 'rgb(148,148,148)';
-    tCtx.fillRect(4, 0, 3, 3);
-    tCtx.fillRect(0, 4, 3, 3);
+    tCtx.fillRect(0, 0, 12, 12);
+    tCtx.fillStyle = 'rgb(104,104,104)';
+    tCtx.fillRect(0, 0, 4, 4);
+    tCtx.fillRect(6, 6, 4, 4);
+    tCtx.fillStyle = 'rgb(154,154,154)';
+    tCtx.fillRect(6, 0, 4, 4);
+    tCtx.fillRect(0, 6, 4, 4);
+    tCtx.fillStyle = 'rgb(138,138,138)';
+    tCtx.fillRect(3, 3, 2, 2);
+    tCtx.fillRect(9, 9, 2, 2);
     const pat = bCtx.createPattern(tile, 'repeat');
     if (pat) {
       bCtx.fillStyle = pat;
       bCtx.fillRect(0, 0, S, S);
     }
 
-    for (let i = 0; i < 6; i++) {
-      const cx = (i / 6) * S;
-      const fg = bCtx.createLinearGradient(cx, 0, cx + 24, 36);
+    // Crisp organic drapery creases
+    for (let i = 0; i < 9; i++) {
+      const cx = (i / 9) * S;
+      const fg = bCtx.createLinearGradient(cx, 0, cx + 38, 60);
       fg.addColorStop(0, 'rgba(128,128,128,0)');
-      fg.addColorStop(0.35, 'rgba(215,215,215,0.42)');
-      fg.addColorStop(0.65, 'rgba(62,62,62,0.42)');
+      fg.addColorStop(0.34, 'rgba(218,218,218,0.44)');
+      fg.addColorStop(0.66, 'rgba(56,56,56,0.44)');
       fg.addColorStop(1, 'rgba(128,128,128,0)');
       bCtx.fillStyle = fg;
       bCtx.fillRect(0, 0, S, S);
     }
   });
 
-  // 3) Roughness map (linear, cotton ~0.76..0.92)
-  const rCanvas = getOrCreateCanvas('ihramRoughness', S, S, (rCtx) => {
-    rCtx.fillStyle = 'rgb(212,212,212)';
+  // 3) Roughness map (linear, tactile combed cotton ~0.78..0.93)
+  const rCanvas = getOrCreateCanvas('ihramRoughnessV2', S, S, (rCtx) => {
+    rCtx.fillStyle = 'rgb(214,214,214)';
     rCtx.fillRect(0, 0, S, S);
     const tile = document.createElement('canvas');
-    tile.width = 12;
-    tile.height = 12;
+    tile.width = 16;
+    tile.height = 16;
     const tCtx = tile.getContext('2d')!;
-    tCtx.fillStyle = 'rgb(212,212,212)';
-    tCtx.fillRect(0, 0, 12, 12);
-    tCtx.fillStyle = 'rgb(228,228,228)';
-    tCtx.fillRect(0, 0, 12, 3);
+    tCtx.fillStyle = 'rgb(214,214,214)';
+    tCtx.fillRect(0, 0, 16, 16);
+    tCtx.fillStyle = 'rgb(232,232,232)';
+    tCtx.fillRect(0, 0, 16, 4);
     tCtx.fillStyle = 'rgb(198,198,198)';
-    tCtx.fillRect(0, 6, 12, 3);
+    tCtx.fillRect(0, 8, 16, 4);
+    tCtx.fillStyle = 'rgb(224,224,224)';
+    tCtx.fillRect(4, 0, 3, 16);
     const pat = rCtx.createPattern(tile, 'repeat');
     if (pat) {
       rCtx.fillStyle = pat;
@@ -1456,32 +1498,68 @@ export function createIhramClothTextures(maxAnisotropy = 4): {
 }
 
 /**
- * Generates flowing modest Abaya / Thobe crepe fabric bump & roughness maps
- * so garments exhibit realistic vertical drape wrinkles and natural cloth shading.
+ * Generates flowing modest Abaya / Thobe crepe fabric maps (neutral colorMap fold AO + twill weave bump + roughness)
+ * so dyed/dark/white garments exhibit crisp vertical drapery folds and natural weight.
  */
 export function createAbayaClothTextures(maxAnisotropy = 4): {
+  colorMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 } {
-  const S = 128;
+  const S = 256;
 
-  const bCanvas = getOrCreateCanvas('abayaBump', S, S, (bCtx) => {
+  const cCanvas = getOrCreateCanvas('abayaColorV2', S, S, (cCtx) => {
+    cCtx.fillStyle = '#fafafa';
+    cCtx.fillRect(0, 0, S, S);
+
+    // Subtle woven crepe cross-grain (pure neutral greyscale so material color tints accurately)
+    const tile = document.createElement('canvas');
+    tile.width = 12;
+    tile.height = 12;
+    const tCtx = tile.getContext('2d')!;
+    tCtx.fillStyle = 'rgba(232,232,234,0.22)';
+    tCtx.fillRect(0, 0, 12, 2);
+    tCtx.fillRect(0, 6, 2, 6);
+    tCtx.fillStyle = 'rgba(255,255,255,0.18)';
+    tCtx.fillRect(0, 3, 12, 2);
+    const pat = cCtx.createPattern(tile, 'repeat');
+    if (pat) {
+      cCtx.fillStyle = pat;
+      cCtx.fillRect(0, 0, S, S);
+    }
+
+    // Soft longitudinal drapery fold shading
+    for (let i = 0; i < 12; i++) {
+      const px = (i / 12) * S;
+      const w = S / 12;
+      const pg = cCtx.createLinearGradient(px, 0, px + w, 0);
+      pg.addColorStop(0, 'rgba(182,184,190,0.22)');
+      pg.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+      pg.addColorStop(1, 'rgba(182,184,190,0.22)');
+      cCtx.fillStyle = pg;
+      cCtx.fillRect(px, 0, w, S);
+    }
+  });
+
+  const bCanvas = getOrCreateCanvas('abayaBumpV2', S, S, (bCtx) => {
     bCtx.fillStyle = '#808080';
     bCtx.fillRect(0, 0, S, S);
 
-    // Fine crepe weave via 6x6 pattern
+    // Fine crepe twill weave via 8x8 pattern
     const tile = document.createElement('canvas');
-    tile.width = 6;
-    tile.height = 6;
+    tile.width = 8;
+    tile.height = 8;
     const tCtx = tile.getContext('2d')!;
-    tCtx.fillStyle = 'rgba(145,145,145,0.45)';
-    tCtx.fillRect(0, 0, 6, 2);
-    tCtx.fillStyle = 'rgba(112,112,112,0.45)';
-    tCtx.fillRect(0, 3, 6, 2);
-    tCtx.fillStyle = 'rgba(140,140,140,0.35)';
-    tCtx.fillRect(0, 0, 2, 6);
-    tCtx.fillStyle = 'rgba(115,115,115,0.35)';
-    tCtx.fillRect(3, 0, 2, 6);
+    tCtx.fillStyle = 'rgba(148,148,148,0.46)';
+    tCtx.fillRect(0, 0, 8, 2);
+    tCtx.fillRect(0, 4, 4, 2);
+    tCtx.fillStyle = 'rgba(110,110,110,0.46)';
+    tCtx.fillRect(0, 2, 8, 2);
+    tCtx.fillRect(4, 6, 4, 2);
+    tCtx.fillStyle = 'rgba(142,142,142,0.34)';
+    tCtx.fillRect(0, 0, 2, 8);
+    tCtx.fillStyle = 'rgba(114,114,114,0.34)';
+    tCtx.fillRect(4, 0, 2, 8);
     const pat = bCtx.createPattern(tile, 'repeat');
     if (pat) {
       bCtx.fillStyle = pat;
@@ -1489,68 +1567,76 @@ export function createAbayaClothTextures(maxAnisotropy = 4): {
     }
 
     // Smooth vertical flowing drapery pleats
-    for (let i = 0; i < 10; i++) {
-      const px = (i / 10) * S;
-      const pg = bCtx.createLinearGradient(px, 0, px + S / 10, 0);
-      pg.addColorStop(0, 'rgba(72,72,72,0.38)');
-      pg.addColorStop(0.5, 'rgba(205,205,205,0.40)');
-      pg.addColorStop(1, 'rgba(72,72,72,0.38)');
+    for (let i = 0; i < 12; i++) {
+      const px = (i / 12) * S;
+      const w = S / 12;
+      const pg = bCtx.createLinearGradient(px, 0, px + w, 0);
+      pg.addColorStop(0, 'rgba(64,64,64,0.42)');
+      pg.addColorStop(0.5, 'rgba(210,210,210,0.42)');
+      pg.addColorStop(1, 'rgba(64,64,64,0.42)');
       bCtx.fillStyle = pg;
-      bCtx.fillRect(px, 0, S / 10, S);
+      bCtx.fillRect(px, 0, w, S);
     }
   });
 
-  const rCanvas = getOrCreateCanvas('abayaRoughness', S, S, (rCtx) => {
+  const rCanvas = getOrCreateCanvas('abayaRoughnessV2', S, S, (rCtx) => {
     rCtx.fillStyle = 'rgb(202,202,202)';
     rCtx.fillRect(0, 0, S, S);
-    for (let i = 0; i < 10; i++) {
-      const px = (i / 10) * S;
-      rCtx.fillStyle = i % 2 === 0 ? 'rgb(186,186,186)' : 'rgb(214,214,214)';
-      rCtx.fillRect(px, 0, S / 20, S);
+    for (let i = 0; i < 12; i++) {
+      const px = (i / 12) * S;
+      const w = S / 12;
+      const rg = rCtx.createLinearGradient(px, 0, px + w, 0);
+      rg.addColorStop(0, 'rgb(218,218,218)');
+      rg.addColorStop(0.5, 'rgb(184,184,184)');
+      rg.addColorStop(1, 'rgb(218,218,218)');
+      rCtx.fillStyle = rg;
+      rCtx.fillRect(px, 0, w, S);
     }
   });
 
   return {
+    colorMap: finalizeTexture(cCanvas, 2, 2, maxAnisotropy),
     bumpMap: finalizeDataTexture(bCanvas, 2, 2, maxAnisotropy),
     roughnessMap: finalizeDataTexture(rCanvas, 2, 2, maxAnisotropy),
   };
 }
 
 /**
- * Generates soft skin tonal gradient (subtle warm subsurface warmth) & micro-pore roughness map.
+ * Generates soft skin tonal gradient (subtle warm subsurface flush) & fine organic micro-pore roughness map (~0.58..0.66).
  */
 export function createSkinPbrTextures(maxAnisotropy = 4): {
   colorMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 } {
-  const S = 64;
+  const S = 128;
 
-  const cCanvas = getOrCreateCanvas('skinColor', S, S, (cCtx) => {
+  const cCanvas = getOrCreateCanvas('skinColorV2', S, S, (cCtx) => {
     const grad = cCtx.createLinearGradient(0, 0, 0, S);
-    grad.addColorStop(0, '#fff7f3');
-    grad.addColorStop(0.5, '#ffffff');
-    grad.addColorStop(1, '#f8ece6');
+    grad.addColorStop(0, '#fff9f5');
+    grad.addColorStop(0.45, '#ffffff');
+    grad.addColorStop(1, '#f7ece5');
     cCtx.fillStyle = grad;
     cCtx.fillRect(0, 0, S, S);
 
-    // Subtle warm subsurface flush in center
-    const cheek = cCtx.createRadialGradient(S * 0.5, S * 0.45, 2, S * 0.5, S * 0.45, S * 0.45);
-    cheek.addColorStop(0, 'rgba(255, 214, 198, 0.22)');
+    // Subtle warm subsurface flush
+    const cheek = cCtx.createRadialGradient(S * 0.5, S * 0.45, 4, S * 0.5, S * 0.45, S * 0.46);
+    cheek.addColorStop(0, 'rgba(255, 212, 194, 0.24)');
+    cheek.addColorStop(0.65, 'rgba(255, 232, 220, 0.10)');
     cheek.addColorStop(1, 'rgba(255, 255, 255, 0)');
     cCtx.fillStyle = cheek;
     cCtx.fillRect(0, 0, S, S);
   });
 
-  const rCanvas = getOrCreateCanvas('skinRoughness', S, S, (rCtx) => {
+  const rCanvas = getOrCreateCanvas('skinRoughnessV2', S, S, (rCtx) => {
     const tile = document.createElement('canvas');
     tile.width = 16;
     tile.height = 16;
     const tCtx = tile.getContext('2d')!;
-    for (let y = 0; y < 16; y += 4) {
-      for (let x = 0; x < 16; x += 4) {
-        const v = 148 + (((x * 13 + y * 7) % 19) - 9);
+    for (let y = 0; y < 16; y += 2) {
+      for (let x = 0; x < 16; x += 2) {
+        const v = 156 + (((x * 17 + y * 11) % 21) - 10);
         tCtx.fillStyle = `rgb(${v},${v},${v})`;
-        tCtx.fillRect(x, y, 4, 4);
+        tCtx.fillRect(x, y, 2, 2);
       }
     }
     const pat = rCtx.createPattern(tile, 'repeat');
@@ -1558,14 +1644,14 @@ export function createSkinPbrTextures(maxAnisotropy = 4): {
       rCtx.fillStyle = pat;
       rCtx.fillRect(0, 0, S, S);
     } else {
-      rCtx.fillStyle = 'rgb(156,156,156)';
+      rCtx.fillStyle = 'rgb(158,158,158)';
       rCtx.fillRect(0, 0, S, S);
     }
   });
 
   return {
     colorMap: finalizeTexture(cCanvas, 1, 1, maxAnisotropy),
-    roughnessMap: finalizeDataTexture(rCanvas, 2, 2, maxAnisotropy),
+    roughnessMap: finalizeDataTexture(rCanvas, 3, 3, maxAnisotropy),
   };
 }
 
@@ -1573,34 +1659,38 @@ export function createSkinPbrTextures(maxAnisotropy = 4): {
  * Generates directional hair strand & beard texture bump map.
  */
 export function createHairStrandTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const S = 64;
-  const canvas = getOrCreateCanvas('hairStrand', S, S, (ctx) => {
+  const S = 128;
+  const canvas = getOrCreateCanvas('hairStrandV2', S, S, (ctx) => {
     ctx.fillStyle = '#7e7e7e';
     ctx.fillRect(0, 0, S, S);
 
     for (let x = 0; x < S; x += 2) {
-      const shade = 95 + ((x * 29) % 75);
+      const shade = 84 + ((x * 37) % 92);
       ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
       ctx.fillRect(x, 0, 1, S);
+      const highlight = 104 + ((x * 53) % 72);
+      ctx.fillStyle = `rgba(${highlight},${highlight},${highlight},0.55)`;
+      ctx.fillRect((x + 1) % S, 0, 1, S);
     }
   });
   return finalizeDataTexture(canvas, 3, 2, maxAnisotropy);
 }
 
 /**
- * Generates soft radial contact shadow disc (alpha gradient) placed at floor level
+ * Generates ultra-soft multi-stop radial contact shadow disc placed at floor level
  * beneath every character's feet so nobody appears to float.
  */
 export function createContactShadowTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const S = 64;
-  const canvas = getOrCreateCanvas('contactShadow', S, S, (ctx) => {
+  const S = 128;
+  const canvas = getOrCreateCanvas('contactShadowV2', S, S, (ctx) => {
     ctx.clearRect(0, 0, S, S);
 
-    const grad = ctx.createRadialGradient(S / 2, S / 2, S * 0.06, S / 2, S / 2, S * 0.48);
-    grad.addColorStop(0, 'rgba(12, 14, 20, 0.56)');
-    grad.addColorStop(0.45, 'rgba(12, 14, 20, 0.28)');
-    grad.addColorStop(0.8, 'rgba(12, 14, 20, 0.08)');
-    grad.addColorStop(1, 'rgba(12, 14, 20, 0)');
+    const grad = ctx.createRadialGradient(S / 2, S / 2, S * 0.04, S / 2, S / 2, S * 0.48);
+    grad.addColorStop(0, 'rgba(10, 12, 18, 0.58)');
+    grad.addColorStop(0.28, 'rgba(10, 12, 18, 0.42)');
+    grad.addColorStop(0.55, 'rgba(10, 12, 18, 0.20)');
+    grad.addColorStop(0.80, 'rgba(10, 12, 18, 0.06)');
+    grad.addColorStop(1, 'rgba(10, 12, 18, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, S, S);
   });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {
   FemaleOutfitStyle,
+  MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
 } from '../haramCharacters3D';
@@ -37,12 +38,14 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
 
   const {
     geos: crowdGeos,
+    lowGeos: crowdLowGeos,
     skinBaseMat: crowdSkinBaseMat,
     clothBaseMat: crowdClothBaseMat,
     ihramBaseMat: crowdIhramBaseMat,
     hairBaseMat: crowdHairBaseMat,
     faceFeatureMat: crowdFaceFeatureMat,
     faceScleraMat: crowdFaceScleraMat,
+    faceGlintMat: crowdFaceGlintMat,
     faceLipMat: crowdFaceLipMat,
     crowdAgalMat,
     caneMat,
@@ -72,18 +75,23 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     cHeadGeo,
     cFaceScleraGeo,
     cFaceDetailGeo,
+    cFaceGlintGeo,
     cFaceLipsGeo,
     cMaleBeardGeo,
+    cLightBeardGeo,
+    cMustacheGeo,
     cHairCapGeo,
     cTorsoGeo,
     cShirtTorsoGeo,
     cSuitJacketGeo,
     cIzarGeo,
     cThobeGeo,
+    cThobeLowerGeo,
     cTrouserPelvisGeo,
     cTrouserTubeGeo,
     cSashGeo,
     cAbayaGeo,
+    cAbayaLowerGeo,
     cHijabGeo,
     cKhimarGeo,
     cNiqabGeo,
@@ -101,6 +109,23 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     wcSeatedArmGeo,
     wcSeatedHandGeo,
   } = crowdGeos;
+
+  const {
+    cHeadGeoLow,
+    cTorsoGeoLow,
+    cIzarGeoLow,
+    cThobeGeoLow,
+    cThobeLowerGeoLow,
+    cTrouserPelvisGeoLow,
+    cAbayaGeoLow,
+    cAbayaLowerGeoLow,
+    cHijabGeoLow,
+    cKhimarGeoLow,
+    cArmGeoLow,
+    cHandGeoLow,
+    cLegBareGeoLow: cLegGeoLow,
+    cSeatedLowerGeoLow,
+  } = crowdLowGeos;
 
   // =========================================================================
   // 11C-2. CARPET WORSHIPPERS (SITTING / PRAYING / READING QURAN / SLEEPING ON CARPETS)
@@ -247,6 +272,15 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     const hasTaqiyah = maleHeadgear === 'taqiyah';
     const taqiyahHex = TAQIYAH_TONES[salt % TAQIYAH_TONES.length];
     const shemaghHex = SHEMAGH_TONES[salt % SHEMAGH_TONES.length];
+    let facialHair: MaleFacialHairStyle = 'none';
+    if (!isFemale) {
+      const fhRoll = salt % 7;
+      if (isElderly) {
+        facialHair = fhRoll < 4 ? 'full_beard' : fhRoll === 4 ? 'light_beard' : 'mustache';
+      } else {
+        facialHair = fhRoll < 3 ? 'full_beard' : fhRoll < 5 ? 'light_beard' : fhRoll === 5 ? 'mustache' : 'none';
+      }
+    }
     seatedSeeds.push({
       kind,
       isFemale,
@@ -256,6 +290,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       maleOutfit,
       maleHeadgear,
       femaleStyle,
+      facialHair,
       shortSleeves,
       sitVariant: salt % 3,
       sleepSide: salt % 2 === 0 ? 1 : -1,
@@ -336,7 +371,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       const kind = pickRiwaqKind(i, rowIdx, allowSleep);
       const qiblahYaw = Math.atan2(-wx, -wz);
       const yaw = kind === 'sleep' ? qiblahYaw + (i % 2 === 0 ? Math.PI * 0.48 : -Math.PI * 0.48) : qiblahYaw;
-      addCarpetWorshipper(kind, wx, 6.25, wz, yaw, seatSalt++);
+      addCarpetWorshipper(kind, wx, 6.20, wz, yaw, seatSalt++);
     }
   });
 
@@ -363,27 +398,27 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
               ? 'quran'
               : 'sit';
       const yaw = kind === 'sleep' ? qiblahYaw + Math.PI * 0.5 : qiblahYaw;
-      addCarpetWorshipper(kind, fx, 0.15, fz, yaw, seatSalt++);
+      addCarpetWorshipper(kind, fx, 0.085, fz, yaw, seatSalt++);
     });
   });
 
-  const expColX = [-50, -37.5, -25, -12.5, 12.5, 25, 37.5, 50];
-  const expColZ = [-110, -99, -88, -77, -66];
-  [-52.5, -46.5, -42.5, -34.0, -29.5, -21.5, -17.0, -10.5, 10.5, 17.0, 21.5, 29.5, 34.0, 42.5, 46.5, 52.5].forEach(
+  const expInnerColX = [-66, -48, -36, -24, -12, 12, 24, 36, 48];
+  const expInnerColZ = [-96, -86, -76, -66];
+  [-71.5, -60.5, -52.0, -45.0, -40.0, -32.5, -28.0, -20.5, -16.0, -10.5, 10.5, 16.0, 20.5, 28.0, 32.5, 40.0, 45.0, 52.0].forEach(
     (ex, exIdx) => {
-      [-112.5, -107.0, -102.5, -95.5, -91.5, -84.0, -79.5, -72.5, -68.5, -63.5].forEach((ez, ezIdx) => {
+      [-98.5, -93.0, -89.0, -82.5, -79.0, -72.5, -69.0, -63.5].forEach((ez, ezIdx) => {
         if ((exIdx + ezIdx) % 2 !== 0) return;
         let nearCol = false;
-        for (const px of expColX) {
-          for (const pz of expColZ) {
-            if (Math.hypot(ex - px, ez - pz) < 2.0) nearCol = true;
+        for (const px of expInnerColX) {
+          for (const pz of expInnerColZ) {
+            if (Math.hypot(ex - px, ez - pz) < 2.1) nearCol = true;
           }
         }
         if (nearCol) return;
         const qiblahYaw = Math.atan2(-ex, -ez);
         const roll = (exIdx * 3 + ezIdx * 5) % 13;
         const kind: 'pray' | 'quran' | 'sit' | 'sleep' =
-          ez < -104 && roll === 12
+          ez < -95 && roll === 12
             ? 'sleep'
             : roll <= 4
               ? 'pray'
@@ -396,6 +431,27 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     }
   );
 
+  const expCrescentColX = [-36, -24, 24, 36];
+  const expCrescentColZ = [-142, -138];
+  [-32.5, -27.5, -20.0, -14.5, 14.5, 20.0, 27.5, 32.5].forEach((cx, cxIdx) => {
+    [-146.0, -140.5, -135.5].forEach((cz, czIdx) => {
+      if ((cxIdx + czIdx) % 2 !== 0) return;
+      let nearCol = false;
+      for (const px of expCrescentColX) {
+        for (const pz of expCrescentColZ) {
+          if (Math.hypot(cx - px, cz - pz) < 2.1) nearCol = true;
+        }
+      }
+      if (nearCol) return;
+      const qiblahYaw = Math.atan2(-cx, -cz);
+      const roll = (cxIdx * 5 + czIdx * 3) % 11;
+      const kind: 'pray' | 'quran' | 'sit' | 'sleep' =
+        roll === 10 ? 'sleep' : roll <= 4 ? 'pray' : roll <= 7 ? 'quran' : 'sit';
+      const yaw = kind === 'sleep' ? qiblahYaw + Math.PI * 0.45 : qiblahYaw;
+      addCarpetWorshipper(kind, cx, 0.15, cz, yaw, seatSalt++);
+    });
+  });
+
   [
     [40, 43], [44, 44], [49, 44], [53, 45], [56, 48], [41, 49], [46, 51], [52, 51], [56, 53], [43, 55], [50, 55],
     [40, -44], [44, -45], [49, -45], [53, -46], [56, -49], [41, -50], [46, -52], [52, -52], [56, -54], [44, -56], [51, -56],
@@ -405,7 +461,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     const kind: 'pray' | 'quran' | 'sit' | 'sleep' =
       roll === 6 ? 'sleep' : roll <= 2 ? 'pray' : roll <= 4 ? 'quran' : 'sit';
     const yaw = kind === 'sleep' ? qiblahYaw + Math.PI * 0.5 : qiblahYaw;
-    addCarpetWorshipper(kind, gx, 0.15, gz, yaw, seatSalt++);
+    addCarpetWorshipper(kind, gx, 0.085, gz, yaw, seatSalt++);
   });
 
   [
@@ -416,7 +472,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
 
   addCarpetWorshipper('pray', 0, 0.09, 39.3, Math.PI, seatSalt++, false, true, true);
   [-1.5, -0.5, 0.6, 1.6].forEach((mx) => {
-    addCarpetWorshipper('pray', mx, 0.06, 40.6, Math.PI, seatSalt++, false, true, true);
+    addCarpetWorshipper('pray', mx, 0.09, 40.6, Math.PI, seatSalt++, false, true, true);
   });
 
   const totalSeated = seatedSeeds.length;
@@ -478,17 +534,22 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   const seatHeadInst = new THREE.InstancedMesh(cHeadGeo, crowdSkinBaseMat, totalSeated);
   const seatFaceScleraInst = new THREE.InstancedMesh(cFaceScleraGeo, crowdFaceScleraMat, totalSeated);
   const seatFaceInst = new THREE.InstancedMesh(cFaceDetailGeo, crowdFaceFeatureMat, totalSeated);
+  const seatFaceGlintInst = new THREE.InstancedMesh(cFaceGlintGeo, crowdFaceGlintMat, totalSeated);
   const seatFaceLipsInst = new THREE.InstancedMesh(cFaceLipsGeo, crowdFaceLipMat, totalSeated);
   const seatBeardInst = new THREE.InstancedMesh(cMaleBeardGeo, crowdHairBaseMat, totalSeated);
+  const seatLightBeardInst = new THREE.InstancedMesh(cLightBeardGeo, crowdHairBaseMat, totalSeated);
+  const seatMustacheInst = new THREE.InstancedMesh(cMustacheGeo, crowdHairBaseMat, totalSeated);
   const seatTorsoInst = new THREE.InstancedMesh(cTorsoGeo, crowdClothBaseMat, totalSeated);
   const seatShirtTorsoInst = new THREE.InstancedMesh(cShirtTorsoGeo, crowdClothBaseMat, totalSeated);
   const seatSuitJacketInst = new THREE.InstancedMesh(cSuitJacketGeo, crowdClothBaseMat, totalSeated);
   const seatIzarInst = new THREE.InstancedMesh(cIzarGeo, crowdIhramBaseMat, totalSeated);
   const seatThobeInst = new THREE.InstancedMesh(cThobeGeo, crowdClothBaseMat, totalSeated);
+  const seatThobeLowerInst = new THREE.InstancedMesh(cThobeLowerGeo, crowdClothBaseMat, totalSeated);
   const seatTrouserPelvisInst = new THREE.InstancedMesh(cTrouserPelvisGeo, crowdClothBaseMat, totalSeated);
   const seatTrouserLegLInst = new THREE.InstancedMesh(cTrouserTubeGeo, crowdClothBaseMat, totalSeated);
   const seatTrouserLegRInst = new THREE.InstancedMesh(cTrouserTubeGeo, crowdClothBaseMat, totalSeated);
   const seatAbayaInst = new THREE.InstancedMesh(cAbayaGeo, crowdClothBaseMat, totalSeated);
+  const seatAbayaLowerInst = new THREE.InstancedMesh(cAbayaLowerGeo, crowdClothBaseMat, totalSeated);
   const seatLowerInst = new THREE.InstancedMesh(cSeatedLowerGeo, crowdClothBaseMat, totalSeated);
   const seatHijabInst = new THREE.InstancedMesh(cHijabGeo, crowdClothBaseMat, totalSeated);
   const seatKhimarInst = new THREE.InstancedMesh(cKhimarGeo, crowdClothBaseMat, totalSeated);
@@ -518,17 +579,22 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatHeadInst,
     seatFaceScleraInst,
     seatFaceInst,
+    seatFaceGlintInst,
     seatFaceLipsInst,
     seatBeardInst,
+    seatLightBeardInst,
+    seatMustacheInst,
     seatTorsoInst,
     seatShirtTorsoInst,
     seatSuitJacketInst,
     seatIzarInst,
     seatThobeInst,
+    seatThobeLowerInst,
     seatTrouserPelvisInst,
     seatTrouserLegLInst,
     seatTrouserLegRInst,
     seatAbayaInst,
+    seatAbayaLowerInst,
     seatLowerInst,
     seatHijabInst,
     seatKhimarInst,
@@ -550,8 +616,61 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatMushafPagesInst,
     seatRehalInst,
   ];
+  const seatHeadLowInst = new THREE.InstancedMesh(cHeadGeoLow, crowdSkinBaseMat, totalSeated);
+  const seatTorsoLowInst = new THREE.InstancedMesh(cTorsoGeoLow, crowdClothBaseMat, totalSeated);
+  const seatIzarLowInst = new THREE.InstancedMesh(cIzarGeoLow, crowdIhramBaseMat, totalSeated);
+  const seatThobeLowInst = new THREE.InstancedMesh(cThobeGeoLow, crowdClothBaseMat, totalSeated);
+  const seatThobeLowerLowInst = new THREE.InstancedMesh(cThobeLowerGeoLow, crowdClothBaseMat, totalSeated);
+  const seatTrouserPelvisLowInst = new THREE.InstancedMesh(cTrouserPelvisGeoLow, crowdClothBaseMat, totalSeated);
+  const seatAbayaLowInst = new THREE.InstancedMesh(cAbayaGeoLow, crowdClothBaseMat, totalSeated);
+  const seatAbayaLowerLowInst = new THREE.InstancedMesh(cAbayaLowerGeoLow, crowdClothBaseMat, totalSeated);
+  const seatLowerLowInst = new THREE.InstancedMesh(cSeatedLowerGeoLow, crowdClothBaseMat, totalSeated);
+  const seatHijabLowInst = new THREE.InstancedMesh(cHijabGeoLow, crowdClothBaseMat, totalSeated);
+  const seatKhimarLowInst = new THREE.InstancedMesh(cKhimarGeoLow, crowdClothBaseMat, totalSeated);
+  const seatArmLLowInst = new THREE.InstancedMesh(cArmGeoLow, crowdClothBaseMat, totalSeated);
+  const seatArmRLowInst = new THREE.InstancedMesh(cArmGeoLow, crowdClothBaseMat, totalSeated);
+  const seatHandLLowInst = new THREE.InstancedMesh(cHandGeoLow, crowdClothBaseMat, totalSeated);
+  const seatHandRLowInst = new THREE.InstancedMesh(cHandGeoLow, crowdClothBaseMat, totalSeated);
+  const seatLegLLowInst = new THREE.InstancedMesh(cLegGeoLow, crowdClothBaseMat, totalSeated);
+  const seatLegRLowInst = new THREE.InstancedMesh(cLegGeoLow, crowdClothBaseMat, totalSeated);
+
+  const seatedLowInstList = [
+    seatHeadLowInst,
+    seatTorsoLowInst,
+    seatIzarLowInst,
+    seatThobeLowInst,
+    seatThobeLowerLowInst,
+    seatTrouserPelvisLowInst,
+    seatAbayaLowInst,
+    seatAbayaLowerLowInst,
+    seatLowerLowInst,
+    seatHijabLowInst,
+    seatKhimarLowInst,
+    seatArmLLowInst,
+    seatArmRLowInst,
+    seatHandLLowInst,
+    seatHandRLowInst,
+    seatLegLLowInst,
+    seatLegRLowInst,
+  ];
+
   seatedInstList.forEach((inst) => {
+    track(inst);
     inst.frustumCulled = false;
+    root.add(inst);
+  });
+
+  const _seatInitDummy = new THREE.Object3D();
+  _seatInitDummy.position.set(0, -100, 0);
+  _seatInitDummy.scale.set(0, 0, 0);
+  _seatInitDummy.updateMatrix();
+  seatedLowInstList.forEach((inst) => {
+    track(inst);
+    inst.frustumCulled = false;
+    for (let i = 0; i < totalSeated; i++) {
+      inst.setMatrixAt(i, _seatInitDummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
     root.add(inst);
   });
 
@@ -560,12 +679,23 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     const s = seatedSeeds[i];
     _tmpColor.setHex(s.skinHex);
     seatHeadInst.setColorAt(i, _tmpColor);
+    seatHeadLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.skinHex);
     seatHandLInst.setColorAt(i, _tmpColor);
     seatHandRInst.setColorAt(i, _tmpColor);
     seatLegLInst.setColorAt(i, _tmpColor);
     seatLegRInst.setColorAt(i, _tmpColor);
+    seatHandLLowInst.setColorAt(i, _tmpColor);
+    seatHandRLowInst.setColorAt(i, _tmpColor);
+
+    const usesPants =
+      !s.isFemale &&
+      !s.isIhram &&
+      s.maleOutfit !== 'thobe';
+    _tmpColor.setHex(usesPants ? s.pantsHex : s.skinHex);
+    seatLegLLowInst.setColorAt(i, _tmpColor);
+    seatLegRLowInst.setColorAt(i, _tmpColor);
 
     const armHex = s.isFemale
       ? s.garmentHex
@@ -577,6 +707,8 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     _tmpColor.setHex(armHex);
     seatArmLInst.setColorAt(i, _tmpColor);
     seatArmRInst.setColorAt(i, _tmpColor);
+    seatArmLLowInst.setColorAt(i, _tmpColor);
+    seatArmRLowInst.setColorAt(i, _tmpColor);
 
     const torsoHex = s.isFemale
       ? s.garmentHex
@@ -587,6 +719,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
           : s.shirtOrJacketHex;
     _tmpColor.setHex(torsoHex);
     seatTorsoInst.setColorAt(i, _tmpColor);
+    seatTorsoLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.shirtOrJacketHex);
     seatShirtTorsoInst.setColorAt(i, _tmpColor);
@@ -598,22 +731,29 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatTrouserPelvisInst.setColorAt(i, _tmpColor);
     seatTrouserLegLInst.setColorAt(i, _tmpColor);
     seatTrouserLegRInst.setColorAt(i, _tmpColor);
+    seatTrouserPelvisLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.garmentHex);
     seatIzarInst.setColorAt(i, _tmpColor);
     seatThobeInst.setColorAt(i, _tmpColor);
+    seatThobeLowerInst.setColorAt(i, _tmpColor);
     seatAbayaInst.setColorAt(i, _tmpColor);
+    seatAbayaLowerInst.setColorAt(i, _tmpColor);
+    seatIzarLowInst.setColorAt(i, _tmpColor);
+    seatThobeLowInst.setColorAt(i, _tmpColor);
+    seatThobeLowerLowInst.setColorAt(i, _tmpColor);
+    seatAbayaLowInst.setColorAt(i, _tmpColor);
+    seatAbayaLowerLowInst.setColorAt(i, _tmpColor);
 
-    const usesPants =
-      !s.isFemale &&
-      !s.isIhram &&
-      s.maleOutfit !== 'thobe';
     _tmpColor.setHex(usesPants ? s.pantsHex : s.garmentHex);
     seatLowerInst.setColorAt(i, _tmpColor);
+    seatLowerLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.hijabOrHairHex);
     seatHijabInst.setColorAt(i, _tmpColor);
     seatKhimarInst.setColorAt(i, _tmpColor);
+    seatHijabLowInst.setColorAt(i, _tmpColor);
+    seatKhimarLowInst.setColorAt(i, _tmpColor);
     _tmpColor.setHex(
       s.femaleStyle === 'female_ihram' || s.femaleStyle === 'female_ihram_niqab'
         ? 0xf8fafc
@@ -625,6 +765,8 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     _tmpColor.setHex(s.hijabOrHairHex);
     seatHairInst.setColorAt(i, _tmpColor);
     seatBeardInst.setColorAt(i, _tmpColor);
+    seatLightBeardInst.setColorAt(i, _tmpColor);
+    seatMustacheInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.taqiyahHex);
     seatTaqiyahInst.setColorAt(i, _tmpColor);
@@ -638,6 +780,8 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   [
     seatHeadInst,
     seatBeardInst,
+    seatLightBeardInst,
+    seatMustacheInst,
     seatLegLInst,
     seatLegRInst,
     seatArmLInst,
@@ -651,10 +795,12 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatSuitJacketInst,
     seatIzarInst,
     seatThobeInst,
+    seatThobeLowerInst,
     seatTrouserPelvisInst,
     seatTrouserLegLInst,
     seatTrouserLegRInst,
     seatAbayaInst,
+    seatAbayaLowerInst,
     seatLowerInst,
     seatHijabInst,
     seatKhimarInst,
@@ -663,6 +809,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatTaqiyahInst,
     seatShemaghInst,
     seatMushafCoverInst,
+    ...seatedLowInstList,
   ].forEach((inst) => {
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   });
@@ -671,17 +818,22 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatHeadInst,
     seatFaceScleraInst,
     seatFaceInst,
+    seatFaceGlintInst,
     seatFaceLipsInst,
     seatBeardInst,
+    seatLightBeardInst,
+    seatMustacheInst,
     seatTorsoInst,
     seatShirtTorsoInst,
     seatSuitJacketInst,
     seatIzarInst,
     seatThobeInst,
+    seatThobeLowerInst,
     seatTrouserPelvisInst,
     seatTrouserLegLInst,
     seatTrouserLegRInst,
     seatAbayaInst,
+    seatAbayaLowerInst,
     seatLowerInst,
     seatHijabInst,
     seatKhimarInst,
@@ -703,7 +855,26 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatMushafPagesInst,
     seatRehalInst,
     seatedInstList,
+    seatHeadLowInst,
+    seatTorsoLowInst,
+    seatIzarLowInst,
+    seatThobeLowInst,
+    seatThobeLowerLowInst,
+    seatTrouserPelvisLowInst,
+    seatAbayaLowInst,
+    seatAbayaLowerLowInst,
+    seatLowerLowInst,
+    seatHijabLowInst,
+    seatKhimarLowInst,
+    seatArmLLowInst,
+    seatArmRLowInst,
+    seatHandLLowInst,
+    seatHandRLowInst,
+    seatLegLLowInst,
+    seatLegRLowInst,
+    seatedLowInstList,
   };
+  ctx.crowd.seatLodState = new Uint8Array(totalSeated).fill(255);
 
   // =========================================================================
   // 11D. REALISTIC 3D WHEELCHAIR PILGRIMS + ATTENDANTS (MATAF & AL-MAS'A)
@@ -756,10 +927,10 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       mat = track(
         new THREE.MeshStandardMaterial({
           color: colorHex,
-          map: useIhramMap ? charTextures.ihramColorMap : undefined,
+          map: useIhramMap ? charTextures.ihramColorMap : charTextures.abayaColorMap,
           bumpMap: isFemale ? charTextures.abayaBumpMap : charTextures.ihramBumpMap,
-          bumpScale: useIhramMap ? 0.016 : 0.015,
-          roughness: useIhramMap ? 0.82 : 0.80,
+          bumpScale: useIhramMap ? 0.017 : 0.016,
+          roughness: useIhramMap ? 0.82 : 0.78,
         })
       );
       agentGarmentPool.set(key, mat);
@@ -866,9 +1037,11 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     occSclera.position.set(0, 1.16, occHeadZ);
     const occFace = new THREE.Mesh(cFaceDetailGeo, crowdFaceFeatureMat);
     occFace.position.set(0, 1.16, occHeadZ);
+    const occGlint = new THREE.Mesh(cFaceGlintGeo, crowdFaceGlintMat);
+    occGlint.position.set(0, 1.16, occHeadZ);
     const occLips = new THREE.Mesh(cFaceLipsGeo, crowdFaceLipMat);
     occLips.position.set(0, 1.16, occHeadZ);
-    occGroup.add(occTorso, occHead, occSclera, occFace, occLips);
+    occGroup.add(occTorso, occHead, occSclera, occFace, occGlint, occLips);
 
     if (isFemaleOccupant) {
       const showOccNiqab =
@@ -891,7 +1064,9 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     } else {
       const occHair = new THREE.Mesh(cHairCapGeo, occHeadwearMat);
       occHair.position.set(0, 1.16, occHeadZ);
-      const occBeard = new THREE.Mesh(cMaleBeardGeo, occHeadwearMat);
+      const occBeardGeo =
+        Math.round(phase * 10) % 3 === 0 ? cMaleBeardGeo : cLightBeardGeo;
+      const occBeard = new THREE.Mesh(occBeardGeo, occHeadwearMat);
       occBeard.position.set(0, 1.16, occHeadZ);
       occGroup.add(occHair, occBeard);
       if (arena === 'mataf') {
@@ -958,9 +1133,13 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       attSclera.position.set(0, 1.56, 0.04);
       const attFace = new THREE.Mesh(cFaceDetailGeo, crowdFaceFeatureMat);
       attFace.position.set(0, 1.56, 0.04);
+      const attGlint = new THREE.Mesh(cFaceGlintGeo, crowdFaceGlintMat);
+      attGlint.position.set(0, 1.56, 0.04);
       const attLips = new THREE.Mesh(cFaceLipsGeo, crowdFaceLipMat);
       attLips.position.set(0, 1.56, 0.04);
-      const attBeard = new THREE.Mesh(cMaleBeardGeo, attHairMat);
+      const attBeardGeo =
+        Math.round(phase * 10) % 2 === 0 ? cLightBeardGeo : cMustacheGeo;
+      const attBeard = new THREE.Mesh(attBeardGeo, attHairMat);
       attBeard.position.set(0, 1.56, 0.04);
       const attHair = new THREE.Mesh(cHairCapGeo, attHairMat);
       attHair.position.set(0, 1.56, 0.04);
@@ -989,6 +1168,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
         attHead,
         attSclera,
         attFace,
+        attGlint,
         attLips,
         attBeard,
         attHair,
@@ -1001,6 +1181,11 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       );
     }
 
+    const contactShadow = new THREE.Mesh(cContactShadowGeo, crowdContactShadowMat);
+    contactShadow.position.set(0, 0.016, hasAttendant ? -0.32 : 0);
+    contactShadow.scale.set(hasAttendant ? 1.15 : 0.95, 1, hasAttendant ? 1.65 : 1.05);
+    group.add(contactShadow);
+
     return {
       arena,
       lap,
@@ -1008,6 +1193,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       speed,
       hasAttendant,
       group,
+      contactShadow,
       wheelL,
       wheelR,
       attendantLegL,
@@ -1219,9 +1405,11 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       sclera.position.set(0, 1.16, headZ);
       const face = new THREE.Mesh(cFaceDetailGeo, crowdFaceFeatureMat);
       face.position.set(0, 1.16, headZ);
+      const glint = new THREE.Mesh(cFaceGlintGeo, crowdFaceGlintMat);
+      glint.position.set(0, 1.16, headZ);
       const lips = new THREE.Mesh(cFaceLipsGeo, crowdFaceLipMat);
       lips.position.set(0, 1.16, headZ);
-      fg.add(torso, head, sclera, face, lips);
+      fg.add(torso, head, sclera, face, glint, lips);
 
       if (spec.isFemale) {
         const showCartNiqab =
@@ -1244,7 +1432,15 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       } else {
         const hair = new THREE.Mesh(cHairCapGeo, headWearMat);
         hair.position.set(0, 1.16, headZ);
-        const beard = new THREE.Mesh(cMaleBeardGeo, headWearMat);
+        const fhMod = Math.abs(Math.round((x + z) * 10)) % 3;
+        const beardGeo = isDriver
+          ? cLightBeardGeo
+          : fhMod === 0
+            ? cMaleBeardGeo
+            : fhMod === 1
+              ? cLightBeardGeo
+              : cMustacheGeo;
+        const beard = new THREE.Mesh(beardGeo, headWearMat);
         beard.position.set(0, 1.16, headZ);
         fg.add(hair, beard);
 
@@ -1284,11 +1480,17 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     addSeatedFigure(0.20, -0.52, false, passengers[1]);
     addSeatedFigure(-0.20, -0.52, false, passengers[2]);
 
+    const contactShadow = new THREE.Mesh(cContactShadowGeo, crowdContactShadowMat);
+    contactShadow.position.set(0, 0.016, -0.04);
+    contactShadow.scale.set(1.55, 1, 3.05);
+    group.add(contactShadow);
+
     return {
       laneHalfOffset,
       phase,
       speed,
       group,
+      contactShadow,
       wheels,
       wheelAngle: 0,
     };

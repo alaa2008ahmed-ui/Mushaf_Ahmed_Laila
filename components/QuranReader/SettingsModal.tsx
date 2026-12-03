@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { READERS, THEMES, DEFAULT_SETTINGS, toArabic, isDarkQuranTheme, ReadingMode, getReadersForMode, getValidReaderForMode, FONTS, FONT_NAMES_EN, ENGLISH_FONTS, normalizeQuranFontId, getTafseerDisplayName, WORD_HIGHLIGHT_COLOR_OPTIONS, getEffectiveWordHighlightColor, resolveNonConflictingWordHighlightColor } from './constants';
+import { Check } from 'lucide-react';
+import { READERS, THEMES, DEFAULT_SETTINGS, toArabic, isDarkQuranTheme, isLegacyThemeBgColor, ReadingMode, getReadersForMode, getValidReaderForMode, FONTS, FONT_NAMES_EN, ENGLISH_FONTS, normalizeQuranFontId, getTafseerDisplayName, WORD_HIGHLIGHT_COLOR_OPTIONS, getEffectiveWordHighlightColor, resolveNonConflictingWordHighlightColor } from './constants';
 import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -99,7 +100,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             const hasCustomNight = scopedCustom !== null
                 ? scopedCustom === 'true'
                 : (isMadinahMode && !effectiveStorageLandscape && localStorage.getItem('quran_settings_madinah_night_colors_custom') === 'true');
-            if (!hasCustomNight || resolved.bgColor?.toLowerCase() === '#ffffff' || resolved.textColor?.toLowerCase() === '#000000') {
+            if (!hasCustomNight) {
                 resolved.bgColor = themeObj?.bg || '#000000';
                 resolved.textColor = themeObj?.text || '#ffffff';
                 resolved.theme = themeObj?.id || 'deep_black';
@@ -121,6 +122,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         const resolved = { ...DEFAULT_SETTINGS, ...cloned };
         const activeId = getQuranThemeIdForLayout(modeSuffix, undefined, readingMode) || resolved.theme || 'black';
         normalizeNightSettingsForModal(resolved, activeId);
+        const activeThemeObj = THEMES[activeId as keyof typeof THEMES];
+        if (!isDarkQuranTheme(activeThemeObj)) {
+            const customFlag = localStorage.getItem(`quran_settings_${scopeMode}_colors_custom_${orient}`);
+            const hasCustomDayColors = customFlag !== null
+                ? customFlag === 'true'
+                : (isMadinahMode && !effectiveStorageLandscape && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
+            if (!hasCustomDayColors || !resolved.bgColor || isLegacyThemeBgColor(resolved.bgColor)) {
+                resolved.bgColor = '#ffffff';
+            }
+        }
         if (resolved.theme === 'deep_black' && resolved.textColor?.toLowerCase() === '#f59e0b') {
             resolved.textColor = '#ffffff';
         }
@@ -186,7 +197,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const cluster = getClusterForLanguage(language);
 
     const updateSettings = (updates: Record<string, any>) => {
-        const newSettings = { ...settings, ...updates };
+        const newSettings = {
+            ...settings,
+            ...updates,
+            ...('highlightTextColor' in updates ? { lockHighlightColor: true } : {}),
+        };
         const hasHighlightRelatedChange = Object.keys(updates).some((k) =>
             ['highlightTextColor', 'theme', 'wordHighlightEnabled'].includes(k)
         );
@@ -197,7 +212,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             newSettings.wordHighlightColor !== 'auto'
         ) {
             const effectiveAyahHighlightColor =
-                newSettings.highlightTextColor || modalTheme?.highlightText || modalTheme?.accent;
+                (newSettings.highlightTextColor && newSettings.highlightTextColor !== 'transparent' ? newSettings.highlightTextColor : null) ||
+                modalTheme?.highlightText ||
+                modalTheme?.accent;
             const resolvedWordColor = resolveNonConflictingWordHighlightColor(
                 effectiveAyahHighlightColor,
                 newSettings.wordHighlightColor
@@ -208,9 +225,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         }
         setSettings(newSettings);
         const hasColorChange = Object.keys(updates).some((k) =>
-            ['textColor', 'bgColor', 'highlightTextColor', 'theme'].includes(k)
+            ['textColor', 'bgColor', 'highlightTextColor'].includes(k)
         );
         if (isWirdOrMem) {
+            localStorage.setItem(`quran_settings_modern_${scopeMode}_${orient}`, JSON.stringify(newSettings));
             localStorage.setItem('quran_settings' + modeSuffix, JSON.stringify(newSettings));
             if (hasColorChange) {
                 if (isNightMode) {
@@ -568,22 +586,41 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     </button>
                                 </div>
                                 <div className="grid grid-cols-6 sm:grid-cols-8 gap-2.5 overflow-visible">
-                                    {PREDEFINED_COLORS.map(c => (
-                                        <button
-                                            type="button"
-                                            key={c}
-                                            onClick={() => {
-                                                updateSetting(activeColorField, c);
-                                                const fieldAr: Record<string, string> = { textColor: 'لون النص', bgColor: 'لون الخلفية', highlightTextColor: 'لون التحديد' };
-                                                const fieldEn: Record<string, string> = { textColor: 'Text Color', bgColor: 'Background Color', highlightTextColor: 'Highlight Color' };
-                                                const fieldName = isEn ? fieldEn[activeColorField] : fieldAr[activeColorField];
-                                                showToast(isEn ? `${fieldName} updated` : `تم تغيير ${fieldName}`);
-                                            }}
-                                            className={`h-8 rounded-xl app-page-card border-0 transition-transform cursor-pointer ${settings[activeColorField] === c ? 'ring-2 scale-110' : ''}`}
-                                            style={{ ...renderCheckerboard(c), ...(settings[activeColorField] === c ? { '--tw-ring-color': accentColor } as React.CSSProperties : {}) }}
-                                            title={c}
-                                        />
-                                    ))}
+                                    {PREDEFINED_COLORS.map(c => {
+                                        const rawCurrentColor = activeColorField === 'highlightTextColor'
+                                            ? (settings.highlightTextColor || currentTheme?.highlightText || THEMES['green'].highlightText)
+                                            : settings[activeColorField];
+                                        const normalizedCurrent = typeof rawCurrentColor === 'string' ? rawCurrentColor.trim().toLowerCase() : '';
+                                        const isSelected = normalizedCurrent === c.toLowerCase() || (c === 'transparent' && normalizedCurrent === 'rgba(0, 0, 0, 0)');
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={c}
+                                                onClick={() => {
+                                                    updateSetting(activeColorField, c);
+                                                    const fieldAr: Record<string, string> = { textColor: 'لون النص', bgColor: 'لون الخلفية', highlightTextColor: 'لون التحديد' };
+                                                    const fieldEn: Record<string, string> = { textColor: 'Text Color', bgColor: 'Background Color', highlightTextColor: 'Highlight Color' };
+                                                    const fieldName = isEn ? fieldEn[activeColorField] : fieldAr[activeColorField];
+                                                    showToast(isEn ? `${fieldName} updated` : `تم تغيير ${fieldName}`);
+                                                }}
+                                                className={`h-8 rounded-xl app-page-card border-0 transition-transform cursor-pointer relative flex items-center justify-center ${isSelected ? 'ring-2 scale-110' : ''}`}
+                                                style={{ ...renderCheckerboard(c), ...(isSelected ? { '--tw-ring-color': accentColor } as React.CSSProperties : {}) }}
+                                                title={c}
+                                            >
+                                                {isSelected && (
+                                                    <div
+                                                        className={`${isLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'} rounded-full flex items-center justify-center border border-white/85 shadow-sm`}
+                                                        style={{
+                                                            backgroundColor: selectedControlBg,
+                                                            color: selectedControlText,
+                                                        }}
+                                                    >
+                                                        <Check size={isLandscape ? 9 : 10} className="stroke-[3]" />
+                                                    </div>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         )}

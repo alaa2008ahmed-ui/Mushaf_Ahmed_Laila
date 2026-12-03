@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 import { ReadingMode, DEFAULT_SETTINGS } from '../components/QuranReader/constants';
@@ -141,7 +141,7 @@ export const useQuranPageInputsAndMenus = ({
         }
     }, [isBottomPageInputActive]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (readingMode !== 'madinah') {
             if (lockedMadinahHeightTimerRef.current !== null) {
                 window.clearTimeout(lockedMadinahHeightTimerRef.current);

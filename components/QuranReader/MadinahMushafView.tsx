@@ -46,41 +46,11 @@ interface MadinahMushafViewProps {
 
 const TOTAL_PAGES = 604;
 
-const isHexLightColor = (color?: string): boolean => {
-    if (!color || typeof color !== 'string') return false;
-    const c = color.trim().toLowerCase();
-    if (c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return false;
-    const hex = c.startsWith('#') ? c.slice(1) : '';
-    if (!hex) return false;
-    let r = 0, g = 0, b = 0;
-    if (hex.length === 3) {
-        r = parseInt(hex[0] + hex[0], 16);
-        g = parseInt(hex[1] + hex[1], 16);
-        b = parseInt(hex[2] + hex[2], 16);
-    } else if (hex.length === 6) {
-        r = parseInt(hex.slice(0, 2), 16);
-        g = parseInt(hex.slice(2, 4), 16);
-        b = parseInt(hex.slice(4, 6), 16);
-    } else {
-        return false;
-    }
-    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.45;
-};
-
 const resolveMadinahPageBg = (settingsBg?: string, currentTheme?: any): string => {
-    const isDark = isDarkQuranTheme(currentTheme);
-    if (isDark) {
-        if (!settingsBg || isHexLightColor(settingsBg)) {
-            return currentTheme?.bg || '#000000';
-        }
+    if (settingsBg && settingsBg !== 'transparent' && settingsBg !== 'rgba(0, 0, 0, 0)') {
         return settingsBg;
     }
-    // Default to white background for first-time horizontal/landscape reading if settingsBg is not explicitly dark
-    if (!settingsBg || isHexLightColor(settingsBg)) {
-        return '#ffffff';
-    }
-    return settingsBg;
+    return isDarkQuranTheme(currentTheme) ? (currentTheme?.bg || '#000000') : '#ffffff';
 };
 
 const MadinahVerticalReader: React.FC<MadinahMushafViewProps> = ({
@@ -185,8 +155,14 @@ const MadinahVerticalReader: React.FC<MadinahMushafViewProps> = ({
         if (!hasInitializedScrollRef.current) {
             hasInitializedScrollRef.current = true;
             prevStrideRef.current = stride;
-            el.scrollTop = (clampedPage - 1) * stride;
-            setRenderCenterPage(clampedPage);
+            const initPage = verticalJumpTarget
+                ? Math.max(1, Math.min(TOTAL_PAGES, verticalJumpTarget.page))
+                : clampedPage;
+            if (verticalJumpTarget) {
+                lastJumpSeqRef.current = verticalJumpTarget.seq;
+            }
+            el.scrollTop = (initPage - 1) * stride;
+            setRenderCenterPage(initPage);
             return;
         }
 
@@ -195,7 +171,7 @@ const MadinahVerticalReader: React.FC<MadinahMushafViewProps> = ({
             el.scrollTop = (clampedPage - 1) * stride;
             setRenderCenterPage(clampedPage);
         }
-    }, [stageSize.h, stride, clampedPage]);
+    }, [stageSize.h, stride, clampedPage, verticalJumpTarget]);
 
     const hasPendingVerticalJump = Boolean(
         verticalJumpTarget && lastJumpSeqRef.current !== verticalJumpTarget.seq

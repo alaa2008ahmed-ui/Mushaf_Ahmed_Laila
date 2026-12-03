@@ -1,11 +1,18 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { ReadingMode, JUZ_MAP, toArabic, SURAH_NAMES_AR } from '../components/QuranReader/constants';
 import {
     isMadinahPageFontLoadedSync,
     loadMadinahPageFont,
     preloadAdjacentMadinahFonts,
 } from '../utils/quran/qpcMadinahData';
-import { getClusterForLanguage, saveClusterPosition } from '../utils/quran/quranClusterSync';
+import {
+    getClusterForLanguage,
+    saveClusterPosition,
+    getMushafMadinahSelectedAyah,
+    saveMushafMadinahSelectedAyah,
+    getLatestQuranReadPosition,
+    isMushafOrMadinahMode,
+} from '../utils/quran/quranClusterSync';
 import { getAppNotificationSettings } from '../utils/notifications/appNotificationSettings';
 
 interface AutoScrollState {
@@ -59,6 +66,7 @@ interface UseQuranScrollAndJumpParams {
     initialSurah?: number;
     initialAyah?: number;
     initialPage?: number;
+    initialIsExplicit?: boolean;
     localMemorizationSettings?: any;
     isJumpingRef: React.MutableRefObject<boolean>;
     hasJumpedRef: React.MutableRefObject<boolean>;
@@ -66,6 +74,11 @@ interface UseQuranScrollAndJumpParams {
     scrollToAyahRef: React.MutableRefObject<(s: number, a: number, instant?: boolean, retries?: number, isPageJump?: boolean) => void>;
     jumpToAyahRef: React.MutableRefObject<(s: number, a: number, instant?: boolean, isPageJump?: boolean) => void>;
     jumpToPageRef: React.MutableRefObject<(pageNum: number, instant?: boolean) => void>;
+    pendingModeScrollRef: React.MutableRefObject<{ s: number; a: number; page: number; nonce?: number } | null>;
+    modeScrollNonce: number;
+    madinahVerticalJump?: { page: number; seq: number } | null;
+    setMadinahVerticalJump?: React.Dispatch<React.SetStateAction<{ page: number; seq: number } | null>>;
+    clearJumpTimersRef: React.MutableRefObject<() => void>;
 }
 
 export const useQuranScrollAndJump = ({
@@ -113,6 +126,7 @@ export const useQuranScrollAndJump = ({
     initialSurah,
     initialAyah,
     initialPage,
+    initialIsExplicit = true,
     localMemorizationSettings,
     isJumpingRef,
     hasJumpedRef,
@@ -120,8 +134,15 @@ export const useQuranScrollAndJump = ({
     scrollToAyahRef,
     jumpToAyahRef,
     jumpToPageRef,
+    pendingModeScrollRef,
+    modeScrollNonce,
+    madinahVerticalJump: externalMadinahVerticalJump,
+    setMadinahVerticalJump: externalSetMadinahVerticalJump,
+    clearJumpTimersRef,
 }: UseQuranScrollAndJumpParams) => {
-    const [madinahVerticalJump, setMadinahVerticalJump] = useState<{ page: number; seq: number } | null>(null);
+    const [internalMadinahVerticalJump, setInternalMadinahVerticalJump] = useState<{ page: number; seq: number } | null>(null);
+    const madinahVerticalJump = externalMadinahVerticalJump !== undefined ? externalMadinahVerticalJump : internalMadinahVerticalJump;
+    const setMadinahVerticalJump = externalSetMadinahVerticalJump || setInternalMadinahVerticalJump;
     const [showRapidScrollToast, setShowRapidScrollToast] = useState(false);
 
     const lastManualScrollTopRef = useRef(0);
@@ -135,9 +156,46 @@ export const useQuranScrollAndJump = ({
     const madinahJumpTokenRef = useRef(0);
     const lastScrollUpdateTime = useRef(0);
     const persistAyahPosTimerRef = useRef<number | null>(null);
+    const jumpResetTimerRef = useRef<number | null>(null);
+    const scrollRetryTimerRef = useRef<number | null>(null);
+    const scrollCorrectionTimerRef = useRef<number | null>(null);
+    const scrollCorrectionRafRef = useRef<number | null>(null);
+    const scrollCorrectionCleanupRef = useRef<(() => void) | null>(null);
+    const prependAnchorRef = useRef<{ page: number; offsetTop: number } | null>(null);
+    const lastAppliedInitialTargetRef = useRef<string | null>(
+        initialSurah && initialAyah ? `${initialSurah}:${initialAyah}` : null
+    );
+
+    const clearJumpTimers = useCallback(() => {
+        if (jumpResetTimerRef.current !== null) {
+            window.clearTimeout(jumpResetTimerRef.current);
+            jumpResetTimerRef.current = null;
+        }
+        if (scrollRetryTimerRef.current !== null) {
+            window.clearTimeout(scrollRetryTimerRef.current);
+            scrollRetryTimerRef.current = null;
+        }
+        if (scrollCorrectionTimerRef.current !== null) {
+            window.clearTimeout(scrollCorrectionTimerRef.current);
+            scrollCorrectionTimerRef.current = null;
+        }
+        if (scrollCorrectionRafRef.current !== null) {
+            cancelAnimationFrame(scrollCorrectionRafRef.current);
+            scrollCorrectionRafRef.current = null;
+        }
+        if (scrollCorrectionCleanupRef.current) {
+            scrollCorrectionCleanupRef.current();
+            scrollCorrectionCleanupRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        clearJumpTimersRef.current = clearJumpTimers;
+    }, [clearJumpTimers, clearJumpTimersRef]);
 
     useEffect(() => {
         return () => {
+            clearJumpTimers();
             if (persistAyahPosTimerRef.current) {
                 clearTimeout(persistAyahPosTimerRef.current);
                 persistAyahPosTimerRef.current = null;
@@ -147,7 +205,7 @@ export const useQuranScrollAndJump = ({
                 rapidScrollToastTimerRef.current = null;
             }
         };
-    }, []);
+    }, [clearJumpTimers]);
 
     useEffect(() => {
         if (quranData && currentAyah?.s) {
@@ -179,6 +237,43 @@ export const useQuranScrollAndJump = ({
         return pagesMap.get(Number(pageNum)) || [];
     }, [pagesMap]);
 
+    const alignContainerToAyah = useCallback((
+        container: HTMLElement,
+        targetEl: HTMLElement,
+        isPageJump: boolean,
+        minDeltaPx: number = 0
+    ) => {
+        const pageEl = targetEl.closest('.mushaf-page') as HTMLElement | null;
+        const el = (isPageJump && pageEl) ? pageEl : targetEl;
+
+        // Calculate offsetTop relative to the container to avoid getBoundingClientRect issues with CSS transforms
+        let offsetTop = 0;
+        let currentEl: HTMLElement | null = el;
+        while (currentEl && currentEl !== container && container.contains(currentEl)) {
+            offsetTop += currentEl.offsetTop;
+            currentEl = currentEl.offsetParent as HTMLElement | null;
+        }
+        if (currentEl !== container) {
+            const containerRect = container.getBoundingClientRect();
+            const elRect = el.getBoundingClientRect();
+            offsetTop = (elRect.top - containerRect.top) + container.scrollTop;
+        }
+
+        // Center the ayah in the viewport, unless it's a page jump
+        if (!isPageJump) {
+            const containerHeight = container.clientHeight;
+            const elHeight = el.offsetHeight || el.clientHeight || Math.round(el.getBoundingClientRect().height) || 0;
+            offsetTop = Math.max(0, offsetTop - (containerHeight / 2) + (elHeight / 2));
+        }
+
+        const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+        const clampedTop = Math.max(0, Math.min(offsetTop, maxScrollTop));
+
+        if (Math.abs(container.scrollTop - clampedTop) > minDeltaPx) {
+            container.scrollTop = clampedTop;
+        }
+    }, []);
+
     const scrollToAyah = useCallback((s: number, a: number, instant: boolean = false, retries: number = 50, isPageJump: boolean = false) => {
         if (readingModeRef.current === 'madinah') {
             isJumpingRef.current = false;
@@ -186,70 +281,212 @@ export const useQuranScrollAndJump = ({
         }
         const container = document.getElementById('mushaf-content');
         if (!container) {
-            setTimeout(() => {
+            clearJumpTimers();
+            jumpResetTimerRef.current = window.setTimeout(() => {
+                jumpResetTimerRef.current = null;
                 isJumpingRef.current = false;
-            }, 600);
+            }, 250);
             return;
         }
 
         const el = document.getElementById(`ayah-${s}-${a}`);
         if (el) {
-            const scrollElToTop = (element: HTMLElement) => {
-                const pageEl = element.closest('.mushaf-page');
-                const targetEl = (isPageJump && pageEl) ? (pageEl as HTMLElement) : element;
+            clearJumpTimers();
+            if (instant) {
+                alignContainerToAyah(container, el, isPageJump, 0);
 
-                // Calculate offsetTop relative to the container to avoid getBoundingClientRect issues with CSS transforms
+                let cancelled = false;
+                const cancelOnInput = () => {
+                    cancelled = true;
+                    if (scrollCorrectionRafRef.current !== null) {
+                        cancelAnimationFrame(scrollCorrectionRafRef.current);
+                        scrollCorrectionRafRef.current = null;
+                    }
+                };
+                container.addEventListener('touchstart', cancelOnInput, { passive: true, once: true });
+                container.addEventListener('wheel', cancelOnInput, { passive: true, once: true });
+                container.addEventListener('pointerdown', cancelOnInput, { passive: true, once: true });
+                scrollCorrectionCleanupRef.current = () => {
+                    cancelled = true;
+                    container.removeEventListener('touchstart', cancelOnInput);
+                    container.removeEventListener('wheel', cancelOnInput);
+                    container.removeEventListener('pointerdown', cancelOnInput);
+                };
+
+                scrollCorrectionRafRef.current = requestAnimationFrame(() => {
+                    scrollCorrectionRafRef.current = null;
+                    if (cancelled || !isMountedRef.current || readingModeRef.current === 'madinah') return;
+                    const freshEl = document.getElementById(`ayah-${s}-${a}`);
+                    if (freshEl) {
+                        alignContainerToAyah(container, freshEl, isPageJump, 2);
+                    }
+                });
+
+                if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
+                    document.fonts.ready.then(() => {
+                        if (cancelled || !isMountedRef.current || readingModeRef.current === 'madinah') return;
+                        const freshEl = document.getElementById(`ayah-${s}-${a}`);
+                        if (freshEl) {
+                            alignContainerToAyah(container, freshEl, isPageJump, 2);
+                        }
+                    }).catch(() => {});
+                }
+                scrollCorrectionTimerRef.current = window.setTimeout(() => {
+                    scrollCorrectionTimerRef.current = null;
+                    if (cancelled || !isMountedRef.current || readingModeRef.current === 'madinah') return;
+                    const freshEl = document.getElementById(`ayah-${s}-${a}`);
+                    if (freshEl) {
+                        alignContainerToAyah(container, freshEl, isPageJump, 2);
+                    }
+                }, 60);
+            } else {
+                const pageEl = el.closest('.mushaf-page') as HTMLElement | null;
+                const targetEl = (isPageJump && pageEl) ? pageEl : el;
                 let offsetTop = 0;
                 let currentEl: HTMLElement | null = targetEl;
-                while (currentEl && currentEl !== container) {
+                while (currentEl && currentEl !== container && container.contains(currentEl)) {
                     offsetTop += currentEl.offsetTop;
-                    currentEl = currentEl.offsetParent as HTMLElement;
+                    currentEl = currentEl.offsetParent as HTMLElement | null;
                 }
-
-                // Center the ayah in the viewport, unless it's a page jump
+                if (currentEl !== container) {
+                    const containerRect = container.getBoundingClientRect();
+                    const elRect = targetEl.getBoundingClientRect();
+                    offsetTop = (elRect.top - containerRect.top) + container.scrollTop;
+                }
                 if (!isPageJump) {
-                    const containerHeight = container.clientHeight;
-                    const elHeight = targetEl.clientHeight;
-                    offsetTop = Math.max(0, offsetTop - (containerHeight / 2) + (elHeight / 2));
+                    const targetHeight = targetEl.offsetHeight || targetEl.clientHeight || Math.round(targetEl.getBoundingClientRect().height) || 0;
+                    offsetTop = Math.max(0, offsetTop - (container.clientHeight / 2) + (targetHeight / 2));
                 }
-
-                if (instant) {
-                    container.scrollTop = offsetTop;
-                } else {
-                    container.scrollTo({ top: offsetTop, behavior: 'smooth' });
-                }
-            };
-
-            scrollElToTop(el);
-
-            if (instant) {
-                // Call it a few more times to combat layout shift from images/fonts loading
-                let count = 0;
-                const interval = setInterval(() => {
-                    const currentEl = document.getElementById(`ayah-${s}-${a}`);
-                    if (currentEl) {
-                        scrollElToTop(currentEl);
-                    }
-                    count++;
-                    if (count > 5) clearInterval(interval);
-                }, 100);
+                container.scrollTo({ top: offsetTop, behavior: 'smooth' });
             }
 
-            // Reset jumping state after a short delay to allow scroll to complete
-            setTimeout(() => {
+            // Reset jumping state after a short delay to allow scroll event to settle
+            jumpResetTimerRef.current = window.setTimeout(() => {
+                jumpResetTimerRef.current = null;
                 isJumpingRef.current = false;
-            }, 600);
+                if (scrollCorrectionCleanupRef.current) {
+                    scrollCorrectionCleanupRef.current();
+                    scrollCorrectionCleanupRef.current = null;
+                }
+            }, instant ? 260 : 500);
         } else if (retries > 0) {
-            setTimeout(() => scrollToAyah(s, a, instant, retries - 1, isPageJump), 50);
+            if (scrollRetryTimerRef.current !== null) {
+                window.clearTimeout(scrollRetryTimerRef.current);
+            }
+            scrollRetryTimerRef.current = window.setTimeout(() => {
+                scrollRetryTimerRef.current = null;
+                scrollToAyah(s, a, instant, retries - 1, isPageJump);
+            }, 50);
         } else {
             // Reset jumping state if we failed to find the element
             isJumpingRef.current = false;
         }
-    }, [readingModeRef, isJumpingRef]);
+    }, [readingModeRef, isJumpingRef, alignContainerToAyah, clearJumpTimers, isMountedRef]);
 
     useEffect(() => {
         scrollToAyahRef.current = scrollToAyah;
     }, [scrollToAyah, scrollToAyahRef]);
+
+    // Synchronously scroll to the synced ayah BEFORE browser paint when switching into Mushaf mode
+    useLayoutEffect(() => {
+        if (!modeScrollNonce) return;
+        const pending = pendingModeScrollRef.current;
+        if (!pending || readingMode !== 'mushaf') return;
+        if (pending.nonce !== undefined && pending.nonce !== modeScrollNonce) return;
+
+        const container = mushafContentRef.current || document.getElementById('mushaf-content');
+        const el = document.getElementById(`ayah-${pending.s}-${pending.a}`);
+        if (!container) return;
+
+        if (!el) {
+            // Wait for visiblePages to flush with pending.page before falling back to async retry
+            if (!visiblePages.includes(pending.page)) {
+                return;
+            }
+            pendingModeScrollRef.current = null;
+            scrollToAyah(pending.s, pending.a, true, 20, false);
+            return;
+        }
+
+        pendingModeScrollRef.current = null;
+        clearJumpTimers();
+        isJumpingRef.current = true;
+        alignContainerToAyah(container, el, false, 0);
+
+        let cancelled = false;
+        const cancelOnInput = () => {
+            cancelled = true;
+            if (scrollCorrectionRafRef.current !== null) {
+                cancelAnimationFrame(scrollCorrectionRafRef.current);
+                scrollCorrectionRafRef.current = null;
+            }
+            if (scrollCorrectionTimerRef.current !== null) {
+                window.clearTimeout(scrollCorrectionTimerRef.current);
+                scrollCorrectionTimerRef.current = null;
+            }
+        };
+        container.addEventListener('touchstart', cancelOnInput, { passive: true, once: true });
+        container.addEventListener('wheel', cancelOnInput, { passive: true, once: true });
+        container.addEventListener('pointerdown', cancelOnInput, { passive: true, once: true });
+        scrollCorrectionCleanupRef.current = () => {
+            cancelled = true;
+            container.removeEventListener('touchstart', cancelOnInput);
+            container.removeEventListener('wheel', cancelOnInput);
+            container.removeEventListener('pointerdown', cancelOnInput);
+        };
+
+        if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
+            document.fonts.ready.then(() => {
+                if (cancelled || !isMountedRef.current || readingModeRef.current !== 'mushaf') return;
+                const freshEl = document.getElementById(`ayah-${pending.s}-${pending.a}`);
+                if (freshEl) {
+                    alignContainerToAyah(container, freshEl, false, 2);
+                }
+            }).catch(() => {});
+        }
+
+        scrollCorrectionRafRef.current = requestAnimationFrame(() => {
+            scrollCorrectionRafRef.current = null;
+            if (cancelled || !isMountedRef.current || readingModeRef.current !== 'mushaf') return;
+            const freshEl = document.getElementById(`ayah-${pending.s}-${pending.a}`);
+            if (freshEl) {
+                alignContainerToAyah(container, freshEl, false, 2);
+            }
+        });
+
+        scrollCorrectionTimerRef.current = window.setTimeout(() => {
+            scrollCorrectionTimerRef.current = null;
+            if (cancelled || !isMountedRef.current || readingModeRef.current !== 'mushaf') return;
+            const freshEl = document.getElementById(`ayah-${pending.s}-${pending.a}`);
+            if (freshEl) {
+                alignContainerToAyah(container, freshEl, false, 2);
+            }
+        }, 60);
+
+        jumpResetTimerRef.current = window.setTimeout(() => {
+            jumpResetTimerRef.current = null;
+            isJumpingRef.current = false;
+            if (scrollCorrectionCleanupRef.current) {
+                scrollCorrectionCleanupRef.current();
+                scrollCorrectionCleanupRef.current = null;
+            }
+        }, 260);
+    }, [modeScrollNonce, readingMode, visiblePages, alignContainerToAyah, clearJumpTimers, isJumpingRef, isMountedRef, mushafContentRef, pendingModeScrollRef, readingModeRef, scrollToAyah]);
+
+    // Preserve exact viewport scroll position when earlier pages are prepended at top
+    useLayoutEffect(() => {
+        const anchor = prependAnchorRef.current;
+        if (!anchor || readingMode !== 'mushaf') return;
+        const container = mushafContentRef.current || document.getElementById('mushaf-content');
+        const anchorEl = document.getElementById(`page-${anchor.page}`);
+        if (container && anchorEl) {
+            const delta = anchorEl.offsetTop - anchor.offsetTop;
+            if (delta !== 0) {
+                container.scrollTop += delta;
+            }
+        }
+        prependAnchorRef.current = null;
+    }, [visiblePages, readingMode, mushafContentRef]);
 
     const handleAyahClick = useCallback((s: number, a: number, isExplicitSelection: boolean = true) => {
         const surah = quranData?.surahs?.[s - 1];
@@ -275,8 +512,8 @@ export const useQuranScrollAndJump = ({
         if (shouldSkipSavePositionRef.current) {
             return;
         }
-        persistAyahPosTimerRef.current = window.setTimeout(() => {
-            persistAyahPosTimerRef.current = null;
+
+        const commitPosition = () => {
             if (shouldSkipSavePositionRef.current) return;
             const savedObj = { s, a, page: pageNum, juz: juzNum, isExplicit: isExplicitSelection, ts: Date.now() };
             if (isWirdMode) {
@@ -293,21 +530,35 @@ export const useQuranScrollAndJump = ({
                 return;
             }
 
-            const ALL_READING_MODES = ['mushaf', 'madinah', 'tafseer', 'meanings', 'translation', 'bilingual'];
-            ALL_READING_MODES.forEach(m => {
-                localStorage.setItem(`last_read_pos_${m}`, JSON.stringify(savedObj));
-                localStorage.setItem(`last_pos_${m}_v`, JSON.stringify(savedObj));
-                localStorage.setItem(`last_pos_${m}_h`, JSON.stringify(savedObj));
-            });
+            const curMode = readingModeRef.current;
+            const cluster = getClusterForLanguage(language);
+            if (isMushafOrMadinahMode(curMode)) {
+                if (isExplicitSelection) {
+                    saveMushafMadinahSelectedAyah(savedObj);
+                } else {
+                    saveMushafMadinahSelectedAyah(null);
+                    saveClusterPosition(cluster, savedObj, isLandscapeRef.current, curMode);
+                }
+                return;
+            }
+
             const key = `last_pos${posSuffix}`;
             localStorage.setItem(key, JSON.stringify(savedObj));
+            saveClusterPosition(cluster, savedObj, isLandscapeRef.current, curMode);
+        };
 
-            const orient = isLandscapeRef.current ? 'h' : 'v';
-            localStorage.setItem('last_read_ayah_global', JSON.stringify(savedObj));
-            localStorage.setItem(`last_pos_${orient}`, JSON.stringify(savedObj));
-            window.dispatchEvent(new Event('last_read_update'));
-            const cluster = getClusterForLanguage(language);
-            saveClusterPosition(cluster, savedObj, isLandscapeRef.current);
+        if (!isExplicitSelection && !isWirdMode && !localIsMemorizationMode && !shouldSkipSavePositionRef.current && isMushafOrMadinahMode(readingModeRef.current)) {
+            saveMushafMadinahSelectedAyah(null);
+        }
+
+        if (isExplicitSelection) {
+            commitPosition();
+            return;
+        }
+
+        persistAyahPosTimerRef.current = window.setTimeout(() => {
+            persistAyahPosTimerRef.current = null;
+            commitPosition();
         }, 180);
     }, [
         posSuffix,
@@ -322,6 +573,7 @@ export const useQuranScrollAndJump = ({
         shouldSkipSavePositionRef,
         saveWirdPosition,
         isLandscapeRef,
+        readingModeRef,
     ]);
 
     useEffect(() => {
@@ -367,6 +619,10 @@ export const useQuranScrollAndJump = ({
                         if (firstPage > 1) {
                             const newPage = firstPage - 1;
                             if (!prev.includes(newPage)) {
+                                const anchorEl = document.getElementById(`page-${firstPage}`);
+                                if (anchorEl) {
+                                    prependAnchorRef.current = { page: firstPage, offsetTop: anchorEl.offsetTop };
+                                }
                                 return [newPage, ...prev].sort((a, b) => a - b);
                             }
                         }
@@ -557,6 +813,18 @@ export const useQuranScrollAndJump = ({
                     setCurrentAyah({ s, a });
                     currentAyahRef.current = { s, a };
 
+                    // Clear stale explicit ayah selection only if user manually scrolled past adjacent page
+                    const scrolledPage = quranData?.surahs?.[s - 1]?.ayahs?.[a - 1]?.page;
+                    if (selectedAyahRef.current) {
+                        if (scrolledPage && Math.abs(scrolledPage - selectedAyahRef.current.page) > 1) {
+                            selectedAyahRef.current = null;
+                            setHighlightedAyahId(null);
+                            if (!shouldSkipSavePositionRef.current && !isWirdMode && !localIsMemorizationMode && isMushafOrMadinahMode(readingModeRef.current)) {
+                                saveMushafMadinahSelectedAyah(null);
+                            }
+                        }
+                    }
+
                     if (!shouldSkipSavePositionRef.current) {
                         if (isWirdMode) {
                             localStorage.setItem(`last_pos${posSuffix}`, JSON.stringify({ s, a, ts: Date.now() }));
@@ -572,18 +840,11 @@ export const useQuranScrollAndJump = ({
                             return;
                         }
 
-                        const curMode = readingModeRef.current;
-                        const orient = isLandscapeRef.current ? 'h' : 'v';
-                        localStorage.setItem(`last_read_pos_${curMode}`, JSON.stringify({ s, a, ts: Date.now() }));
-                        localStorage.setItem(`last_pos_${curMode}_${orient}`, JSON.stringify({ s, a, ts: Date.now() }));
-                        localStorage.setItem(`last_pos${posSuffix}`, JSON.stringify({ s, a, ts: Date.now() }));
-                        if (curMode === 'mushaf') {
-                            localStorage.setItem('last_read_ayah_global', JSON.stringify({ s, a, ts: Date.now() }));
-                            localStorage.setItem(`last_pos_${orient}`, JSON.stringify({ s, a, ts: Date.now() }));
-                            window.dispatchEvent(new Event('last_read_update'));
+                        if (!selectedAyahRef.current) {
+                            const curMode = readingModeRef.current;
+                            const cluster = getClusterForLanguage(language);
+                            saveClusterPosition(cluster, { s, a, page: scrolledPage, isExplicit: false, ts: Date.now() }, isLandscapeRef.current, curMode);
                         }
-                        const cluster = getClusterForLanguage(language);
-                        saveClusterPosition(cluster, { s, a, ts: Date.now() }, isLandscapeRef.current);
                     }
 
                     // Detect Juz change
@@ -677,7 +938,7 @@ export const useQuranScrollAndJump = ({
         handleScrollRef,
     ]);
 
-    const jumpToAyah = useCallback((s: number, a: number, instant: boolean = false, isPageJump: boolean = false) => {
+    const jumpToAyah = useCallback((s: number, a: number, instant: boolean = false, isPageJump: boolean = false, isExplicitSelection: boolean = true) => {
         if (isJumpingRef.current && !instant) return;
         setLastInteractionType(isPageJump ? 'page' : 'ayah');
         stopAudio();
@@ -709,7 +970,7 @@ export const useQuranScrollAndJump = ({
                 } else {
                     isJumpingRef.current = false;
                 }
-                handleAyahClick(s, a);
+                handleAyahClick(s, a, isExplicitSelection);
                 if (!isPageInputActiveRef.current && !isBottomPageInputActiveRef.current) {
                     setActiveModals([]);
                 }
@@ -737,7 +998,7 @@ export const useQuranScrollAndJump = ({
 
         isJumpingRef.current = true;
         setVisiblePages([...new Set([targetPage, targetPage + 1, targetPage + 2, targetPage - 1, targetPage - 2])].filter(n => n > 0 && n <= 604).sort((a: number, b: number) => a - b));
-        handleAyahClick(s, a);
+        handleAyahClick(s, a, isExplicitSelection);
         if (!isPageInputActiveRef.current && !isBottomPageInputActiveRef.current) {
             setActiveModals([]);
         }
@@ -796,11 +1057,11 @@ export const useQuranScrollAndJump = ({
         const isMadinah = readingModeRef.current === 'madinah';
 
         if (initialSurah && initialAyah) {
-            jumpToAyah(initialSurah, initialAyah, true);
+            jumpToAyah(initialSurah, initialAyah, true, false, initialIsExplicit);
             if (!isMadinah) {
                 setTimeout(() => {
                     if (isMountedRef.current) {
-                        jumpToAyah(initialSurah, initialAyah, true);
+                        jumpToAyah(initialSurah, initialAyah, true, false, initialIsExplicit);
                     }
                 }, 50);
             }
@@ -829,15 +1090,72 @@ export const useQuranScrollAndJump = ({
                 }, 0);
             }
         } else {
+            if (!isWirdMode && !localIsMemorizationMode) {
+                const latestUnified = getLatestQuranReadPosition();
+                if (latestUnified?.s) {
+                    const wasExplicit = latestUnified.isExplicit === true;
+                    if (isMadinah) {
+                        if (latestUnified.s !== currentAyahRef.current.s || (latestUnified.a || 1) !== currentAyahRef.current.a) {
+                            jumpToAyah(latestUnified.s, latestUnified.a || 1, true, false, wasExplicit);
+                        } else if (wasExplicit) {
+                            selectedAyahRef.current = {
+                                s: latestUnified.s,
+                                a: latestUnified.a || 1,
+                                page: latestUnified.page || 1,
+                                juz: latestUnified.juz || 1,
+                            };
+                            setHighlightedAyahId(`ayah-${latestUnified.s}-${latestUnified.a || 1}`);
+                            isJumpingRef.current = false;
+                        } else {
+                            selectedAyahRef.current = null;
+                            setHighlightedAyahId(null);
+                            isJumpingRef.current = false;
+                        }
+                    } else {
+                        setTimeout(() => {
+                            jumpToAyah(latestUnified.s, latestUnified.a || 1, true, false, wasExplicit);
+                        }, 0);
+                    }
+                    return;
+                }
+                if (isMushafOrMadinahMode(readingModeRef.current)) {
+                    const linkedSelected = getMushafMadinahSelectedAyah();
+                    if (linkedSelected?.s) {
+                        if (isMadinah) {
+                            if (linkedSelected.s !== currentAyahRef.current.s || (linkedSelected.a || 1) !== currentAyahRef.current.a) {
+                                jumpToAyah(linkedSelected.s, linkedSelected.a || 1, true, false, true);
+                            } else {
+                                selectedAyahRef.current = {
+                                    s: linkedSelected.s,
+                                    a: linkedSelected.a || 1,
+                                    page: linkedSelected.page || 1,
+                                    juz: linkedSelected.juz || 1,
+                                };
+                                setHighlightedAyahId(`ayah-${linkedSelected.s}-${linkedSelected.a || 1}`);
+                                isJumpingRef.current = false;
+                            }
+                        } else {
+                            setTimeout(() => {
+                                jumpToAyah(linkedSelected.s, linkedSelected.a || 1, true, false, true);
+                            }, 0);
+                        }
+                        return;
+                    }
+                }
+            }
+
             const key = posSuffix;
             const lastPos = JSON.parse(localStorage.getItem(`last_pos${key}`) || '{}');
+            const wasExplicit = lastPos?.isExplicit === true;
             if (isMadinah) {
                 if (lastPos.s && (lastPos.s !== currentAyahRef.current.s || lastPos.a !== currentAyahRef.current.a)) {
-                    jumpToAyah(lastPos.s, lastPos.a || 1, true);
+                    jumpToAyah(lastPos.s, lastPos.a || 1, true, false, wasExplicit);
+                } else {
+                    isJumpingRef.current = false;
                 }
             } else {
                 setTimeout(() => {
-                    jumpToAyah(lastPos.s || 1, lastPos.a || 1, true);
+                    jumpToAyah(lastPos.s || 1, lastPos.a || 1, true, false, wasExplicit);
                 }, 0);
             }
         }
@@ -848,6 +1166,8 @@ export const useQuranScrollAndJump = ({
         initialSurah,
         initialAyah,
         initialPage,
+        initialIsExplicit,
+        isWirdMode,
         localIsMemorizationMode,
         localMemorizationSettings,
         playAudio,
@@ -855,13 +1175,18 @@ export const useQuranScrollAndJump = ({
         readingModeRef,
         isMountedRef,
         currentAyahRef,
+        selectedAyahRef,
+        setHighlightedAyahId,
+        isJumpingRef,
     ]);
 
     useEffect(() => {
-        if (initialSurah && initialAyah) {
-            jumpToAyah(initialSurah, initialAyah, true);
+        const targetKey = initialSurah && initialAyah ? `${initialSurah}:${initialAyah}` : null;
+        if (targetKey && targetKey !== lastAppliedInitialTargetRef.current) {
+            lastAppliedInitialTargetRef.current = targetKey;
+            jumpToAyah(initialSurah!, initialAyah!, true, false, initialIsExplicit);
         }
-    }, [initialSurah, initialAyah, jumpToAyah]);
+    }, [initialSurah, initialAyah, initialIsExplicit, jumpToAyah]);
 
     const handleMadinahPageChange = useCallback((newPage: number) => {
         const clamped = Math.max(1, Math.min(604, newPage));

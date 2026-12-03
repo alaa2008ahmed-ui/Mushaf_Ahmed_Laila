@@ -30,6 +30,8 @@ export interface HaramLandmarkInfo {
   targetOffset: [number, number, number];
   descriptionAr: string;
   descriptionEn: string;
+  infoSectionsAr?: Array<{ label: string; text: string }>;
+  infoSectionsEn?: Array<{ label: string; text: string }>;
   ritualNoteAr?: string;
   ritualNoteEn?: string;
 }
@@ -45,6 +47,8 @@ export const HARAM_DIMENSIONS = {
   kaabaWidth: 6.2,    // X dimension (~11.03m scaled)
   kaabaDepth: 7.2,    // Z dimension (~12.86m scaled)
   kaabaHeight: 7.5,   // Y dimension (~13.1m scaled)
+  maqamX: 9.35,       // Opposite Bab al-Kaaba on East side (~10.5-11m real scale from Kaaba wall)
+  maqamZ: -0.95,      // Aligned with Bab al-Kaaba / Sitara center
   matafInnerRadius: 24,
   matafOuterRadius: 42,
   riwaqInnerRadius: 43,
@@ -160,9 +164,9 @@ export const HARAM_LANDMARKS: HaramLandmarkInfo[] = [
     nameEn: 'Maqam Ibrahim',
     subtitleAr: 'المقصورة الذهبية شرق الكعبة المشرفة',
     subtitleEn: 'Golden shrine east of the Kaaba',
-    position: [11.5, 2.0, -0.6],
-    cameraOffset: [22, 7.5, 8],
-    targetOffset: [11.5, 1.8, -0.6],
+    position: [9.35, 1.75, -0.95],
+    cameraOffset: [14.8, 3.8, 3.6],
+    targetOffset: [9.35, 1.45, -0.95],
     descriptionAr:
       'الحجر الذي قام عليه نبي الله إبراهيم عليه السلام عند بناء الكعبة، ويقع في الجهة الشرقية في صحن المطاف داخل مقصورة زجاجية مذهّبة.',
     descriptionEn:
@@ -174,16 +178,42 @@ export const HARAM_LANDMARKS: HaramLandmarkInfo[] = [
     id: 'zamzam',
     nameAr: 'موقع بئر زمزم',
     nameEn: 'Zamzam Well Area',
-    subtitleAr: 'جنوب شرق الكعبة ومقام إبراهيم',
-    subtitleEn: 'Southeast of Kaaba & Maqam Ibrahim',
+    subtitleAr: 'موقع بئر زمزم بالنسبة للكعبة المشرفة ومقام إبراهيم:',
+    subtitleEn: 'Location relative to the Kaaba & Maqam Ibrahim:',
     position: [15.5, 0.8, 7.5],
     cameraOffset: [26, 9, 17],
     targetOffset: [15.5, 0.5, 7.5],
-    descriptionAr:
-      'البئر المباركة الواقعة في صحن المطاف شرق-جنوب شرق الكعبة على بُعد نحو 20 متراً، ومغطاة حالياً تحت بلاط صحن المطاف وتُضخ مياهها إلى مشارب الحرم.',
-    descriptionEn:
-      'The blessed well located ~20m east-southeast of the Kaaba beneath the Mataf marble floor, supplying drinking stations throughout the Sanctuary.',
-    ritualNoteAr: 'يُسن الشرب من ماء زمزم والتضلع منه بعد صلاة ركعتي الطواف مع الدعاء.',
+    descriptionAr: 'موقع بئر زمزم بالنسبة للكعبة المشرفة ومقام إبراهيم:',
+    descriptionEn: 'Location of the Zamzam Well relative to the Kaaba & Maqam Ibrahim:',
+    infoSectionsAr: [
+      {
+        label: 'البُعد عن الكعبة المشرفة:',
+        text: 'شرق الكعبة بنحو 21 متراً، مقابل ما بين باب الكعبة والحجر الأسود.',
+      },
+      {
+        label: 'البُعد عن مقام إبراهيم:',
+        text: 'خلف المقام (شرقاً وجنوب شرق) بنحو 10–11 متراً؛ إذ يتوسط المقام بين الكعبة والبئر.',
+      },
+      {
+        label: 'حالته الظاهرة حالياً:',
+        text: 'مغطى بالكامل تحت رخام صحن المطاف دون بناء بارز لتوسعة الطواف، وتُضخ مياهه آلياً لمشارب ونوافير الحرم.',
+      },
+    ],
+    infoSectionsEn: [
+      {
+        label: 'From the Kaaba:',
+        text: '~21m east of the Kaaba, facing between the Kaaba Door and the Black Stone.',
+      },
+      {
+        label: 'From Maqam Ibrahim:',
+        text: '~10–11m behind it (east-southeast); Maqam Ibrahim sits midway between the Kaaba and the well.',
+      },
+      {
+        label: 'Current Appearance:',
+        text: 'Fully covered beneath the white marble Mataf floor to expand Tawaf space, with water pumped to Haram dispensers & fountains.',
+      },
+    ],
+    ritualNoteAr: 'يُسن الشرب من ماء زمزم والتضلع منه بعد ركعتي الطواف مع الدعاء.',
     ritualNoteEn: 'It is Sunnah to drink Zamzam water to one\'s fill after the two Tawaf rak\'ahs.',
   },
   {
@@ -254,9 +284,9 @@ export const HARAM_LANDMARKS: HaramLandmarkInfo[] = [
     nameEn: '3rd Saudi Expansion (North)',
     subtitleAr: 'ساحة وقباب التوسعة الكبرى وباب الملك عبدالله',
     subtitleEn: 'Grand Northern Expansion courtyard, domes & Gate 100',
-    position: [0, 5, -92],
-    cameraOffset: [46, 38, -138],
-    targetOffset: [0, 5, -72],
+    position: [0, 5, -104],
+    cameraOffset: [52, 48, -168],
+    targetOffset: [0, 5, -96],
     descriptionAr:
       'أكبر توسعة في تاريخ المسجد الحرام في الجهة الشمالية، وتتميز بقبابها المتحركة والثابتة ومآذنها الشاهقة وباب الملك عبدالله (رقم 100) في قلب الواجهة الشمالية.',
     descriptionEn:
@@ -310,9 +340,9 @@ export const HARAM_LANDMARKS: HaramLandmarkInfo[] = [
     nameEn: 'Shamiyah & Jabal Al-Kaaba · North',
     subtitleAr: 'معلم الجهة الشمالية قرب التوسعة الثالثة وباب الملك عبدالله',
     subtitleEn: 'Northern landmark near 3rd Expansion & King Abdullah Gate',
-    position: [-94, 44, -152],
-    cameraOffset: [-168, 60, -212],
-    targetOffset: [-48, 16, -110],
+    position: [-96, 44, -166],
+    cameraOffset: [-174, 62, -226],
+    targetOffset: [-48, 16, -122],
     descriptionAr:
       'أبراج الشامية وجبل الكعبة في الجهة الشمالية المحاذية لبوابات التوسعة السعودية الثالثة وباب الملك عبدالله (100) وباب الفتح (45).',
     descriptionEn:
@@ -436,10 +466,10 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step1End: [-10, 0.25, 70],
     step2Waypoints: [
       [-10, 0.22, 70],
-      [-9, 0.22, 48],
-      [-7, 0.22, 32],
-      [-2, 0.22, 16],
-      [5.5, 0.22, 12.5],
+      [-9.5, 0.22, 58],
+      [-6.0, 0.22, 38],
+      [2.0, 0.22, 22.5],
+      [7.4, 0.22, 13.8],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -458,12 +488,11 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step1End: [-58, 0.25, -35],
     step2Waypoints: [
       [-58, 0.22, -35],
-      [-44, 0.22, -26],
-      [-28, 0.22, -16],
-      [-14, 0.22, -12],
-      [2, 0.22, -12],
-      [12.5, 0.22, -4],
-      [12.5, 0.22, 6],
+      [-54, 0.22, -34],
+      [-32.2, 0.22, -20.2],
+      [-16.0, 0.22, -4.0],
+      [-7.5, 0.22, 10.0],
+      [2.5, 0.22, 12.8],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -483,9 +512,8 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step2Waypoints: [
       [29, 0.22, 66],
       [26, 0.22, 59],
-      [21, 0.22, 46],
-      [15, 0.22, 32],
-      [11, 0.22, 18],
+      [15.4, 0.22, 35.0],
+      [11.6, 0.22, 19.0],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -496,19 +524,22 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     nameEn: 'Shamiyah & Jabal Al-Kaaba',
     directionAr: 'الجهة الشمالية الغربية',
     directionEn: 'Northwest Side',
-    plazaStart: [-84, 0.28, -135],
-    gateOverviewCamStart: [-26, 26, -172],
-    gateOverviewCamEnd: [-18, 22, -158],
-    gateOverviewTarget: [0, 11, -116],
-    step1Start: [0, 0.25, -148],
-    step1End: [0, 0.25, -122],
+    plazaStart: [-88, 0.28, -156],
+    gateOverviewCamStart: [-26, 28, -188],
+    gateOverviewCamEnd: [-18, 22, -176],
+    gateOverviewTarget: [0, 12, -155],
+    step1Start: [0, 0.25, -174],
+    step1End: [0, 0.25, -158],
     step2Waypoints: [
-      [0, 0.22, -122],
+      [0, 0.22, -158],
+      [0, 0.22, -142],
+      [0, 0.22, -118],
       [0, 0.22, -88],
       [0, 0.22, -62],
       [0, 0.22, -32],
-      [14.5, 0.22, -12],
-      [15.0, 0.22, 2.5],
+      [11.8, 0.22, -14],
+      [14.2, 0.22, -3.5],
+      [13.2, 0.22, 4.8],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -527,10 +558,10 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step1End: [-46, 0.25, 54],
     step2Waypoints: [
       [-46, 0.22, 54],
-      [-32, 0.22, 38],
-      [-21, 0.22, 25],
-      [-9, 0.22, 14],
-      [3.5, 0.22, 13.0],
+      [-41.5, 0.22, 49],
+      [-24.5, 0.22, 29.0],
+      [-11.0, 0.22, 21.5],
+      [3.0, 0.22, 13.8],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -554,10 +585,10 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
       [65.0, 0.22, -61.8],
       [60.25, 0.22, -60.6],
       [55.2, 0.22, -60.2],
-      [46.0, 0.22, -45.0],
-      [32.0, 0.22, -28.0],
-      [18.0, 0.22, -12.0],
-      [15.5, 0.22, 4.5],
+      [45.0, 0.22, -45.0],
+      [31.0, 0.22, -27.0],
+      [17.5, 0.22, -10.5],
+      [14.6, 0.22, 3.2],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -577,10 +608,10 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step2Waypoints: [
       [-82, 0.22, 24],
       [-58, 0.22, 24],
-      [-40, 0.22, 17],
-      [-20, 0.22, 12],
-      [-4, 0.22, 13.5],
-      [4.5, 0.22, 12.5],
+      [-35.1, 0.22, 14.5],
+      [-17.5, 0.22, 16.0],
+      [-1.5, 0.22, 14.8],
+      [4.8, 0.22, 12.6],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -599,10 +630,10 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step1End: [-46, 0.25, 54],
     step2Waypoints: [
       [-46, 0.22, 54],
-      [-32, 0.22, 38],
-      [-21, 0.22, 25],
-      [-9, 0.22, 14],
-      [3.5, 0.22, 13.0],
+      [-41.5, 0.22, 49],
+      [-24.5, 0.22, 29.0],
+      [-11.0, 0.22, 21.5],
+      [3.0, 0.22, 13.8],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -658,17 +689,17 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
       [55.2, 0.22, -60.2],
       [44.0, 0.22, -44.0],
       [28.0, 0.22, -24.0],
-      [17.0, 0.22, -7.0],
-      [15.5, 0.22, 4.5],
+      [17.0, 0.22, -8.5],
+      [14.6, 0.22, 3.2],
       [9.62, 0.22, 9.62],
     ],
   },
 ];
 
 // Outer courtyard ring around the entire Masjid al-Haram footprint (clears all buildings & minarets)
-const RING_X_MIN = -92;
+const RING_X_MIN = -98;
 const RING_X_MAX = 97;
-const RING_Z_MIN = -128;
+const RING_Z_MIN = -168;
 const RING_Z_MAX = 96;
 const RING_W = RING_X_MAX - RING_X_MIN; // 189 (South/North)
 const RING_D = RING_Z_MAX - RING_Z_MIN; // 224 (East/West)
@@ -751,7 +782,8 @@ export const buildExteriorLandmarkToGateWaypoints = (
     // Northern Riwaq gates lie south of the 3rd Saudi Expansion: enter via Gate 100 central aisle
     endRing = snapPointToRing(0, RING_Z_MIN, 'north');
     tailPoints.push(
-      [0, 0.28, -116],
+      [0, 0.28, -142],
+      [0, 0.28, -118],
       [0, 0.28, -72],
       [gx, 0.28, gz - 7.5],
       gateTarget
@@ -988,9 +1020,9 @@ export const HARAM_GATES: HaramGateInfo[] = [
     nameEn: 'King Abdullah Gate',
     direction: 'expansion',
     isMajor: true,
-    position: [0, 0, -116],
-    exteriorCamera: [0, 20, -155],
-    interiorWalkPoint: [0, 2.4, -84],
+    position: [0, 0, -155],
+    exteriorCamera: [0, 22, -184],
+    interiorWalkPoint: [0, 2.4, -124],
     leadsTo: 'expansion',
     descriptionAr: 'البوابة المركزية العملاقة للتوسعة السعودية الثالثة في أقصى الشمال، تحيط بها المآذن الشاهقة والقباب الكبرى وتؤدي إلى صحن التوسعة ثم إلى الكعبة.',
     descriptionEn: 'The monumental central portal of the 3rd Saudi Expansion at the far north, leading through the grand prayer halls straight toward the Mataf.',
@@ -1001,9 +1033,9 @@ export const HARAM_GATES: HaramGateInfo[] = [
     nameAr: 'باب التوسعة 104 (الشمال الشرقي)',
     nameEn: 'Expansion Gate 104',
     direction: 'expansion',
-    position: [26, 0, -116],
-    exteriorCamera: [30, 15, -145],
-    interiorWalkPoint: [24, 2.4, -84],
+    position: [30, 0, -150],
+    exteriorCamera: [36, 15, -176],
+    interiorWalkPoint: [26, 2.4, -122],
     leadsTo: 'expansion',
     descriptionAr: 'من بوابات التوسعة الثالثة في الجناح الشمالي الشرقي.',
     descriptionEn: 'Northeastern wing entrance of the 3rd Saudi Expansion.',
@@ -1014,9 +1046,9 @@ export const HARAM_GATES: HaramGateInfo[] = [
     nameAr: 'باب التوسعة 119',
     nameEn: 'Expansion Gate 119',
     direction: 'expansion',
-    position: [58, 0, -86],
-    exteriorCamera: [88, 15, -86],
-    interiorWalkPoint: [40, 2.4, -80],
+    position: [56, 0, -86],
+    exteriorCamera: [86, 15, -86],
+    interiorWalkPoint: [38, 2.4, -80],
     leadsTo: 'expansion',
     descriptionAr: 'مدخل شرقي جانبي إلى أدوار التوسعة السعودية الثالثة والسلالم الكهربائية.',
     descriptionEn: 'Side eastern entry to the 3rd Expansion floors and escalators.',
@@ -1027,9 +1059,9 @@ export const HARAM_GATES: HaramGateInfo[] = [
     nameAr: 'باب التوسعة 142 (الشمال الغربي)',
     nameEn: 'Expansion Gate 142',
     direction: 'expansion',
-    position: [-26, 0, -116],
-    exteriorCamera: [-30, 15, -145],
-    interiorWalkPoint: [-24, 2.4, -84],
+    position: [-30, 0, -150],
+    exteriorCamera: [-36, 15, -176],
+    interiorWalkPoint: [-26, 2.4, -122],
     leadsTo: 'expansion',
     descriptionAr: 'بوابة كبرى في الجناح الشمالي الغربي للتوسعة السعودية الثالثة.',
     descriptionEn: 'Major northwestern wing portal of the 3rd Saudi Expansion.',
@@ -1040,9 +1072,9 @@ export const HARAM_GATES: HaramGateInfo[] = [
     nameAr: 'باب التوسعة 160',
     nameEn: 'Expansion Gate 160',
     direction: 'expansion',
-    position: [-58, 0, -86],
-    exteriorCamera: [-88, 15, -86],
-    interiorWalkPoint: [-40, 2.4, -80],
+    position: [-76, 0, -86],
+    exteriorCamera: [-104, 15, -86],
+    interiorWalkPoint: [-44, 2.4, -80],
     leadsTo: 'expansion',
     descriptionAr: 'مدخل غربي جانبي إلى صحن التوسعة الثالثة ومناطق السلالم والمصاعد.',
     descriptionEn: 'Side western entry to the 3rd Expansion prayer halls and escalators.',
@@ -1315,12 +1347,12 @@ export const UMRAH_3D_TOUR_STOPS: TourStop3D[] = [
     ritualMode: 'marwah-tahallul',
     overlay: 'none',
     durationSec: 32,
-    tipAr: 'بعد إتمام الشوط السابع والدعاء على المروة، يخرج المعتمر إلى الساحة الخارجية ويدخل محل الحلاقة للتحلل؛ والحلق أفضل للرجل، والتقصير للمرأة.',
-    tipEn: 'After finishing the 7th lap and dua at Marwah, head to the exterior plaza barber shop for Tahallul (shaving is preferable for men; trimming for women).',
+    tipAr: 'بعد إتمام الشوط السابع والدعاء على المروة، يتحلل الرجل في محل الحلاقة (والحلق أفضل له)، أما المرأة فتتحلل بتقصير قدر أنملة من شعرها في موضعٍ ساتر بعيداً عن محال الحلاقة.',
+    tipEn: 'After completing the 7th lap and dua at Marwah, men head to a barber shop (shaving is preferable), while women perform Tahallul privately by trimming a fingertip length of their hair away from men’s barber shops.',
     detailAr:
-      'يقف على المروة مستقبلاً القبلة يقول الذكر ثلاث مرات ويدعو، ثم يخرج إلى الساحة الخارجية للتحلل بالحلق أو التقصير: الحلق أفضل للرجل (لدعاء النبي ﷺ للمحلقين ثلاثاً)، ويجزئ التقصير من جميع الرأس، أما المرأة فتقصّر قدر أنملة من شعرها.',
+      'يقف على المروة مستقبلاً القبلة يقول الذكر ثلاث مرات ويدعو، ثم يتحلل: فالرجل يتجه إلى محل الحلاقة في الساحة الخارجية (والحلق بالموسى أفضل أو التقصير من جميع الرأس)، أما المرأة فتبقى في موضعٍ ساتر هادئ بعيداً عن محال الحلاقة وتقصّر قدر أنملة (١–٢ سم) من أطراف شعرها.',
     detailEn:
-      'Face the Kaaba at Marwah reciting the dhikr three times, then enter the exterior plaza barber shop for Tahallul: full shaving is best for men (or even trimming across the head), while women trim a fingertip length.',
+      'Face the Kaaba at Marwah reciting the dhikr three times, then complete Tahallul: men visit the exterior plaza barber shop (full shaving is best or even trimming across the head), while women remain in a private modest area away from barber shops and trim a fingertip length (~1–2 cm) from the hair ends.',
     duaAr:
       'اللهُ أَكْبَرُ، اللهُ أَكْبَرُ، اللهُ أَكْبَرُ، لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ، أَنْجَزَ وَعْدَهُ، وَنَصَرَ عَبْدَهُ، وَهَزَمَ الْأَحْزَابَ وَحْدَهُ.',
     duaEn:

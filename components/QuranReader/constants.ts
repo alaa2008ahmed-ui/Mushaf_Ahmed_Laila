@@ -6,17 +6,22 @@ export const HIZB_QUARTERS = [1,1,20,31,43,51,61,71,75,83,88,94,99,102,105,107,1
 
 export const SAJDAH_LOCATIONS = [{s:7, a:206}, {s:13, a:15}, {s:16, a:50}, {s:17, a:109}, {s:19, a:58}, {s:22, a:18}, {s:22, a:77}, {s:25, a:60}, {s:27, a:26}, {s:32, a:15}, {s:38, a:24}, {s:41, a:38}, {s:53, a:62}, {s:84, a:21}, {s:96, a:19}];
 export const THEMES = {
-    black: { id: "black", name: "افتراضي", bg: "#FEF9C3", text: "#000000", font: "var(--font-amiri)", barBg: "#FDE047", barText: "#000000", barBorder: "#D97706", btnBg: "#EAB308", btnText: "#000000", btnBorder: "1.5px solid #CA8A04", accent: "#D97706", accentText: "#ffffff", modalBg: "#FEF9C3", modalText: "#000000", headerBg: "#FDE047", headerText: "#000000", cardBg: "#FDE047", cardText: "#000000", cardBorder: "1.5px solid #D97706", sajdah: "#B45309", highlightText: "#D97706", verseBracket: "#d4af37", verseNumber: "#b91c1c" },
-    night_sky: { id: "night_sky", name: "أزرق", bg: "#E0F2FE", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#0284c7", barBorder: "#BAE6FD", btnBg: "#0369A1", btnText: "#FFFFFF", accent: "#0284c7", accentText: "#ffffff", modalBg: "#E0F2FE", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#0284c7", cardBg: "#BAE6FD", cardText: "#000000", cardBorder: "1.5px solid #38BDF8", sajdah: "#0369A1", highlightText: "#0284c7", verseBracket: "#16a34a" },
-    green: { id: "green", name: "أخضر", bg: "#D1FAE5", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#059669", barBorder: "#A7F3D0", btnBg: "#047857", btnText: "#FFFFFF", accent: "#059669", accentText: "#ffffff", modalBg: "#D1FAE5", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#059669", cardBg: "#A7F3D0", cardText: "#000000", cardBorder: "1.5px solid #34D399", sajdah: "#047857", highlightText: "#059669", verseBracket: "#d97706" },
-    maroon: { id: "maroon", name: "نبيتي", bg: "#FFE4E6", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#881337", barBorder: "#fecdd3", btnBg: "#881337", btnText: "#FFFFFF", accent: "#881337", accentText: "#ffffff", modalBg: "#FFE4E6", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#881337", cardBg: "#fecdd3", cardText: "#000000", cardBorder: "1.5px solid #fb7185", sajdah: "#881337", highlightText: "#881337", verseBracket: "#16a34a" },
-    gold: { id: "gold", name: "ذهبي", bg: "#FEF9C3", text: "#000000", font: "var(--font-amiri)", barBg: "#FDE047", barText: "#b45309", barBorder: "#d4af37", btnBg: "#EAB308", btnText: "#000000", btnBorder: "1.5px solid #CA8A04", accent: "#d4af37", accentText: "#ffffff", modalBg: "#FEF9C3", modalText: "#000000", headerBg: "#FDE047", headerText: "#b45309", cardBg: "#FDE047", cardText: "#000000", cardBorder: "1.5px solid #d4af37", sajdah: "#B45309", highlightText: "#D97706", verseBracket: "#d4af37", verseNumber: "#b91c1c" },
+    black: { id: "black", name: "افتراضي", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#FDE047", barText: "#000000", barBorder: "#D97706", btnBg: "#EAB308", btnText: "#000000", btnBorder: "1.5px solid #CA8A04", accent: "#D97706", accentText: "#ffffff", modalBg: "#FEF9C3", modalText: "#000000", headerBg: "#FDE047", headerText: "#000000", cardBg: "#FDE047", cardText: "#000000", cardBorder: "1.5px solid #D97706", sajdah: "#B45309", highlightText: "#D97706", verseBracket: "#d4af37", verseNumber: "#b91c1c" },
+    night_sky: { id: "night_sky", name: "أزرق", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#0284c7", barBorder: "#BAE6FD", btnBg: "#0369A1", btnText: "#FFFFFF", accent: "#0284c7", accentText: "#ffffff", modalBg: "#E0F2FE", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#0284c7", cardBg: "#BAE6FD", cardText: "#000000", cardBorder: "1.5px solid #38BDF8", sajdah: "#0369A1", highlightText: "#0284c7", verseBracket: "#16a34a" },
+    green: { id: "green", name: "أخضر", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#059669", barBorder: "#A7F3D0", btnBg: "#047857", btnText: "#FFFFFF", accent: "#059669", accentText: "#ffffff", modalBg: "#D1FAE5", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#059669", cardBg: "#A7F3D0", cardText: "#000000", cardBorder: "1.5px solid #34D399", sajdah: "#047857", highlightText: "#059669", verseBracket: "#d97706" },
+    maroon: { id: "maroon", name: "نبيتي", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#FFFFFF", barText: "#881337", barBorder: "#fecdd3", btnBg: "#881337", btnText: "#FFFFFF", accent: "#881337", accentText: "#ffffff", modalBg: "#FFE4E6", modalText: "#000000", headerBg: "#FFFFFF", headerText: "#881337", cardBg: "#fecdd3", cardText: "#000000", cardBorder: "1.5px solid #fb7185", sajdah: "#881337", highlightText: "#881337", verseBracket: "#16a34a" },
+    gold: { id: "gold", name: "ذهبي", bg: "#ffffff", text: "#000000", font: "var(--font-amiri)", barBg: "#FDE047", barText: "#b45309", barBorder: "#d4af37", btnBg: "#EAB308", btnText: "#000000", btnBorder: "1.5px solid #CA8A04", accent: "#d4af37", accentText: "#ffffff", modalBg: "#FEF9C3", modalText: "#000000", headerBg: "#FDE047", headerText: "#b45309", cardBg: "#FDE047", cardText: "#000000", cardBorder: "1.5px solid #d4af37", sajdah: "#B45309", highlightText: "#D97706", verseBracket: "#d4af37", verseNumber: "#b91c1c" },
     deep_black: { id: "deep_black", name: "اسود غامق", bg: "#000000", text: "#ffffff", font: "var(--font-amiri)", barBg: "#000000", barText: "#ffffff", barBorder: "#333333", btnBg: "#141414", btnText: "#ffffff", btnBorder: "1.5px solid #333333", accent: "#27272a", accentText: "#ffffff", modalBg: "#0A0A0A", modalText: "#ffffff", headerBg: "#000000", headerText: "#ffffff", cardBg: "#141414", cardText: "#ffffff", cardBorder: "1.5px solid #333333", sajdah: "#fbbf24", highlightText: "#f59e0b", verseBracket: "#fbbf24", verseNumber: "#38bdf8" }
 };
 
 export const LIGHT_THEME_IDS = ['black', 'night_sky', 'green', 'maroon', 'gold'];
 
 export const DARK_THEME_IDS = ['deep_black'];
+
+const LEGACY_THEME_BG_COLORS = new Set(['#fef9c3', '#e0f2fe', '#d1fae5', '#ffe4e6']);
+
+export const isLegacyThemeBgColor = (color?: string | null): boolean =>
+    typeof color === 'string' && LEGACY_THEME_BG_COLORS.has(color.trim().toLowerCase());
 
 export const isDarkQuranTheme = (theme?: any): boolean => {
     if (!theme) return false;
@@ -639,9 +644,17 @@ export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald
         localStorage.setItem('current_theme_id_h', quranThemeId);
 
         for (const m of modes) {
-            localStorage.setItem(`current_theme_id_${m}`, quranThemeId);
-            localStorage.setItem(`current_theme_id_modern_${m}`, quranThemeId);
-            localStorage.setItem(`quran_user_chosen_theme_modern_${m}`, quranThemeId);
+            let modeHasAnyUserChosenTheme = false;
+            try {
+                modeHasAnyUserChosenTheme = orients.some(
+                    orient => Boolean(localStorage.getItem(`quran_user_chosen_theme_modern_${m}${orient}`))
+                );
+            } catch {}
+
+            if (!modeHasAnyUserChosenTheme) {
+                localStorage.setItem(`current_theme_id_${m}`, quranThemeId);
+                localStorage.setItem(`current_theme_id_modern_${m}`, quranThemeId);
+            }
 
             for (const orient of orients) {
                 const scopedKey = `current_theme_id_modern_${m}${orient}`;
@@ -649,18 +662,22 @@ export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald
                 const altKey = `quran_layout_modern_${m}_theme${orient}`;
                 const userChosenKey = `quran_user_chosen_theme_modern_${m}${orient}`;
 
-                localStorage.setItem(scopedKey, quranThemeId);
-                localStorage.setItem(mSuffixKey, quranThemeId);
-                localStorage.setItem(altKey, quranThemeId);
-                localStorage.setItem(userChosenKey, quranThemeId);
+                const hasUserChosenTheme = Boolean(localStorage.getItem(userChosenKey));
+
+                if (!hasUserChosenTheme) {
+                    localStorage.setItem(scopedKey, quranThemeId);
+                    localStorage.setItem(mSuffixKey, quranThemeId);
+                    localStorage.setItem(altKey, quranThemeId);
+                }
 
                 // Scoped suffix used by QuranReader
                 const scopedSuffix = m === 'mushaf' ? orient : `_${m}${orient}`;
 
-                // Toolbar colors
-                localStorage.setItem(`quran_layout_modern_${m}_toolbar_colors${orient}`, colorsJson);
-                localStorage.setItem(`toolbar_colors_v2${scopedSuffix}`, colorsJson);
-                localStorage.setItem(`toolbar_colors_v2${orient}`, colorsJson);
+                // Toolbar colors (strictly scoped to mode+orient)
+                if (!hasUserChosenTheme) {
+                    localStorage.setItem(`quran_layout_modern_${m}_toolbar_colors${orient}`, colorsJson);
+                    localStorage.setItem(`toolbar_colors_v2${scopedSuffix}`, colorsJson);
+                }
 
                 // Scoped settings
                 const orientKey = orient === '_h' ? 'h' : 'v';
@@ -671,15 +688,21 @@ export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald
                     || localStorage.getItem(generalSettingsKey)
                     || (m === 'madinah' && orientKey === 'v' ? localStorage.getItem('quran_settings_madinah') : null);
                 const baseScoped = existingScoped ? JSON.parse(existingScoped) : {};
-                const preserveCustomColors =
+                const hasExplicitCustomColors =
                     localStorage.getItem(`quran_settings_${m}_colors_custom_${orientKey}`) === 'true' ||
                     (m === 'madinah' && orientKey === 'v' && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
+                const preserveCustomColors =
+                    hasUserChosenTheme ||
+                    hasExplicitCustomColors;
+                const defaultModeBg = !isDarkQuranTheme(theme) ? '#ffffff' : (theme.bg || '#000000');
 
                 const updatedScoped = preserveCustomColors
                     ? {
                         ...DEFAULT_SETTINGS,
                         ...baseScoped,
-                        bgColor: baseScoped.bgColor || theme.bg,
+                        bgColor: (!isDarkQuranTheme(theme) && (!hasExplicitCustomColors || isLegacyThemeBgColor(baseScoped.bgColor)))
+                            ? '#ffffff'
+                            : (baseScoped.bgColor || defaultModeBg),
                         textColor: baseScoped.textColor || theme.text,
                         fontFamily: baseScoped.fontFamily || theme.font,
                         highlightTextColor: baseScoped.highlightTextColor || (theme.highlightText || theme.accent),
@@ -688,7 +711,7 @@ export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald
                     : {
                         ...DEFAULT_SETTINGS,
                         ...baseScoped,
-                        bgColor: theme.bg,
+                        bgColor: defaultModeBg,
                         textColor: theme.text,
                         fontFamily: baseScoped.fontFamily || theme.font,
                         ...(baseScoped.lockHighlightColor ? {} : { highlightTextColor: theme.highlightText || theme.accent }),
@@ -829,11 +852,18 @@ export const syncQuranThemeToStorage = (theme: any, modeSuffix: string = '', rea
         if (isNightModeForLayout('modern') || isDarkQuranTheme(theme)) {
             return;
         }
+        const orient = modeSuffix.endsWith('_h') ? 'h' : 'v';
+        const isMadinahMode = mKey === 'madinah';
+        const hasCustomModeColors =
+            localStorage.getItem(`quran_settings_${mKey}_colors_custom_${orient}`) === 'true' ||
+            (isMadinahMode && orient === 'v' && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
+        const defaultModeBg = !isDarkQuranTheme(theme) ? '#ffffff' : (theme.bg || '#000000');
+
         const saved = JSON.parse(localStorage.getItem('quran_settings' + modeSuffix) || '{}');
         const updated = {
             ...DEFAULT_SETTINGS,
             ...saved,
-            bgColor: saved.bgColor || theme.bg,
+            bgColor: (!hasCustomModeColors || !saved.bgColor || isLegacyThemeBgColor(saved.bgColor)) ? defaultModeBg : saved.bgColor,
             textColor: saved.textColor || theme.text,
             fontFamily: saved.fontFamily || theme.font,
             highlightTextColor: saved.highlightTextColor || (saved.lockHighlightColor ? saved.highlightTextColor : (theme.highlightText || theme.accent)),
@@ -841,7 +871,6 @@ export const syncQuranThemeToStorage = (theme: any, modeSuffix: string = '', rea
         };
         localStorage.setItem('quran_settings' + modeSuffix, JSON.stringify(updated));
 
-        const orient = modeSuffix.endsWith('_h') ? 'h' : 'v';
         (['ar_only', 'en_only', 'bilingual'] as const).forEach(layout => {
             const scopedKey = `quran_settings_${layout}_${mKey}_${orient}`;
             const existingScoped = localStorage.getItem(scopedKey);
@@ -851,7 +880,7 @@ export const syncQuranThemeToStorage = (theme: any, modeSuffix: string = '', rea
                     if (!parsedScoped.theme || parsedScoped.theme === theme.id || localStorage.getItem(`quran_layout_${layout}_${mKey}_theme${modeSuffix}`) === theme.id) {
                         localStorage.setItem(scopedKey, JSON.stringify({
                             ...parsedScoped,
-                            bgColor: parsedScoped.bgColor || theme.bg,
+                            bgColor: (!hasCustomModeColors || !parsedScoped.bgColor || isLegacyThemeBgColor(parsedScoped.bgColor)) ? defaultModeBg : parsedScoped.bgColor,
                             textColor: parsedScoped.textColor || theme.text,
                             highlightTextColor: parsedScoped.highlightTextColor || (parsedScoped.lockHighlightColor ? parsedScoped.highlightTextColor : (theme.highlightText || theme.accent)),
                             theme: parsedScoped.theme || theme.id
@@ -868,7 +897,7 @@ export const syncQuranThemeToStorage = (theme: any, modeSuffix: string = '', rea
                         const parsedLayout = JSON.parse(existingLayoutSettings);
                         localStorage.setItem(layoutSettingsKey, JSON.stringify({
                             ...parsedLayout,
-                            bgColor: parsedLayout.bgColor || theme.bg,
+                            bgColor: (!hasCustomModeColors || !parsedLayout.bgColor || isLegacyThemeBgColor(parsedLayout.bgColor)) ? defaultModeBg : parsedLayout.bgColor,
                             textColor: parsedLayout.textColor || theme.text,
                             highlightTextColor: parsedLayout.highlightTextColor || (parsedLayout.lockHighlightColor ? parsedLayout.highlightTextColor : (theme.highlightText || theme.accent)),
                             theme: parsedLayout.theme || theme.id

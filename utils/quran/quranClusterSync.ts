@@ -1,4 +1,4 @@
-import { ReadingMode, THEMES, DEFAULT_SETTINGS, getToolbarColorsForTheme, isNightModeForLayout, isDarkQuranTheme } from '../../components/QuranReader/constants';
+import { ReadingMode, THEMES, DEFAULT_SETTINGS, getToolbarColorsForTheme, isNightModeForLayout, isDarkQuranTheme, isLegacyThemeBgColor } from '../../components/QuranReader/constants';
 
 export type ReadingCluster = 'unified' | 'ar' | 'en';
 
@@ -70,6 +70,12 @@ export const getMadinahSettings = (isLandscape: boolean = false): any => {
         const isNight = isNightModeForLayout('modern');
 
         if (!isNight) {
+            const hasCustomDayColors =
+                localStorage.getItem(`quran_settings_madinah_colors_custom_${orient}`) === 'true' ||
+                (!isLandscape && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
+            if (baseParsed && (!hasCustomDayColors || !baseParsed.bgColor || isLegacyThemeBgColor(baseParsed.bgColor))) {
+                return { ...baseParsed, bgColor: '#ffffff' };
+            }
             return baseParsed;
         }
 
@@ -90,12 +96,7 @@ export const getMadinahSettings = (isLandscape: boolean = false): any => {
         const nightTheme = (THEMES as any)[nightThemeId] || THEMES.deep_black;
         const mergedBase = baseParsed ? { ...baseParsed } : {};
 
-        if (
-            hasCustomNightColors &&
-            nightParsed &&
-            !isHexLightColor(nightParsed.bgColor) &&
-            isHexLightColor(nightParsed.textColor)
-        ) {
+        if (hasCustomNightColors && nightParsed) {
             return {
                 ...mergedBase,
                 bgColor: nightParsed.bgColor || nightTheme.bg || '#000000',
@@ -151,16 +152,19 @@ export const saveMadinahSettings = (
                     ? existingDay.theme
                     : 'gold';
             const dayFallbackTheme = (THEMES as any)[existingDayTheme] || THEMES.gold;
+            const hasCustomDayColors =
+                localStorage.getItem(`quran_settings_madinah_colors_custom_${orient}`) === 'true' ||
+                (!isLandscape && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
             const mergedDaySettings = {
                 ...DEFAULT_SETTINGS,
                 ...existingDay,
                 ...newSettings,
                 bgColor:
-                    existingDay.bgColor && isHexLightColor(existingDay.bgColor)
+                    hasCustomDayColors && existingDay.bgColor && !isLegacyThemeBgColor(existingDay.bgColor)
                         ? existingDay.bgColor
-                        : dayFallbackTheme.bg,
+                        : '#ffffff',
                 textColor:
-                    existingDay.textColor && !isHexLightColor(existingDay.textColor)
+                    existingDay.textColor && (hasCustomDayColors || !isHexLightColor(existingDay.textColor))
                         ? existingDay.textColor
                         : dayFallbackTheme.text,
                 highlightTextColor:
@@ -169,7 +173,15 @@ export const saveMadinahSettings = (
             };
             serialized = JSON.stringify(mergedDaySettings);
         } else {
-            const mergedSettings = { ...DEFAULT_SETTINGS, ...existingDay, ...newSettings };
+            const hasCustomDayColors =
+                localStorage.getItem(`quran_settings_madinah_colors_custom_${orient}`) === 'true' ||
+                (!isLandscape && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
+            const mergedSettings = {
+                ...DEFAULT_SETTINGS,
+                ...existingDay,
+                ...newSettings,
+                ...(!options?.markCustomColors && (!hasCustomDayColors || isLegacyThemeBgColor(existingDay.bgColor)) ? { bgColor: '#ffffff' } : {}),
+            };
             serialized = JSON.stringify(mergedSettings);
             if (options?.markCustomColors) {
                 localStorage.setItem(`quran_settings_madinah_colors_custom_${orient}`, 'true');
@@ -195,42 +207,193 @@ export interface AyahPosition {
     ts?: number;
 }
 
-/**
- * Save reading position universally across ALL reading modes:
- * Mushaf, Madinah, Tafseer, Meanings, Translation, Recitation & Translation (Bilingual)
- * Whenever any page updates the position or stops on an ayah, every page stays 100% in sync.
- */
-export const saveClusterPosition = (
-    _cluster: ReadingCluster | string,
-    pos: AyahPosition,
-    isLandscape: boolean = false
-) => {
+export const MUSHAF_MADINAH_SELECTED_AYAH_KEY = 'mushaf_madinah_selected_ayah';
+const NON_MUSHAF_CLUSTER_MODES: ReadingMode[] = ['tafseer', 'meanings', 'translation', 'bilingual'];
+
+export const isMushafOrMadinahMode = (mode?: ReadingMode | string | null): boolean => {
+    return mode === 'mushaf' || mode === 'madinah';
+};
+
+export const UNIFIED_LAST_POS_KEY = 'quran_last_pos_unified';
+
+export interface UnifiedAyahPosition extends AyahPosition {
+    mode?: ReadingMode;
+}
+
+export const saveMushafMadinahSelectedAyah = (pos: AyahPosition | null): void => {
     try {
-        if (!pos || typeof pos.s !== 'number' || pos.s < 1 || pos.s > 114) return;
+        if (!pos) {
+            localStorage.removeItem(MUSHAF_MADINAH_SELECTED_AYAH_KEY);
+            return;
+        }
+        if (typeof pos.s !== 'number' || pos.s < 1 || pos.s > 114) return;
         const s = pos.s;
         const a = pos.a || 1;
-        const timestamp = Date.now();
-        const savedObj: AyahPosition = { ...pos, s, a, isExplicit: true, ts: timestamp };
+        const savedObj: AyahPosition = {
+            ...pos,
+            s,
+            a,
+            isExplicit: true,
+            ts: pos.ts || Date.now(),
+        };
         const serialized = JSON.stringify(savedObj);
-        const orient = isLandscape ? 'h' : 'v';
 
-        // Master universal keys
-        localStorage.setItem('quran_last_pos_unified', serialized);
-        localStorage.setItem('quran_last_pos_ar_cluster', serialized);
-        localStorage.setItem('quran_last_pos_en_cluster', serialized);
-        localStorage.setItem('last_read_ayah_global', serialized);
-        localStorage.setItem(`last_pos_${orient}`, serialized);
-        localStorage.setItem('last_pos_v', serialized);
-        localStorage.setItem('last_pos_h', serialized);
+        localStorage.setItem(MUSHAF_MADINAH_SELECTED_AYAH_KEY, serialized);
 
-        // Sync across all reading pages and both orientations
-        ALL_READING_MODES.forEach(m => {
+        (['mushaf', 'madinah'] as ReadingMode[]).forEach((m) => {
             localStorage.setItem(`last_read_pos_${m}`, serialized);
             localStorage.setItem(`last_pos_${m}_v`, serialized);
             localStorage.setItem(`last_pos_${m}_h`, serialized);
         });
 
-        // Specific legacy & isolated keys
+        localStorage.setItem('last_read_ayah_global', serialized);
+        localStorage.setItem('last_pos_v', serialized);
+        localStorage.setItem('last_pos_h', serialized);
+        localStorage.setItem(UNIFIED_LAST_POS_KEY, serialized);
+        localStorage.setItem('quran_last_pos_ar_cluster', serialized);
+
+        window.dispatchEvent(new Event('last_read_update'));
+    } catch (e) {
+        console.warn('Failed to save Mushaf-Madinah selected ayah', e);
+    }
+};
+
+export const getMushafMadinahSelectedAyah = (): AyahPosition | null => {
+    try {
+        const direct = localStorage.getItem(MUSHAF_MADINAH_SELECTED_AYAH_KEY);
+        if (direct) {
+            const parsed = JSON.parse(direct);
+            if (parsed && typeof parsed.s === 'number' && parsed.s >= 1 && parsed.s <= 114) {
+                return { ...parsed, a: parsed.a || 1, isExplicit: true };
+            }
+        }
+        const fallbackKeys = ['last_read_pos_mushaf', 'last_read_pos_madinah', 'last_read_ayah_global'];
+        for (const key of fallbackKeys) {
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.isExplicit === true && typeof parsed.s === 'number' && parsed.s >= 1 && parsed.s <= 114) {
+                return { ...parsed, a: parsed.a || 1, isExplicit: true };
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to get Mushaf-Madinah selected ayah', e);
+    }
+    return null;
+};
+
+/**
+ * Retrieve the single most recent valid reading position across all Quran reading modes
+ * (mushaf, madinah, bilingual, translation, tafseer, meanings).
+ */
+export const getLatestQuranReadPosition = (): UnifiedAyahPosition | null => {
+    try {
+        const orderedKeys = [
+            MUSHAF_MADINAH_SELECTED_AYAH_KEY,
+            UNIFIED_LAST_POS_KEY,
+            'last_read_ayah_global',
+            'last_read_pos_mushaf',
+            'last_read_pos_madinah',
+            'last_read_pos_bilingual',
+            'last_read_pos_translation',
+            'last_read_pos_tafseer',
+            'last_read_pos_meanings',
+            'last_pos_mushaf_v',
+            'last_pos_mushaf_h',
+            'last_pos_madinah_v',
+            'last_pos_madinah_h',
+            'last_pos_bilingual_v',
+            'last_pos_bilingual_h',
+            'last_pos_translation_v',
+            'last_pos_translation_h',
+            'last_pos_tafseer_v',
+            'last_pos_tafseer_h',
+            'last_pos_meanings_v',
+            'last_pos_meanings_h',
+            'last_pos_v',
+            'last_pos_h',
+        ];
+
+        let best: UnifiedAyahPosition | null = null;
+        let bestTs = -1;
+
+        for (const key of orderedKeys) {
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            try {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed.s === 'number' && parsed.s >= 1 && parsed.s <= 114) {
+                    const ts = typeof parsed.ts === 'number' && Number.isFinite(parsed.ts) ? parsed.ts : 0;
+                    const normalized: UnifiedAyahPosition = {
+                        ...parsed,
+                        a: parsed.a || 1,
+                        isExplicit: key === MUSHAF_MADINAH_SELECTED_AYAH_KEY ? true : parsed.isExplicit === true,
+                    };
+                    if (!best || ts > bestTs) {
+                        best = normalized;
+                        bestTs = ts;
+                    }
+                }
+            } catch {}
+        }
+
+        return best;
+    } catch (e) {
+        console.warn('Failed to get latest Quran read position', e);
+    }
+    return null;
+};
+
+/**
+ * Save reading position scoped to the active mode AND keep unified last-read synced
+ * so switching between any Quran reading page and any other always lands on the last read ayah.
+ */
+export const saveClusterPosition = (
+    _cluster: ReadingCluster | string,
+    pos: AyahPosition,
+    isLandscape: boolean = false,
+    sourceMode?: ReadingMode
+) => {
+    try {
+        if (!pos || typeof pos.s !== 'number' || pos.s < 1 || pos.s > 114) return;
+        const s = pos.s;
+        const a = pos.a || 1;
+        const timestamp = pos.ts || Date.now();
+        const isExplicit = pos.isExplicit === true;
+        const targetMode: ReadingMode = sourceMode || 'mushaf';
+        const savedObj: UnifiedAyahPosition = { ...pos, s, a, isExplicit, mode: targetMode, ts: timestamp };
+        const serialized = JSON.stringify(savedObj);
+        const orient = isLandscape ? 'h' : 'v';
+
+        if (!sourceMode || isMushafOrMadinahMode(sourceMode)) {
+            if (isExplicit) {
+                saveMushafMadinahSelectedAyah(savedObj);
+                return;
+            }
+            localStorage.removeItem(MUSHAF_MADINAH_SELECTED_AYAH_KEY);
+            localStorage.setItem(`last_read_pos_${targetMode}`, serialized);
+            localStorage.setItem(`last_pos_${targetMode}_${orient}`, serialized);
+            if (targetMode === 'mushaf') {
+                localStorage.setItem(`last_pos_${orient}`, serialized);
+            }
+            localStorage.setItem(UNIFIED_LAST_POS_KEY, serialized);
+            localStorage.setItem('last_read_ayah_global', serialized);
+            window.dispatchEvent(new Event('last_read_update'));
+            return;
+        }
+
+        if (!isExplicit) {
+            localStorage.removeItem(MUSHAF_MADINAH_SELECTED_AYAH_KEY);
+        }
+        localStorage.setItem('quran_last_pos_en_cluster', serialized);
+        localStorage.setItem(UNIFIED_LAST_POS_KEY, serialized);
+        localStorage.setItem('last_read_ayah_global', serialized);
+        NON_MUSHAF_CLUSTER_MODES.forEach(m => {
+            localStorage.setItem(`last_read_pos_${m}`, serialized);
+            localStorage.setItem(`last_pos_${m}_v`, serialized);
+            localStorage.setItem(`last_pos_${m}_h`, serialized);
+        });
+
         localStorage.setItem('last_read_pos_bilingual_ar', serialized);
         localStorage.setItem('last_pos_bilingual_ar_v', serialized);
         localStorage.setItem('last_pos_bilingual_ar_h', serialized);
@@ -245,7 +408,7 @@ export const saveClusterPosition = (
 };
 
 /**
- * Retrieve saved reading position universally.
+ * Retrieve the latest saved reading position for the target mode (falling back across all Quran modes).
  */
 export const getClusterPosition = (
     _cluster?: ReadingCluster | string,
@@ -253,26 +416,21 @@ export const getClusterPosition = (
     isLandscape: boolean = false
 ): AyahPosition | null => {
     try {
+        const latest = getLatestQuranReadPosition();
+        if (latest?.s) {
+            return latest;
+        }
+
         const orient = isLandscape ? 'h' : 'v';
         const keysToCheck = [
-            'quran_last_pos_unified',
-            'last_read_ayah_global',
             targetMode ? `last_read_pos_${targetMode}` : null,
             targetMode ? `last_pos_${targetMode}_${orient}` : null,
-            'last_read_pos_mushaf',
-            'last_pos_mushaf_v',
-            'last_read_pos_tafseer',
-            'last_read_pos_meanings',
-            'last_read_pos_translation',
-            'last_read_pos_bilingual',
-            'quran_last_pos_ar_cluster',
-            'quran_last_pos_en_cluster',
+            UNIFIED_LAST_POS_KEY,
+            'last_read_ayah_global',
             `last_pos_${orient}`,
-            'last_pos_v',
-            'last_pos_h'
-        ].filter(Boolean) as string[];
+        ];
 
-        for (const key of keysToCheck) {
+        for (const key of keysToCheck.filter(Boolean) as string[]) {
             const item = localStorage.getItem(key);
             if (item) {
                 const parsed = JSON.parse(item);
@@ -337,16 +495,17 @@ export const syncClusterSettings = (
                     ? currentScoped.theme
                     : 'gold';
             const dayFallbackTheme = (THEMES as any)[existingDayTheme] || THEMES.gold;
+            const hasCustomDayColors = localStorage.getItem(`quran_settings_${mode}_colors_custom_${orient}`) === 'true';
             mergedSettings = {
                 ...DEFAULT_SETTINGS,
                 ...currentScoped,
                 ...newSettings,
                 bgColor:
-                    currentScoped.bgColor && isHexLightColor(currentScoped.bgColor)
+                    hasCustomDayColors && currentScoped.bgColor && !isLegacyThemeBgColor(currentScoped.bgColor)
                         ? currentScoped.bgColor
-                        : dayFallbackTheme.bg,
+                        : '#ffffff',
                 textColor:
-                    currentScoped.textColor && !isHexLightColor(currentScoped.textColor)
+                    currentScoped.textColor && (hasCustomDayColors || !isHexLightColor(currentScoped.textColor))
                         ? currentScoped.textColor
                         : dayFallbackTheme.text,
                 highlightTextColor:
@@ -354,7 +513,13 @@ export const syncClusterSettings = (
                 theme: existingDayTheme,
             };
         } else {
-            mergedSettings = { ...DEFAULT_SETTINGS, ...currentScoped, ...newSettings };
+            const hasCustomDayColors = localStorage.getItem(`quran_settings_${mode}_colors_custom_${orient}`) === 'true';
+            mergedSettings = {
+                ...DEFAULT_SETTINGS,
+                ...currentScoped,
+                ...newSettings,
+                ...(!options?.markCustomColors && (!hasCustomDayColors || isLegacyThemeBgColor(currentScoped.bgColor)) ? { bgColor: '#ffffff' } : {}),
+            };
             if (options?.markCustomColors) {
                 localStorage.setItem(`quran_settings_${mode}_colors_custom_${orient}`, 'true');
             }
@@ -404,10 +569,11 @@ export const syncClusterTheme = (
             localStorage.getItem(`quran_settings_${readingMode}_${orient}`) ||
             localStorage.getItem(`quran_settings${modeSuffix}`);
         const existing = existingStr ? JSON.parse(existingStr) : {};
+        const defaultBg = !isDarkQuranTheme(theme) ? '#ffffff' : (theme.bg || '#000000');
         const updated = {
             ...DEFAULT_SETTINGS,
             ...existing,
-            bgColor: theme.bg,
+            bgColor: defaultBg,
             textColor: theme.text,
             fontFamily: theme.font || existing.fontFamily,
             highlightTextColor: existing.lockHighlightColor ? existing.highlightTextColor : (theme.highlightText || theme.accent),
@@ -454,6 +620,10 @@ export const getClusterSettings = (
         }
 
         if (!isNightModeForLayout('modern')) {
+            const hasCustomDayColors = localStorage.getItem(`quran_settings_${mode}_colors_custom_${orient}`) === 'true';
+            if (baseParsed && (!hasCustomDayColors || !baseParsed.bgColor || isLegacyThemeBgColor(baseParsed.bgColor))) {
+                return { ...baseParsed, bgColor: '#ffffff' };
+            }
             return baseParsed;
         }
 
@@ -467,12 +637,7 @@ export const getClusterSettings = (
         const nightTheme = (THEMES as any)[nightThemeId] || THEMES.deep_black;
         const mergedBase = baseParsed ? { ...baseParsed } : {};
 
-        if (
-            hasCustomNightColors &&
-            nightParsed &&
-            !isHexLightColor(nightParsed.bgColor) &&
-            isHexLightColor(nightParsed.textColor)
-        ) {
+        if (hasCustomNightColors && nightParsed) {
             return {
                 ...mergedBase,
                 bgColor: nightParsed.bgColor || nightTheme.bg || '#000000',

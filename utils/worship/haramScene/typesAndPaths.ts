@@ -9,12 +9,14 @@ import type {
   FootwearStyle,
   HeroCharacterRig,
   HeroCharacterType,
+  MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
 } from '../haramCharacters3D';
+import type { AdaptiveQualityState } from '../threePerformanceOptimizer';
 
 export type LightingPreset = 'day' | 'sunset' | 'night';
-export type { FemaleOutfitStyle, HeroCharacterType, MaleHeadgearStyle, MaleOutfitStyle };
+export type { FemaleOutfitStyle, HeroCharacterType, MaleFacialHairStyle, MaleHeadgearStyle, MaleOutfitStyle };
 
 export const BARBER_CENTER_X = 70;
 export const BARBER_CENTER_Z = -130;
@@ -34,11 +36,13 @@ export interface TourHeroState {
   harwalah?: boolean;
   idtiba?: boolean;
   hairShort?: boolean;
+  trimmingHair?: boolean;
   wearingRegularClothes?: boolean;
   barefoot?: boolean;
   maleOutfit?: MaleOutfitStyle;
   maleHeadgear?: MaleHeadgearStyle;
   femaleStyle?: FemaleOutfitStyle;
+  facialHair?: MaleFacialHairStyle;
   characterType?: HeroCharacterType;
   walkSpeedScale?: number;
 }
@@ -98,7 +102,9 @@ export interface HaramSceneHandles {
     ritualMode?: string,
     lapTimeFrac?: number,
     isOverheadView?: boolean,
-    ritualProgress?: number
+    ritualProgress?: number,
+    cameraPos?: THREE.Vector3,
+    qualityState?: AdaptiveQualityState
   ) => void;
   dispose: () => void;
 }
@@ -139,6 +145,7 @@ export interface WalkingCrowdSeed {
   maleOutfit: MaleOutfitStyle;
   maleHeadgear: MaleHeadgearStyle;
   femaleStyle: FemaleOutfitStyle;
+  facialHair: MaleFacialHairStyle;
   outdoorFootwear: FootwearStyle;
   shortSleeves: boolean;
   parentSeedIndex: number;
@@ -183,6 +190,7 @@ export interface CarpetWorshipperSeed {
   maleOutfit: MaleOutfitStyle;
   maleHeadgear: MaleHeadgearStyle;
   femaleStyle: FemaleOutfitStyle;
+  facialHair: MaleFacialHairStyle;
   shortSleeves: boolean;
   sitVariant: number;
   sleepSide: number;
@@ -217,6 +225,7 @@ export interface WheelchairAgent {
   attendantLegR?: THREE.Mesh;
   armL: THREE.Mesh;
   armR: THREE.Mesh;
+  contactShadow?: THREE.Mesh;
   wheelAngle: number;
 }
 
@@ -226,6 +235,7 @@ export interface ElectricCartAgent {
   speed: number;
   group: THREE.Group;
   wheels: THREE.Group[];
+  contactShadow?: THREE.Mesh;
   wheelAngle: number;
 }
 
@@ -250,6 +260,7 @@ export interface MaqamWorshipperConfig {
   maleOutfit?: MaleOutfitStyle;
   maleHeadgear?: MaleHeadgearStyle;
   femaleStyle?: FemaleOutfitStyle;
+  facialHair?: MaleFacialHairStyle;
 }
 
 export function getKaabaSanctuaryBoundaryR(theta: number): number {
@@ -276,8 +287,21 @@ export function sampleInnerKaabaTawafPoint(
   while (dTheta < -Math.PI) dTheta += Math.PI * 2;
   // Curve smoothly around the dense Black Stone crowd pocket at the SE corner
   const blackStoneBulge = Math.exp(-(dTheta * dTheta) / 0.22) * 2.15;
-  const ringOffset = 1.15 + ringIndex0to3 * 1.18;
-  const r = baseR + ringOffset + blackStoneBulge;
+  const ringOffset = 1.08 + ringIndex0to3 * 0.98;
+  let r = baseR + ringOffset + blackStoneBulge;
+
+  // Smoothly curve inner Tawaf rings clear of Maqam Ibrahim's octagonal base on the East side
+  const maqamAngle = Math.atan2(HARAM_DIMENSIONS.maqamZ, HARAM_DIMENSIONS.maqamX);
+  const maqamDist = Math.hypot(HARAM_DIMENSIONS.maqamX, HARAM_DIMENSIONS.maqamZ);
+  let dMaqam = theta - maqamAngle;
+  while (dMaqam > Math.PI) dMaqam -= Math.PI * 2;
+  while (dMaqam < -Math.PI) dMaqam += Math.PI * 2;
+  const maqamZone = Math.exp(-(dMaqam * dMaqam) / 0.14);
+  const maxInnerR = maqamDist - 1.65;
+  if (r > maxInnerR && maqamZone > 0.01) {
+    r = THREE.MathUtils.lerp(r, maxInnerR, maqamZone);
+  }
+
   return out.set(Math.cos(theta) * r, 0.2, Math.sin(theta) * r);
 }
 
@@ -289,7 +313,13 @@ export function sampleTawafPoint(
   const theta = Math.PI / 4 - t0to1 * Math.PI * 2;
   const rBase = 13.6 + lapIndex0to6 * 1.45;
   const hijrClearance = Math.max(0, -Math.sin(theta)) * 2.1;
-  const r = rBase + hijrClearance;
+  const maqamAngle = Math.atan2(HARAM_DIMENSIONS.maqamZ, HARAM_DIMENSIONS.maqamX);
+  const maqamOuterClearR = Math.hypot(HARAM_DIMENSIONS.maqamX, HARAM_DIMENSIONS.maqamZ) + 1.85;
+  let dMaqam = theta - maqamAngle;
+  while (dMaqam > Math.PI) dMaqam -= Math.PI * 2;
+  while (dMaqam < -Math.PI) dMaqam += Math.PI * 2;
+  const maqamGuard = Math.exp(-(dMaqam * dMaqam) / 0.12) * Math.max(0, maqamOuterClearR - rBase);
+  const r = rBase + hijrClearance + maqamGuard;
   return out.set(Math.cos(theta) * r, 0.2, Math.sin(theta) * r);
 }
 

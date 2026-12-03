@@ -16,6 +16,10 @@ import {
   smoothstep01,
 } from './typesAndPaths';
 import type { HaramSceneContext } from './materialsAndContext';
+import {
+  DEFAULT_QUALITY_STATE,
+  type AdaptiveQualityState,
+} from '../threePerformanceOptimizer';
 
 export function createSceneUpdateLoop(ctx: HaramSceneContext): {
   update: (
@@ -25,7 +29,9 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     ritualMode?: string,
     lapTimeFrac?: number,
     isOverheadView?: boolean,
-    ritualProgress?: number
+    ritualProgress?: number,
+    cameraPos?: THREE.Vector3,
+    qualityState?: AdaptiveQualityState
   ) => void;
   dispose: () => void;
 } {
@@ -74,10 +80,10 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     crowd: {
       walkingSeeds,
       totalWalkers,
-      walkInsts: { crowdInstList },
+      walkInsts: { crowdInstList, crowdLowInstList },
       seatedSeeds,
       totalSeated,
-      seatInsts: { seatedInstList },
+      seatInsts: { seatedInstList, seatedLowInstList },
       wheelchairAgents,
       electricCartAgents,
       maxTrackedAgents,
@@ -97,6 +103,8 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       walkerGoingNorth,
       walkerMaxExtentZ,
       walkerSummitSnap,
+      walkerLodState,
+      seatLodState,
       crowdGridHead,
       crowdGridNext,
       poseState: _pose,
@@ -128,6 +136,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
 
   let _lastUpdateElapsed = -1;
   let _crowdSimTime = 0;
+  let _frameCount = 0;
 
   const update = (
     elapsed: number,
@@ -136,9 +145,19 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     ritualMode: string = '',
     lapTimeFrac: number = 0,
     isOverheadView: boolean = true,
-    ritualProgress: number = 0
+    ritualProgress: number = 0,
+    cameraPos?: THREE.Vector3,
+    qualityState?: AdaptiveQualityState
   ) => {
     void lapTimeFrac;
+    _frameCount++;
+    const q = qualityState ?? DEFAULT_QUALITY_STATE;
+    const hasCam = cameraPos !== undefined;
+    const camX = hasCam ? cameraPos.x : 0;
+    const camY = hasCam ? cameraPos.y : 0;
+    const camZ = hasCam ? cameraPos.z : 0;
+    const midDistSq = q.lodMidDist * q.lodMidDist;
+    const densityLimit = Math.round(q.crowdDensityRatio * 100);
     const heroState = ctx.hero.state;
     const frameDt =
       _lastUpdateElapsed < 0 ? 0 : THREE.MathUtils.clamp(elapsed - _lastUpdateElapsed, 0, 0.1);
@@ -223,6 +242,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         ritualMode === 'safa-dua' ||
         ritualMode === 'sai-7' ||
         ritualMode === 'marwah-tahallul');
+    let showMasaOverhead = true;
     if (masaOverheadMeshes.length > 0) {
       const hideMasaOverhead =
         ctx.roof.currentCutawayMode >= 2 ||
@@ -232,7 +252,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
             ritualMode === 'marwah-tahallul' ||
             ritualMode === 'zamzam' ||
             ritualMode === 'gate-entry'));
-      const showMasaOverhead = !hideMasaOverhead;
+      showMasaOverhead = !hideMasaOverhead;
       for (let i = 0; i < masaOverheadMeshes.length; i++) {
         masaOverheadMeshes[i].visible = showMasaOverhead;
       }
@@ -240,8 +260,15 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     barberOverheadGroup.visible =
       ctx.roof.currentCutawayMode === 0 && !(isOverheadView && ritualMode === 'marwah-tahallul');
 
+    const isEnteringBlackStone =
+      ritualMode === 'gate-entry' ||
+      (ritualMode.startsWith('haram_tawaf_') && ritualProgress < 0.12);
+    const distToBsEntry = Math.hypot(heroState.x - 9.62, heroState.z - 9.62);
+    const isNearBsEntry = isEnteringBlackStone && distToBsEntry < 12.0;
     const avoidStationaryHero = heroState.visible && !heroState.walking;
-    const crowdAvoidMatafHero = heroState.visible && (!heroState.walking || ritualMode === 'zamzam');
+    const crowdAvoidMatafHero =
+      heroState.visible &&
+      (!heroState.walking || ritualMode === 'zamzam' || isNearBsEntry);
     const walkerHeroClearance = !heroState.walking ? (isOverheadRitual ? 2.45 : 1.55) : 1.15;
     const wcHeroClearance = !heroState.walking ? (isOverheadRitual ? 3.25 : 2.15) : 1.45;
     const isMoving = crowdSpeedScale > 0;
@@ -249,6 +276,23 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     let trackedCount = 0;
     for (let i = 0; i < totalWalkers; i++) {
       const seed = walkingSeeds[i];
+      if (densityLimit < 100) {
+        const canThinWalker =
+          seed.arena === 'plaza_walk' ||
+          seed.arena === 'masa_upper' ||
+          (seed.arena === 'mataf' && seed.lap >= 4);
+        if (canThinWalker && ((i * 2654435761) >>> 0) % 100 >= densityLimit) {
+          walkerMovable[i] = 0;
+          if (walkerLodState[i] !== 2) {
+            writeWalkerParts(i, seed, -9999, -100, -9999, 0, 0, 0, false, 0, 2);
+          }
+          agentX[trackedCount] = -9999;
+          agentZ[trackedCount] = -9999;
+          agentR[trackedCount] = 0.01;
+          trackedCount++;
+          continue;
+        }
+      }
       _pose.hasCustomPose = false;
       _pose.showCup = false;
 
@@ -298,6 +342,18 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         walkerHarwalah[i] = ramalActive ? 1 : 0;
       } else if (seed.arena === 'masa' || seed.arena === 'masa_upper') {
         const isUpper = seed.arena === 'masa_upper';
+        if (isUpper && !showMasaOverhead) {
+          walkerMovable[i] = 0;
+          _crowdPos.set(-9999, -100, -9999);
+          if (walkerLodState[i] !== 2) {
+            writeWalkerParts(i, seed, -9999, -100, -9999, 0, 0, 0, false, 0, 2);
+          }
+          agentX[trackedCount] = -9999;
+          agentZ[trackedCount] = -9999;
+          agentR[trackedCount] = 0.01;
+          trackedCount++;
+          continue;
+        }
         const MASA_CROWD_WALK_END = 0.84;
         const MASA_CROWD_DEPART_BLEND = 0.065;
         const MASA_CROWD_ARRIVE_BLEND = 0.075;
@@ -422,7 +478,31 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
           walkerMaxExtentZ[i] = 67.85;
           walkerSummitSnap[i] = 1;
           _crowdPos.set(destStandX, standY, destStandZ);
-          writeWalkerParts(i, seed, destStandX, standY, destStandZ, standYaw, 0, 0, false, slopeZ);
+          const standDistSq = hasCam
+            ? (destStandX - camX) * (destStandX - camX) +
+              (standY - camY) * (standY - camY) +
+              (destStandZ - camZ) * (destStandZ - camZ)
+            : 0;
+          const standLod: 0 | 1 = hasCam && standDistSq >= midDistSq ? 1 : 0;
+          if (
+            standLod === 0 ||
+            walkerLodState[i] !== standLod ||
+            (i + _frameCount) % q.remoteAnimStride === 0
+          ) {
+            writeWalkerParts(
+              i,
+              seed,
+              destStandX,
+              standY,
+              destStandZ,
+              standYaw,
+              0,
+              0,
+              false,
+              slopeZ,
+              standLod
+            );
+          }
         }
       } else if (seed.arena === 'kaaba_static') {
         walkerMovable[i] = 0;
@@ -471,7 +551,19 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         }
         const footShuffle = isMoving ? Math.sin(sim * 1.6) * 0.11 : 0;
         const bob = isMoving ? Math.abs(Math.cos(sim * 1.6)) * 0.022 : 0;
-        writeWalkerParts(i, seed, px, seed.baseY, pz, seed.baseYaw, footShuffle, bob, false);
+        const kDistSq = hasCam
+          ? (px - camX) * (px - camX) +
+            (seed.baseY - camY) * (seed.baseY - camY) +
+            (pz - camZ) * (pz - camZ)
+          : 0;
+        const kLod: 0 | 1 = hasCam && kDistSq >= midDistSq ? 1 : 0;
+        if (
+          kLod === 0 ||
+          walkerLodState[i] !== kLod ||
+          (i + _frameCount) % q.remoteAnimStride === 0
+        ) {
+          writeWalkerParts(i, seed, px, seed.baseY, pz, seed.baseYaw, footShuffle, bob, false, 0, kLod);
+        }
       } else if (seed.arena === 'zamzam_drinker') {
         walkerMovable[i] = 0;
         const cycle = ((_crowdSimTime * 0.24 + seed.phase) % 1);
@@ -536,7 +628,19 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         }
         const footShift = isMoving ? Math.sin(_crowdSimTime * 2.2 + seed.strideOffset) * 0.07 : 0;
         const bob = isMoving ? Math.abs(Math.cos(_crowdSimTime * 2.2 + seed.strideOffset)) * 0.016 : 0;
-        writeWalkerParts(i, seed, px, seed.baseY, pz, seed.baseYaw, footShift, bob, false);
+        const zDistSq = hasCam
+          ? (px - camX) * (px - camX) +
+            (seed.baseY - camY) * (seed.baseY - camY) +
+            (pz - camZ) * (pz - camZ)
+          : 0;
+        const zLod: 0 | 1 = hasCam && zDistSq >= midDistSq ? 1 : 0;
+        if (
+          zLod === 0 ||
+          walkerLodState[i] !== zLod ||
+          (i + _frameCount) % q.remoteAnimStride === 0
+        ) {
+          writeWalkerParts(i, seed, px, seed.baseY, pz, seed.baseYaw, footShift, bob, false, 0, zLod);
+        }
       } else if (seed.arena === 'plaza_walk' && seed.waypoints && seed.waypointDists && seed.totalPathDist) {
         const u = (_crowdSimTime * seed.speed + seed.phase) % 1;
         sampleWaypointLoop(seed.waypoints, seed.waypointDists, seed.totalPathDist, u, _crowdPos);
@@ -558,7 +662,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         const swingAmp = seed.isElderly ? 0.24 : 0.33;
         walkerMovable[i] = 1;
         walkerNomX[i] = _crowdPos.x;
-        walkerNomY[i] = _crowdPos.y;
+        walkerNomY[i] = getHaramGroundHeightAt(_crowdPos.x, _crowdPos.z);
         walkerNomZ[i] = _crowdPos.z;
         walkerNomYaw[i] = yaw;
         walkerSwing[i] = isMoving ? Math.sin(_crowdSimTime * freq + seed.strideOffset) * swingAmp : 0;
@@ -579,11 +683,35 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     }
 
     for (let i = 0; i < totalSeated; i++) {
-      writeSeatedWorshipper(i, seatedSeeds[i], _crowdSimTime);
+      const s = seatedSeeds[i];
+      if (densityLimit < 100) {
+        const isOuterSeated =
+          s.x * s.x + s.z * s.z > 58 * 58 || Math.abs(s.z) > 65 || s.y > 5;
+        if (isOuterSeated && ((i * 2654435761) >>> 0) % 100 >= densityLimit) {
+          if (seatLodState[i] !== 2) {
+            writeSeatedWorshipper(i, s, _crowdSimTime, 2);
+          }
+          continue;
+        }
+      }
+      const sDistSq = hasCam
+        ? (s.x - camX) * (s.x - camX) + (s.y - camY) * (s.y - camY) + (s.z - camZ) * (s.z - camZ)
+        : 0;
+      const seatLod: 0 | 1 = hasCam && sDistSq >= midDistSq ? 1 : 0;
+      if (
+        seatLod === 0 ||
+        seatLodState[i] !== seatLod ||
+        (i + _frameCount) % (q.remoteAnimStride * 2) === 0
+      ) {
+        writeSeatedWorshipper(i, s, _crowdSimTime, seatLod);
+      }
     }
-    seatedInstList.forEach((inst) => {
-      inst.instanceMatrix.needsUpdate = true;
-    });
+    for (let k = 0; k < seatedInstList.length; k++) {
+      seatedInstList[k].instanceMatrix.needsUpdate = true;
+    }
+    for (let k = 0; k < seatedLowInstList.length; k++) {
+      seatedLowInstList[k].instanceMatrix.needsUpdate = true;
+    }
 
     for (let w = 0; w < wheelchairAgents.length; w++) {
       const wc = wheelchairAgents[w];
@@ -594,7 +722,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         sampleTawafPoint(wc.lap, (t + 0.015) % 1, _wcNext);
         wcYaw = Math.atan2(_wcNext.x - _wcPos.x, _wcNext.z - _wcPos.z);
         resolveMatafCollisions(_wcPos, wcHeroClearance, crowdAvoidMatafHero);
-        wc.group.position.set(_wcPos.x, 0.06, _wcPos.z);
+        wc.group.position.set(_wcPos.x, 0.05, _wcPos.z);
         wc.group.rotation.y = wcYaw;
         if (isMoving) {
           wc.wheelAngle += 0.045 * crowdSpeedScale;
@@ -800,6 +928,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       _maqamAnimInput.maleOutfit = mw.maleOutfit;
       _maqamAnimInput.maleHeadgear = mw.maleHeadgear;
       _maqamAnimInput.femaleStyle = mw.femaleStyle;
+      _maqamAnimInput.facialHair = mw.facialHair;
       _maqamAnimInput.characterType = mw.charType;
       _maqamAnimInput.walkSpeedScale = 0.88;
       mw.rig.updateAnimation(_maqamAnimInput, elapsed + m * 0.73, isOverheadRitual);
@@ -916,25 +1045,43 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       walkerOffX[i] = THREE.MathUtils.clamp(fx - walkerNomX[i], -2.6, 2.6);
       walkerOffZ[i] = THREE.MathUtils.clamp(fz - walkerNomZ[i], -2.6, 2.6);
       const isMasaGround = seed.arena === 'masa';
-      const finalY = isMasaGround ? getMasaGroundHeightAt(fx, fz) + 0.01 : walkerNomY[i];
+      const finalY = isMasaGround
+        ? getMasaGroundHeightAt(fx, fz) + 0.01
+        : seed.arena === 'plaza_walk'
+          ? getHaramGroundHeightAt(fx, fz)
+          : walkerNomY[i];
       const slopeZ = isMasaGround ? getMasaTerrainSlopeZ(fx, fz) : 0;
-      writeWalkerParts(
-        i,
-        seed,
-        fx,
-        finalY,
-        fz,
-        walkerNomYaw[i],
-        walkerSwing[i],
-        walkerBob[i],
-        walkerHarwalah[i] === 1,
-        slopeZ
-      );
+      const wDistSq = hasCam
+        ? (fx - camX) * (fx - camX) + (finalY - camY) * (finalY - camY) + (fz - camZ) * (fz - camZ)
+        : 0;
+      const wLod: 0 | 1 = hasCam && wDistSq >= midDistSq ? 1 : 0;
+      if (
+        wLod === 0 ||
+        walkerLodState[i] !== wLod ||
+        (i + _frameCount) % q.remoteAnimStride === 0
+      ) {
+        writeWalkerParts(
+          i,
+          seed,
+          fx,
+          finalY,
+          fz,
+          walkerNomYaw[i],
+          walkerSwing[i],
+          walkerBob[i],
+          walkerHarwalah[i] === 1,
+          slopeZ,
+          wLod
+        );
+      }
     }
 
-    crowdInstList.forEach((inst) => {
-      inst.instanceMatrix.needsUpdate = true;
-    });
+    for (let k = 0; k < crowdInstList.length; k++) {
+      crowdInstList[k].instanceMatrix.needsUpdate = true;
+    }
+    for (let k = 0; k < crowdLowInstList.length; k++) {
+      crowdLowInstList[k].instanceMatrix.needsUpdate = true;
+    }
     void totalDynamicCount;
 
     if (heroGroup.visible) {
@@ -945,6 +1092,14 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       const stepDt = Math.max(0.001, Math.min(frameDt || 0.016, 0.05));
       const heroBodyR = isOverheadRitual ? 0.62 : 0.40;
       const heroMargin = isOverheadRitual ? 0.28 : 0.20;
+      if (
+        Math.hypot(heroState.x + ctx.hero.avoidX - ctx.hero.worldPrevX, heroState.z + ctx.hero.avoidZ - ctx.hero.worldPrevZ) >
+        10.0
+      ) {
+        ctx.hero.avoidX = 0;
+        ctx.hero.avoidZ = 0;
+      }
+
       if (heroState.walking) {
         const fwdX = Math.sin(heroState.yaw);
         const fwdZ = Math.cos(heroState.yaw);
@@ -1001,19 +1156,30 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
           desiredAvoidX *= summitTaper;
           desiredAvoidZ *= summitTaper;
         }
+        let bsRelaxBoost = 0;
+        if (isEnteringBlackStone && distToBsEntry < 10.5) {
+          const bsTaper = smoothstep01(1.8, 10.5, distToBsEntry);
+          desiredAvoidX *= bsTaper;
+          desiredAvoidZ *= bsTaper;
+          bsRelaxBoost = 1 - bsTaper;
+        }
         const desiredMag = Math.hypot(desiredAvoidX, desiredAvoidZ);
         if (desiredMag > 1.10) {
           desiredAvoidX = (desiredAvoidX / desiredMag) * 1.10;
           desiredAvoidZ = (desiredAvoidZ / desiredMag) * 1.10;
         }
 
-        const blendAlpha = 1 - Math.exp(-2.4 * stepDt);
+        const blendRate = THREE.MathUtils.lerp(2.4, 6.5, bsRelaxBoost);
+        const blendAlpha = 1 - Math.exp(-blendRate * stepDt);
         let nextAvoidX = ctx.hero.avoidX + (desiredAvoidX - ctx.hero.avoidX) * blendAlpha;
         let nextAvoidZ = ctx.hero.avoidZ + (desiredAvoidZ - ctx.hero.avoidZ) * blendAlpha;
         const dAvoidX = nextAvoidX - ctx.hero.avoidX;
         const dAvoidZ = nextAvoidZ - ctx.hero.avoidZ;
         const dAvoidLen = Math.hypot(dAvoidX, dAvoidZ);
-        const maxAvoidSpeed = (heroState.harwalah ? 1.85 : 1.25) * Math.max(0.4, tourSpeed);
+        const maxAvoidSpeed =
+          (heroState.harwalah ? 1.85 : 1.25) *
+          (1 + 1.15 * bsRelaxBoost) *
+          Math.max(0.4, tourSpeed);
         const maxAvoidStep = maxAvoidSpeed * stepDt;
         if (dAvoidLen > maxAvoidStep && dAvoidLen > 1e-5) {
           const s = maxAvoidStep / dAvoidLen;
@@ -1027,7 +1193,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         let hz = heroState.z + ctx.hero.avoidZ;
 
         ctx.hero.safePos.set(hx, 0, hz);
-        resolveArchitectureCollision(ctx.hero.safePos, heroBodyR + 0.14);
+        resolveArchitectureCollision(ctx.hero.safePos, heroBodyR + 0.26);
         hx = ctx.hero.safePos.x;
         hz = ctx.hero.safePos.z;
 
@@ -1066,7 +1232,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         ctx.hero.avoidX += dAvoidX;
         ctx.hero.avoidZ += dAvoidZ;
         ctx.hero.safePos.set(heroState.x + ctx.hero.avoidX, 0, heroState.z + ctx.hero.avoidZ);
-        resolveArchitectureCollision(ctx.hero.safePos, heroBodyR + 0.14);
+        resolveArchitectureCollision(ctx.hero.safePos, heroBodyR + 0.26);
         const hx = ctx.hero.safePos.x;
         const hz = ctx.hero.safePos.z;
         let yawErr = heroState.yaw - ctx.hero.visualYaw;
@@ -1090,6 +1256,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
             barefoot: false,
             maleOutfit: 'shirt_trousers',
             maleHeadgear: 'none',
+            facialHair: b === 0 ? 'light_beard' : 'mustache',
             characterType: 'man',
           },
           elapsed + barber.phaseOffset,
