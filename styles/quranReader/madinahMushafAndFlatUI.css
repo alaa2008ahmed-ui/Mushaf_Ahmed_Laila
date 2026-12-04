@@ -656,7 +656,8 @@
 }
 
 .quran-reader-container.landscape-mode .madinah-inner-stage {
-    padding: 3px 6px 3px 6px;
+    border: none;
+    padding: 3px 6px 18px 6px;
 }
 
 .quran-reader-container.landscape-mode .madinah-shell-side {
@@ -681,7 +682,7 @@
 
 .quran-reader-container.landscape-mode .madinah-frame-root {
     max-width: 100%;
-    padding: 0 12px 12px 12px;
+    padding: 0;
 }
 
 .quran-reader-container.landscape-mode .madinah-edge-bottom {

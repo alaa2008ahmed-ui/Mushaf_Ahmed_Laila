@@ -45,15 +45,19 @@ import {
 } from '../../data/worshipAndHistory/masjidHaram3DData';
 import {
   buildMasjidHaramScene,
+  FootwearStyle,
   getMasaGroundHeightAt,
   HaramSceneHandles,
   HeroCharacterType,
   LightingPreset,
+  MaleHeadgearStyle,
+  MaleOutfitStyle,
   MASA_RAMP_END_Z,
   MASA_ROCK_SUMMIT_Y,
   MASA_SUMMIT_STAND_Z,
   sampleSaiPoint,
   sampleTawafPoint,
+  TourHeroState,
 } from '../../utils/worship/masjidHaram3DScene';
 import {
   clearTextureCanvasCache,
@@ -455,6 +459,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
   const qualityPresetRef = useRef<GraphicsQualityPreset>(qualityPreset);
   const applyQualityPresetRef = useRef<((preset: GraphicsQualityPreset) => void) | null>(null);
   const bumpActivityRef = useRef<(() => void) | null>(null);
+  const onCloseRef = useRef<(() => void) | undefined>(onClose);
 
   // Camera smooth transition state (exponentially damped, cancelled on user touch)
   const camAnimRef = useRef<{
@@ -505,6 +510,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
 
   // Phone hardware back button, WebView back gesture & Escape key handler
   useEffect(() => {
+    onCloseRef.current = onClose;
     const unregisterBack = onClose
       ? registerBackInterceptor(() => {
           onClose();
@@ -611,6 +617,10 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       }
     }
   }, [selectedGate, dockTab, tourPhase, activeTourIdx, selectedTourOrigin]);
+
+  useEffect(() => {
+    sceneHandlesRef.current?.setTourCrowdFilter?.(dockTab === 'tour' || tourOnly);
+  }, [dockTab, tourOnly]);
 
   useEffect(() => {
     lightingRef.current = lighting;
@@ -1029,6 +1039,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       };
       try {
         handles = buildMasjidHaramScene(renderer, isSoftwareGl);
+        handles.setTourCrowdFilter(dockTabRef.current === 'tour' || tourOnly);
         scene.add(handles.root);
         handles.applyLighting(lightingRef.current, scene);
         if (handles.sunLight) {
@@ -1169,7 +1180,9 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             tourProgressRef.current >= 0.99;
 
           if (isTourCompleted) {
-            if (pointerDownXY.wasDetached) {
+            if (onCloseRef.current) {
+              onCloseRef.current();
+            } else if (pointerDownXY.wasDetached) {
               if (modeRef.current !== 'orbit') setMode('orbit');
               camAnimRef.current.active = false;
               tourCamDetachedRef.current = false;
@@ -1590,7 +1603,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     let lastDrawMs = 0;
     const _projScreenMatrix = new THREE.Matrix4();
     const _frustum = new THREE.Frustum();
-    const _tourHeroState = {
+    const _tourHeroState: TourHeroState = {
       visible: false,
       x: 0,
       y: 0,
@@ -1605,6 +1618,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       idtiba: false,
       hairShort: false,
       trimmingHair: false,
+      wearingRegularClothes: false,
+      barefoot: undefined,
+      maleOutfit: undefined,
+      maleHeadgear: undefined,
+      footwear: undefined,
       characterType: heroCharacterRef.current as HeroCharacterType,
       walkSpeedScale: 1,
     };
@@ -1686,6 +1704,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         _tourHeroState.idtiba = false;
         _tourHeroState.hairShort = false;
         _tourHeroState.trimmingHair = false;
+        _tourHeroState.wearingRegularClothes = false;
+        _tourHeroState.barefoot = undefined;
+        _tourHeroState.maleOutfit = undefined;
+        _tourHeroState.maleHeadgear = undefined;
+        _tourHeroState.footwear = undefined;
         _tourHeroState.characterType = heroCharacterRef.current;
         _tourHeroState.walkSpeedScale = 1;
         handles.setTourHeroState(_tourHeroState);
@@ -1724,6 +1747,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
               setTourProgress(1);
               tourPlayingRef.current = false;
               setTourPlaying(false);
+              tourCamDetachedRef.current = false;
               tourDockVisibleRef.current = true;
               setTourDockVisible(true);
               setDockExpanded(true);
@@ -1770,6 +1794,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         let heroIdtiba = false;
         let heroHairShort = false;
         let heroTrimmingHair = false;
+        let heroRegularClothes = false;
+        let heroBarefoot: boolean | undefined = undefined;
+        let heroMaleOutfit: MaleOutfitStyle | undefined = undefined;
+        let heroMaleHeadgear: MaleHeadgearStyle | undefined = undefined;
+        let heroFootwear: FootwearStyle | undefined = undefined;
         let heroYaw = 0;
         let activeTawafLap = 0;
         let activeSaiLap = 0;
@@ -1781,35 +1810,36 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         const masaX = HARAM_DIMENSIONS.masaX;
 
         if (activeStop.ritualMode === 'arrival') {
-          _heroPos.set(
-            THREE.MathUtils.lerp(origin.step1Start[0], origin.step1End[0], p),
-            THREE.MathUtils.lerp(origin.step1Start[1], origin.step1End[1], p),
-            THREE.MathUtils.lerp(origin.step1Start[2], origin.step1End[2], p)
-          );
-          heroYaw = Math.atan2(
-            origin.step1End[0] - origin.step1Start[0],
-            origin.step1End[2] - origin.step1Start[2]
-          );
-          heroWalking = tourPlayingRef.current;
+          const gateEntryPt = origin.step1End;
+          const nextPt = origin.step2Waypoints[Math.min(1, origin.step2Waypoints.length - 1)];
+          const dx = nextPt[0] - gateEntryPt[0];
+          const dz = nextPt[2] - gateEntryPt[2];
+          const len = Math.hypot(dx, dz) || 1;
+          const fx = dx / len;
+          const fz = dz / len;
+          const px = -fz;
+          const pz = fx;
+          _heroPos.set(gateEntryPt[0], 0.22, gateEntryPt[2]);
+          heroYaw = Math.atan2(fx, fz);
+          heroWalking = false;
+          heroHands = true;
           if (isOverheadTour) {
-            const sx = THREE.MathUtils.lerp(origin.gateOverviewCamStart[0], origin.gateOverviewCamEnd[0], p);
-            const sz = THREE.MathUtils.lerp(origin.gateOverviewCamStart[2], origin.gateOverviewCamEnd[2], p);
-            const tx = (origin.step1Start[0] + origin.gateOverviewTarget[0]) * 0.5;
-            const tz = (origin.step1Start[2] + origin.gateOverviewTarget[2]) * 0.5;
-            _tourCamPos.set(tx + (sx - tx) * 1.15, 62, tz + (sz - tz) * 1.15);
-            _tourCamTarget.set(tx, 2, tz);
-          } else {
-            const dx = origin.step1End[0] - origin.step1Start[0];
-            const dz = origin.step1End[2] - origin.step1Start[2];
-            const len = Math.hypot(dx, dz) || 1;
-            const fx = dx / len;
-            const fz = dz / len;
-            const px = -fz;
-            const pz = fx;
             _tourCamPos.set(
-              _heroPos.x - fx * 12.5 + px * 4.5,
-              5.8,
-              _heroPos.z - fz * 12.5 + pz * 4.5
+              gateEntryPt[0] - fx * 26 - fz * 10,
+              34,
+              gateEntryPt[2] - fz * 26 + fx * 10
+            );
+            _tourCamTarget.set(
+              (gateEntryPt[0] + origin.gateOverviewTarget[0]) * 0.5,
+              4,
+              (gateEntryPt[2] + origin.gateOverviewTarget[2]) * 0.5
+            );
+          } else {
+            const camBlend = THREE.MathUtils.smoothstep(p, 0.55, 1.0);
+            _tourCamPos.set(
+              _heroPos.x - fx * THREE.MathUtils.lerp(9.5, 8.5, camBlend) + px * THREE.MathUtils.lerp(3.8, 0, camBlend),
+              THREE.MathUtils.lerp(4.3, 3.85, camBlend),
+              _heroPos.z - fz * THREE.MathUtils.lerp(9.5, 8.5, camBlend) + pz * THREE.MathUtils.lerp(3.8, 0, camBlend)
             );
             _tourCamTarget.set(_heroPos.x, _heroPos.y + 1.45, _heroPos.z);
           }
@@ -2383,6 +2413,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             heroIdtiba = false;
             heroHairShort = false;
             heroTrimmingHair = false;
+            heroRegularClothes = false;
+            heroBarefoot = true;
             if (isOverheadTour) {
               _tourCamPos.set(masaX + Math.sin(p * 1.4) * 3, 40, -56);
               _tourCamTarget.set(masaX, 2.8, -MASA_SUMMIT_STAND_Z);
@@ -2417,6 +2449,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             heroIdtiba = false;
             heroHairShort = false;
             heroTrimmingHair = p >= 0.54 && p < 0.84;
+            heroRegularClothes = p >= 0.84;
+            heroBarefoot = false;
 
             if (isOverheadTour) {
               _tourCamPos.set(femalePlazaX, 26, -112);
@@ -2474,8 +2508,16 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             _heroPos.set(BARBER_CENTER_X, hy, hz);
             heroHands = false;
             heroIdtiba = false;
-            heroHairShort = p >= 0.61;
             heroTrimmingHair = false;
+            heroBarefoot = false;
+            const completedTahallul = p >= 0.60;
+            heroHairShort = completedTahallul;
+            heroRegularClothes = completedTahallul;
+            if (completedTahallul) {
+              heroMaleOutfit = 'thobe';
+              heroMaleHeadgear = 'none';
+              heroFootwear = 'dress_shoe';
+            }
 
             if (isOverheadTour) {
               _tourCamPos.set(BARBER_CENTER_X, 26, -115);
@@ -2552,6 +2594,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         _tourHeroState.idtiba = heroIdtiba;
         _tourHeroState.hairShort = heroHairShort;
         _tourHeroState.trimmingHair = heroTrimmingHair;
+        _tourHeroState.wearingRegularClothes = heroRegularClothes;
+        _tourHeroState.barefoot = heroBarefoot;
+        _tourHeroState.maleOutfit = heroMaleOutfit;
+        _tourHeroState.maleHeadgear = heroMaleHeadgear;
+        _tourHeroState.footwear = heroFootwear;
         _tourHeroState.characterType = heroCharacterRef.current;
         _tourHeroState.walkSpeedScale = activeStop.ritualMode === 'sai-7' ? 0.7 : 1;
         handles.setTourHeroState(_tourHeroState);
@@ -2675,7 +2722,18 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         hasLockedHeroPivot = true;
 
         let nextBanner: TourRitualBanner | null = null;
-        if (activeStop.ritualMode === 'black-stone') {
+        if (activeStop.ritualMode === 'arrival') {
+          nextBanner = {
+            key: 'arrival-ihram-talbiyah',
+            badgeAr: 'عقد نية الإحرام والتلبية',
+            badgeEn: 'Ihram Intention & Talbiyah',
+            textAr:
+              'لَبَّيْكَ اللَّهُمَّ عُمْرَةً - لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ، إِنَّ الْحَمْدَ وَالنِّعْمَةَ لَكَ وَالْمُلْك، لَا شَرِيكَ لَك',
+            textEn:
+              'Labbayka Allahumma ‘Umrah - Labbayka Allahumma Labbayk, Labbayka la sharika laka Labbayk, innal-hamda wan-ni‘mata laka wal-mulk, la sharika lak',
+            tone: 'gold',
+          };
+        } else if (activeStop.ritualMode === 'black-stone') {
           nextBanner = {
             key: 'black-stone-dua',
             badgeAr: 'عند الوصول للكعبة ورفع اليدين · بداية الطواف',
@@ -2992,6 +3050,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
           _tourHeroState.idtiba = false;
           _tourHeroState.hairShort = false;
           _tourHeroState.trimmingHair = false;
+          _tourHeroState.wearingRegularClothes = false;
+          _tourHeroState.barefoot = undefined;
+          _tourHeroState.maleOutfit = undefined;
+          _tourHeroState.maleHeadgear = undefined;
+          _tourHeroState.footwear = undefined;
           _tourHeroState.characterType = heroCharacterRef.current;
           _tourHeroState.walkSpeedScale = 1;
           handles.setTourHeroState(_tourHeroState);
@@ -3083,6 +3146,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         _tourHeroState.idtiba = false;
         _tourHeroState.hairShort = false;
         _tourHeroState.trimmingHair = false;
+        _tourHeroState.wearingRegularClothes = false;
+        _tourHeroState.barefoot = undefined;
+        _tourHeroState.maleOutfit = undefined;
+        _tourHeroState.maleHeadgear = undefined;
+        _tourHeroState.footwear = undefined;
         _tourHeroState.characterType = heroCharacterRef.current;
         _tourHeroState.walkSpeedScale = 1;
         handles.setTourHeroState(_tourHeroState);
@@ -3617,31 +3685,39 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
           display: 'none',
           transform: 'translate3d(0px, 0px, 0) translate(-50%, -100%)',
         }}
-        className="absolute top-0 left-0 z-20 pointer-events-none px-3 py-1 rounded-xl bg-emerald-700/95 border-2 border-amber-300 text-amber-200 font-extrabold text-sm sm:text-base shadow-xl whitespace-nowrap"
+        className="absolute top-0 left-0 z-20 pointer-events-none px-3 py-1 rounded-xl bg-[#0f172a]/92 border-2 border-amber-300/85 text-amber-200 font-extrabold text-sm sm:text-base shadow-xl whitespace-nowrap"
       >
         الله أكبر
       </div>
 
-      {/* Floating Ritual Dhikr Badge anchored directly above the 3D pilgrim character (matching "الله أكبر" badge) */}
+      {/* Floating Ritual Dhikr Badge anchored directly above the 3D pilgrim character */}
       <div
         ref={heroBannerRef}
         style={{
           visibility: 'hidden',
           transform: 'translate3d(0px, 0px, 0) translate(-50%, -100%)',
         }}
-        className="absolute top-0 left-0 z-20 pointer-events-none w-max max-w-[min(86vw,340px)] px-3 py-1 rounded-xl bg-emerald-700/95 border-2 border-amber-300 text-amber-200 font-extrabold text-xs sm:text-sm leading-snug text-center shadow-xl"
+        className="absolute top-0 left-0 z-20 pointer-events-none w-max max-w-[min(86vw,345px)] px-3.5 py-2 rounded-2xl border-2 text-center shadow-2xl bg-[#0f172a]/92 border-amber-300/85 text-amber-100"
       >
         {dockTab === 'tour' && tourPhase === 'active' && tourRitualBanner && (
-          <span dir={isEn && tourRitualBanner.textEn ? 'ltr' : 'rtl'}>
-            {isEn && tourRitualBanner.textEn
-              ? tourRitualBanner.textEn
-              : tourRitualBanner.textAr}
-            {tourRitualBanner.repeatCount && (
-              <span className="ms-1.5 text-[11px] text-amber-300">
-                ({tourRitualBanner.repeatCount.current}/{tourRitualBanner.repeatCount.total})
-              </span>
-            )}
-          </span>
+          <div className="space-y-1">
+            <div className="text-[10px] font-extrabold text-amber-300">
+              {isEn ? tourRitualBanner.badgeEn : tourRitualBanner.badgeAr}
+            </div>
+            <p
+              dir={isEn && tourRitualBanner.textEn ? 'ltr' : 'rtl'}
+              className="text-xs sm:text-sm font-extrabold leading-relaxed"
+            >
+              {isEn && tourRitualBanner.textEn
+                ? tourRitualBanner.textEn
+                : tourRitualBanner.textAr}
+              {tourRitualBanner.repeatCount && (
+                <span className="ms-1.5 text-[11px] text-amber-300">
+                  ({tourRitualBanner.repeatCount.current}/{tourRitualBanner.repeatCount.total})
+                </span>
+              )}
+            </p>
+          </div>
         )}
       </div>
 
@@ -3736,8 +3812,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
               const dynamicPhase =
                 activeTourIdx === 0
                   ? isEn
-                    ? `1. From ${origin.nameEn} to ${gateName}`
-                    : `١. من ${origin.nameAr} إلى ${gateName}`
+                    ? `1. Ready at ${gateName} (${origin.nameEn})`
+                    : `١. الإحرام أمام ${gateName} (${origin.nameAr})`
                   : activeTourIdx === 1
                     ? isEn
                       ? `2. Entering ${gateName} → Kaaba`
@@ -4017,8 +4093,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
           const currentTitle =
             activeTourIdx === 0
               ? isEn
-                ? `Stage 1: Approach ${gateLabel}`
-                : `المرحلة 1: التوجه نحو ${gateLabel}`
+                ? `Stage 1: Ihram at ${gateLabel}`
+                : `المرحلة 1: الإحرام أمام ${gateLabel}`
               : activeTourIdx === 1
                 ? isEn
                   ? `Stage 2: Enter ${gateLabel}`
@@ -4033,8 +4109,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
           const currentInstruction =
             activeTourIdx === 0
               ? isEn
-                ? `Starting outside the Sanctuary from ${origin.nameEn}, facing ${gateLabel} before entering Masjid al-Haram.`
-                : `الانطلاق من محيط ${origin.nameAr} (${origin.directionAr}) متجهاً إلى ${gateLabel} لدخول المسجد الحرام.`
+                ? `Starting directly in front of ${gateLabel} (nearest gate to ${origin.nameEn}), reciting Talbiyah before stepping inside Masjid al-Haram.`
+                : `الانطلاق مباشرة من أمام ${gateLabel} (الباب المقابل لـ ${origin.nameAr}) مع النية والتلبية استعداداً لدخول المسجد الحرام.`
               : activeTourIdx === 1
                 ? isEn
                   ? `Entering through ${gateLabel} with the right foot and walking directly inside toward the Holy Kaaba in the Mataf.`

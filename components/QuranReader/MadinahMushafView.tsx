@@ -723,6 +723,8 @@ const MadinahHorizontalReader: React.FC<MadinahMushafViewProps> = ({
         <div
             ref={pagerRef}
             className="madinah-pager-viewport"
+            data-pager-busy={isDragging || isAnimating ? 'true' : 'false'}
+            data-madinah-current-page={clampedPage}
             dir="ltr"
             onMouseDown={handleMouseDown}
             onWheel={handleWheel}
@@ -757,7 +759,11 @@ const MadinahHorizontalReader: React.FC<MadinahMushafViewProps> = ({
                     const isCurrent = slot === 'current';
 
                     return (
-                        <div key={`slide-${pageNum}`} className="madinah-pager-slide">
+                        <div
+                            key={`slide-${pageNum}`}
+                            className="madinah-pager-slide"
+                            data-madinah-active-page={isCurrent ? pageNum : undefined}
+                        >
                                 <MadinahFrameSVG
                                 currentTheme={currentTheme}
                                 bgColor={resolvedSlideBg}

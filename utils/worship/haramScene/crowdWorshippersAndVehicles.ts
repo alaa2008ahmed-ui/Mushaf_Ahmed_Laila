@@ -26,7 +26,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     root,
     track,
     textures: { charTextures },
-    mats: { goldMat },
+    mats: { goldMat, contactShadowMat },
     layout: {
       colmanRacks,
       drinkingFountains,
@@ -106,6 +106,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     wcSeatedCalfGeo,
     wcSeatedArmGeo,
     wcSeatedHandGeo,
+    cShadowGeo,
   } = crowdGeos;
 
   const {
@@ -626,6 +627,13 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatLegRLowInst,
   ];
 
+  const seatShadowInst = track(new THREE.InstancedMesh(cShadowGeo, contactShadowMat, totalSeated));
+  seatShadowInst.frustumCulled = false;
+  seatShadowInst.castShadow = false;
+  seatShadowInst.receiveShadow = false;
+  seatShadowInst.renderOrder = 1;
+  root.add(seatShadowInst);
+
   seatedInstList.forEach((inst) => {
     track(inst);
     inst.frustumCulled = false;
@@ -844,6 +852,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatLegLLowInst,
     seatLegRLowInst,
     seatedLowInstList,
+    seatShadowInst,
   };
   ctx.crowd.seatLodState = new Uint8Array(totalSeated).fill(255);
 
@@ -932,6 +941,13 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   ): WheelchairAgent => {
     const group = new THREE.Group();
     root.add(group);
+    const wcShadow = new THREE.Mesh(cShadowGeo, contactShadowMat);
+    wcShadow.scale.set(0.84, 1, 1.02);
+    wcShadow.position.set(0, 0.014, 0.04);
+    wcShadow.castShadow = false;
+    wcShadow.receiveShadow = false;
+    wcShadow.renderOrder = 1;
+    group.add(wcShadow);
 
     const seatMat = wcCushionMat;
     const occSkinMat = getAgentSkinMat(skinHex);
@@ -1075,6 +1091,13 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       const attGroup = new THREE.Group();
       attGroup.position.set(0, 0, -0.78);
       group.add(attGroup);
+      const attShadow = new THREE.Mesh(cShadowGeo, contactShadowMat);
+      attShadow.scale.set(0.74, 1, 0.78);
+      attShadow.position.set(0, 0.014, 0);
+      attShadow.castShadow = false;
+      attShadow.receiveShadow = false;
+      attShadow.renderOrder = 1;
+      attGroup.add(attShadow);
 
       const attSkinMat = getAgentSkinMat(0xc68b5e);
       const attClothMat = getAgentGarmentMat(0xfdfcf9, false, true);
@@ -1247,6 +1270,13 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   ): ElectricCartAgent => {
     const group = new THREE.Group();
     root.add(group);
+    const cartShadow = new THREE.Mesh(cShadowGeo, contactShadowMat);
+    cartShadow.scale.set(1.24, 1, 2.55);
+    cartShadow.position.set(0, 0.014, 0);
+    cartShadow.castShadow = false;
+    cartShadow.receiveShadow = false;
+    cartShadow.renderOrder = 1;
+    group.add(cartShadow);
 
     const chassis = new THREE.Mesh(cartChassisGeo, cartFrameMat);
     chassis.position.set(0, 0.24, 0);

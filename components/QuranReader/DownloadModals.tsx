@@ -70,7 +70,7 @@ const resolveDownloadModalTheme = ({
 }) => {
     if (isFromQuranReader && !isFromHomeScreenSettings) {
         const activeTheme = propCurrentTheme || THEMES.black;
-        const p = resolveQuranModalPalette(activeTheme);
+        const p = resolveQuranModalPalette(activeTheme, { bgColor: readerBgColor });
         const isDark = p.isDark;
         const isDeepBlack = p.isDeepBlack;
 

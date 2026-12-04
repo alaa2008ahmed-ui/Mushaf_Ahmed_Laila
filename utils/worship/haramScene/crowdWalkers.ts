@@ -21,6 +21,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     root,
     track,
     textures: { charTextures },
+    mats: { contactShadowMat },
     layout: { colmanRacks, drinkingFountains },
   } = ctx;
 
@@ -985,6 +986,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     cTaqiyahGeo,
     cShemaghGeo,
     cAgalGeo,
+    cShadowGeo,
   } = crowdGeos;
 
   const {
@@ -1078,6 +1080,12 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   const crowdHandRLowInst = track(new THREE.InstancedMesh(cHandGeoLow, crowdClothBaseMat, totalWalkers));
   const crowdLegLLowInst = track(new THREE.InstancedMesh(cLegGeoLow, crowdClothBaseMat, totalWalkers));
   const crowdLegRLowInst = track(new THREE.InstancedMesh(cLegGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdShadowInst = track(new THREE.InstancedMesh(cShadowGeo, contactShadowMat, totalWalkers));
+  crowdShadowInst.frustumCulled = false;
+  crowdShadowInst.castShadow = false;
+  crowdShadowInst.receiveShadow = false;
+  crowdShadowInst.renderOrder = 1;
+  root.add(crowdShadowInst);
 
   const crowdInstList = [
     crowdHeadInst,
@@ -1358,6 +1366,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdLegLLowInst,
     crowdLegRLowInst,
     crowdLowInstList,
+    crowdShadowInst,
   };
 
   ctx.crowd.walkerOffX = new Float32Array(totalWalkers);

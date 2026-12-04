@@ -175,21 +175,25 @@ export interface DailyScoreBreakdown {
 }
 
 /**
- * المعايير والضوابط لربط قراءة القرآن الكريم بمربي العبادات:
+ * المعايير والضوابط لربط قراءة القرآن الكريم بمربي العبادات في جميع صفحات القراءة:
+ * (الرأسية، الأفقية، العرضية، والإنجليزية):
  * 1) عند التمرير التلقائي (من 5 دقائق إلى 60 دقيقة): يتم الاحتساب بأي سرعة للقراءة لكل صفحة.
- * 2) عند التمرير اليدوي: يتم احتساب كل صفحة من 30 ثانية للصفحة الواحدة، وإذا قل وقت التمرير عن ذلك للصفحة لا يتم احتسابها.
- * 3) الصفحة الأولى والثانية بالمصحف: يتم احتساب تمريرهما بأي وقت نظراً لصغر هاتين الصفحتين.
+ * 2) عند التمرير أو التقليب اليدوي: يتم احتساب الصفحة القياسية (138 كلمة) عند بقائها ظاهرة مدة 30 ثانية،
+ *    مع مراعاة طول كلمات كل صفحة (من 15 ثانية للصفحات القصيرة حتى 35 ثانية للصفحات الكثيفة).
+ * 3) الصفحة الأولى والثانية بالمصحف: يتم احتسابهما بعد 1 ثانية نظراً لقصرهما.
  */
 export const QURAN_READING_STANDARDS = {
   TOTAL_MUSHAF_PAGES: 604,
   PAGES_PER_JUZ: 20,
-  STANDARD_WORDS_PER_PAGE: 75,
+  STANDARD_WORDS_PER_PAGE: 138,      // الوسيط الحقيقي لعدد الكلمات في صفحة مصحف المدينة (604 صفحات)
   STANDARD_SECONDS_PER_PAGE: 60,
   MIN_AUTO_SCROLL_MINUTES: 5,        // نطاق التمرير التلقائي من 5 دقائق إلى 60 دقيقة
   MAX_AUTO_SCROLL_MINUTES: 60,
   MIN_MINUTES_PER_JUZ: 5,
   STANDARD_MINUTES_PER_JUZ: 20,
-  MANUAL_MIN_SECONDS_PER_PAGE: 30,   // التمرير اليدوي: 30 ثانية للصفحة الواحدة كحد أدنى
+  MANUAL_MIN_SECONDS_PER_PAGE: 30,   // القراءة اليدوية القياسية: 30 ثانية للصفحة القياسية
+  MANUAL_MIN_SECONDS_FLOOR: 15,      // الحد الأدنى للصفحات القصيرة في أواخر المصحف
+  MANUAL_MAX_SECONDS_PER_PAGE: 35,   // الحد الأقصى للصفحات الكثيفة
   MIN_SECONDS_PER_STANDARD_PAGE: 30, // للتوافق
   MIN_SECONDS_SHORT_PAGE: 1,         // الصفحتان الأولى والثانية بأي وقت
   MIN_AUTO_SCROLL_SECONDS: 1,        // التمرير التلقائي بأي سرعة
@@ -239,7 +243,7 @@ interface HabitTrackerState {
   toggleHabit: (date: string, category: HabitCategory, habitId: string) => void;
   setHabitStatus: (date: string, category: HabitCategory, habitId: string, status: boolean) => void;
   setQuranPages: (date: string, pages: number) => void;
-  recordQuranPageRead: (pageNum: number, verifiedSeconds?: number, isAutoScroll?: boolean) => void;
+  recordQuranPageRead: (pageNum: number, verifiedSeconds?: number, isAutoScroll?: boolean, minRequiredSeconds?: number) => void;
   recordAdhkarRead: (type: 'sabah' | 'masaa' | 'salah' | 'istighfar' | 'adia') => void;
   getRecord: (date: string) => DailyRecord;
   getStreak: (category: HabitCategory, habitId: string) => number;
@@ -344,12 +348,12 @@ export const useHabitTracker = create<HabitTrackerState>()(
         });
       },
 
-      recordQuranPageRead: (pageNum, verifiedSeconds = 0, isAutoScroll = false) => {
+      recordQuranPageRead: (pageNum, verifiedSeconds = 0, isAutoScroll = false, minRequiredSeconds?: number) => {
         if (!get().autoSyncEnabled) return;
         if (!pageNum || pageNum < 1 || pageNum > QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) return;
 
         // الضوابط المحددة:
-        // ثالثاً: الصفحة الأولى والثانية بالمصحف يتم احتساب تمريرهما بأي وقت نظراً لصغر هاتين الصفحتين
+        // ثالثاً: الصفحة الأولى والثانية بالمصحف يتم احتسابهما بعد 1 ثانية نظراً لصغر هاتين الصفحتين
         const isShortFirstTwoPages = pageNum === 1 || pageNum === 2;
 
         if (!isShortFirstTwoPages) {
@@ -357,9 +361,17 @@ export const useHabitTracker = create<HabitTrackerState>()(
             // أولاً: عند التمرير التلقائي (من 5 دقائق إلى 60 دقيقة) يتم الاحتساب بأي سرعة للقراءة لكل صفحة
             if (verifiedSeconds < 1) return;
           } else {
-            // ثانياً: عند التمرير اليدوي يتم احتساب كل صفحة من 30 ثانية للصفحة الواحدة، وإذا قل وقت التمرير عن ذلك لا يتم احتسابها
-            if (verifiedSeconds < 30) return;
+            // ثانياً: عند التمرير أو التقليب اليدوي يتم التحقق من استيفاء المدة المطلوبة للصفحة (15..35 ثانية حسب طول الصفحة، 30 ثانية قياسياً)
+            const requiredFloor = minRequiredSeconds !== undefined
+              ? Math.max(
+                  QURAN_READING_STANDARDS.MANUAL_MIN_SECONDS_FLOOR,
+                  Math.min(QURAN_READING_STANDARDS.MANUAL_MAX_SECONDS_PER_PAGE, Math.round(minRequiredSeconds))
+                )
+              : QURAN_READING_STANDARDS.MANUAL_MIN_SECONDS_PER_PAGE;
+            if (verifiedSeconds < requiredFloor) return;
           }
+        } else if (verifiedSeconds < 1) {
+          return;
         }
 
         const today = moment().format('YYYY-MM-DD');

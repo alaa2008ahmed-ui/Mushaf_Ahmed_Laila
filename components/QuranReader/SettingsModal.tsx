@@ -322,7 +322,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     };
 
     const currentTheme = modalTheme || THEMES[settings.theme as keyof typeof THEMES] || Object.values(THEMES)[0];
-    const modalPalette = resolveQuranModalPalette(currentTheme);
+    const modalPalette = resolveQuranModalPalette(currentTheme, settings);
     const resolvedPageBg = modalPalette.modalBg;
     const isDarkTheme = modalPalette.isDark;
     const isDeepBlack = modalPalette.isDeepBlack;
@@ -968,12 +968,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                     )}
 
-                    {(() => {
+                    {!effectiveStorageLandscape && (() => {
                         const activeFrameDesign = normalizeMadinahFrameDesign(settings.madinahFrameDesign);
                         const activeFrameMeta = MADINAH_FRAME_DESIGNS.find((d) => d.id === activeFrameDesign) || MADINAH_FRAME_DESIGNS[0];
                         const activeFrameName = activeFrameMeta?.[isEn ? 'nameEn' : 'nameAr'];
                         const framePalette = getMadinahThemePalette(currentTheme);
-                        const isMushafMode = readingMode === 'mushaf';
+                        const isMushafMode = readingMode !== 'madinah';
                         const showMushafFrame = settings.showMushafFrame !== false;
                         const handleToggleMushafFrame = (checked: boolean) => {
                             updateSetting('showMushafFrame', checked);

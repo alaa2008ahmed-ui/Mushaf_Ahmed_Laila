@@ -684,7 +684,7 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
             const { num: pageNumColor, bracket: bracketColor } = getContrastingColors();
 
             return (
-                <div className={`${isLandscape ? 'flex justify-center w-full' : 'w-full'}`}>
+                <div className={`${isLandscape ? 'flex justify-center w-full' : 'w-full'}`} data-page-marker={item.pageNumber}>
                     <div className={`page-footer flex flex-col items-center pt-2 pb-4 ${isLandscape ? 'max-w-3xl w-full' : 'w-full'}`} style={{ color: currentTheme.text, direction: isTranslation ? 'ltr' : 'rtl' }}>
                         <div className="flex items-center justify-center font-bold text-sm">
                             {isBilingual ? (
@@ -746,6 +746,9 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                 <div className={`${isLandscape ? 'flex justify-center' : ''} px-2`}>
                     <div 
                         id={`ayah-${item.surahNumber}-${item.ayahNumber}`}
+                        data-page={item.page}
+                        data-snum={item.surahNumber}
+                        data-ayah={item.ayahNumber}
                         className={`ayah-item ayah-text-block px-3.5 py-3.5 rounded-xl border-b transition-colors ${isHighlighted ? 'highlighted' : ''} ${isLandscape ? 'max-w-3xl w-full' : 'w-full'}`}
                         style={{ 
                             borderBottomColor: `${currentTheme.border || '#000000'}22`,
@@ -1283,6 +1286,9 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
             <div className={`${isLandscape ? 'flex justify-center' : ''} px-1`}>
                 <div 
                     id={`ayah-${item.surahNumber}-${item.ayahNumber}`}
+                    data-page={item.page}
+                    data-snum={item.surahNumber}
+                    data-ayah={item.ayahNumber}
                     className={`ayah-item ayah-text-block px-1 py-0 rounded-none border-b ${isHighlighted ? 'highlighted' : ''} ${isLandscape ? 'max-w-3xl w-full' : ''}`}
                     style={{ 
                         borderBottomColor: `${currentTheme.border || '#000000'}33`,

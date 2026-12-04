@@ -124,6 +124,7 @@ export interface HaramSceneContext {
     clockHandDarkMat: THREE.MeshStandardMaterial;
     roofMatStandard: THREE.MeshLambertMaterial;
     roofMatAccent: THREE.MeshLambertMaterial;
+    contactShadowMat: THREE.MeshBasicMaterial;
   };
 
   archCtx: HaramArchContext;
@@ -331,6 +332,7 @@ export interface HaramSceneContext {
     caneMat: THREE.MeshLambertMaterial;
     walkingSeeds: WalkingCrowdSeed[];
     totalWalkers: number;
+    tourCrowdOnly: boolean;
     matafOuterPattern: string[];
     palettes: {
       SKIN_TONES: number[];
@@ -409,6 +411,7 @@ export interface HaramSceneContext {
       crowdLegLLowInst: THREE.InstancedMesh;
       crowdLegRLowInst: THREE.InstancedMesh;
       crowdLowInstList: THREE.InstancedMesh[];
+      crowdShadowInst: THREE.InstancedMesh;
     };
     seatedSeeds: CarpetWorshipperSeed[];
     totalSeated: number;
@@ -470,6 +473,7 @@ export interface HaramSceneContext {
       seatLegLLowInst: THREE.InstancedMesh;
       seatLegRLowInst: THREE.InstancedMesh;
       seatedLowInstList: THREE.InstancedMesh[];
+      seatShadowInst: THREE.InstancedMesh;
     };
     wheelchairAgents: WheelchairAgent[];
     electricCartAgents: ElectricCartAgent[];
@@ -748,6 +752,17 @@ export function createSceneContext(
   );
   const roofMatAccent = track(
     new THREE.MeshLambertMaterial({ color: 0xf8f4ec, transparent: true, opacity: 1 })
+  );
+  const contactShadowMat = track(
+    new THREE.MeshBasicMaterial({
+      map: charTextures.contactShadowMap,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
   );
 
   const pointedArchGeoCache = new Map<string, THREE.BufferGeometry>();
@@ -1058,6 +1073,7 @@ export function createSceneContext(
       clockHandDarkMat,
       roofMatStandard,
       roofMatAccent,
+      contactShadowMat,
     },
     archCtx,
     createPointedArchBayGeometry,
@@ -1141,6 +1157,7 @@ export function createSceneContext(
     crowd: {
       geos: sharedCharAssets.crowdGeos,
       lowGeos: sharedCharAssets.crowdLowGeos,
+      tourCrowdOnly: false,
     } as HaramSceneContext['crowd'],
   };
 }

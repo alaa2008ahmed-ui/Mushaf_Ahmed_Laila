@@ -16,7 +16,7 @@ import {
 } from '../components/QuranReader/constants';
 import MushafPage from '../components/QuranReader/MushafPage';
 import MadinahMushafView from '../components/QuranReader/MadinahMushafView';
-import { getMadinahThemePalette, MadinahShellSideFrames, MushafPageFrameOverlay } from '../components/QuranReader/MadinahFrameSVG';
+import { getMadinahThemePalette, getMadinahBarPalette, MadinahShellSideFrames, MushafPageFrameOverlay } from '../components/QuranReader/MadinahFrameSVG';
 import VerticalReadingView from '../components/QuranReader/VerticalReadingView';
 import { useQuranHabitTracker } from '../hooks/useQuranHabitTracker';
 import { useQuranBackInterceptor } from '../hooks/useQuranBackInterceptor';
@@ -27,6 +27,7 @@ import QuranHeader from '../components/QuranReader/QuranHeader';
 import QuranFooter from '../components/QuranReader/QuranFooter';
 import FloatingMenu from '../components/QuranReader/FloatingMenu';
 import AyahContextMenu from '../components/QuranReader/AyahContextMenu';
+import { resolveQuranModalPalette } from '../components/QuranReader/modalThemeUtils';
 import {
     getClusterForLanguage,
     saveClusterPosition,
@@ -1128,6 +1129,8 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         sajdahCardInfoRef,
         readingModeRef,
         saveFinalLastReadRef,
+        isWirdMode: Boolean(isWirdMode || navParams?.isWird),
+        isMemorizationMode: Boolean(isMemorizationMode || localIsMemorizationMode || navParams?.isMemorization || navParams?.memorizationSettings),
     });
 
     useQuranVoiceCommands({
@@ -1177,6 +1180,10 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         isMainGuideOpen ||
         activeModals.length > 0 ||
         isFloatingMenuOpen ||
+        ayahContextMenu.isOpen ||
+        ayahActionMenu.isOpen ||
+        isPageInputActive ||
+        isBottomPageInputActive ||
         tafseerInfo.isOpen ||
         tafseerSelectionInfo.isOpen ||
         quranMeaningsInfo.isOpen ||
@@ -1195,6 +1202,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         mushafContentRef,
         readingMode,
         isMadinahVertical,
+        isLandscape,
         currentAyahRef,
         quranData,
         currentPageNumber,
@@ -1237,7 +1245,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
 
     if (isLoading) { return <div id="loader" className="fixed inset-0 bg-[#1f2937] text-white z-[9999] flex flex-col items-center justify-center"><div className="text-2xl font-bold mb-4">جاري تحميل المصحف...</div><div className="w-64 h-2 bg-gray-700 rounded-full overflow-hidden"><div id="progress-bar" className="h-full bg-green-500 transition-all duration-300" style={{width: `${loadingProgress}%`}}></div></div><div id="loader-status" className="mt-2 text-sm text-gray-400">{loadingStatus}</div></div> }
 
-    const isMushafFramed = readingMode === 'mushaf' && settings.showMushafFrame !== false;
+    const isMushafFramed = !isLandscape && readingMode !== 'madinah' && settings.showMushafFrame !== false;
 
     const headerAndMushaf = (
         <>
@@ -1462,7 +1470,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     return (
         <div 
             ref={appContainerRef}
-            className={`quran-reader-container ${(isPageInputActive || isBottomPageInputActive) ? 'force-ui-visible' : ''} ${isLandscape ? 'landscape-mode' : ''} ${isLandscapeUIHidden && readingMode !== 'madinah' ? 'landscape-ui-hidden' : ''} ${!isLandscape ? 'vertical-page' : ''} ${(isTransparentMode && readingMode !== 'madinah') ? 'is-transparent-mode' : ''} ${(readingMode === 'madinah' || readingMode === 'mushaf' || settings.showPageBorder === false) ? 'no-border' : ''} ${readingMode === 'madinah' ? 'madinah-mode' : ''} ${readingMode === 'mushaf' ? 'mushaf-mode' : ''} ${readingMode === 'translation' ? 'translation-mode' : ''} ${readingMode === 'bilingual' ? 'bilingual-mode' : ''} ${isMushafFramed ? 'mushaf-framed-page' : ''} ${(isHideToolbarsEnabled && isLandscapeUIHidden && readingMode !== 'madinah') ? 'hide-toolbars-autoscroll' : ''}`} 
+            className={`quran-reader-container ${(isPageInputActive || isBottomPageInputActive) ? 'force-ui-visible' : ''} ${isLandscape ? 'landscape-mode' : ''} ${isLandscapeUIHidden && readingMode !== 'madinah' ? 'landscape-ui-hidden' : ''} ${!isLandscape ? 'vertical-page' : ''} ${(isTransparentMode && readingMode !== 'madinah') ? 'is-transparent-mode' : ''} ${(readingMode === 'madinah' || isLandscape || isMushafFramed || settings.showPageBorder === false) ? 'no-border' : ''} ${readingMode === 'madinah' ? 'madinah-mode' : ''} ${readingMode === 'mushaf' ? 'mushaf-mode' : ''} ${readingMode === 'translation' ? 'translation-mode' : ''} ${readingMode === 'bilingual' ? 'bilingual-mode' : ''} ${isMushafFramed ? 'mushaf-framed-page' : ''} ${(isHideToolbarsEnabled && isLandscapeUIHidden && readingMode !== 'madinah') ? 'hide-toolbars-autoscroll' : ''}`} 
             id="app-container" 
             data-quran-theme={currentTheme.id}
             style={{ 
@@ -1476,14 +1484,14 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             minHeight: (readingMode === 'madinah' && lockedMadinahHeight) ? `${lockedMadinahHeight}px` : undefined,
             overflow: 'hidden',
             boxSizing: 'border-box',
-            '--quran-border-color': currentTheme.barBorder || currentTheme.accent || '#000000',
+            '--quran-border-color': getMadinahBarPalette(currentTheme).primary || currentTheme.barBorder || currentTheme.accent || '#000000',
             ...madinahMenuVars
         } as React.CSSProperties}>
             <div
                 className={readingMode === 'madinah' ? 'madinah-shell' : 'contents'}
-                style={readingMode === 'madinah' ? { backgroundColor: getMadinahThemePalette(currentTheme).frameBg } : undefined}
+                style={readingMode === 'madinah' && !isLandscape ? { backgroundColor: getMadinahBarPalette(currentTheme).frameBg } : undefined}
             >
-                {readingMode === 'madinah' ? (
+                {readingMode === 'madinah' && !isLandscape ? (
                     <MadinahShellSideFrames currentTheme={currentTheme} frameDesign={settings.madinahFrameDesign} />
                 ) : isMushafFramed ? (
                     <MushafPageFrameOverlay
@@ -1515,6 +1523,8 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
                 jumpToAyah={jumpToAyah}
                 initialView={floatingMenuInitialView}
                 onOpenMainGuide={!isLandscape ? () => setIsMainGuideOpen(true) : undefined}
+                currentAyah={currentAyah}
+                currentPageNumber={currentPageNumber}
             />
             <ReadingTimer
                 isVisible={autoScrollState.isPaused || (!autoScrollState.isActive && autoScrollState.elapsedTime > 0)}
@@ -1748,47 +1758,50 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
                 contextualSessionInfo.primaryBackup &&
                 !isContextualBannerDismissed &&
                 !isLandscapeUIHidden &&
-                !isAnyMenuOpen && (
-                <div
-                    dir={isEn ? 'ltr' : 'rtl'}
-                    className="fixed left-1/2 -translate-x-1/2 z-[45] max-w-[92vw] flex items-center gap-2 px-3 py-2 rounded-2xl shadow-lg border backdrop-blur-md transition-all"
-                    style={{
-                        top: 'calc(var(--app-safe-top, 0px) + 58px)',
-                        backgroundColor: currentTheme?.cardBg || '#ffffff',
-                        color: currentTheme?.text || '#0f172a',
-                        borderColor: currentTheme?.accent || '#d97706',
-                    }}
-                >
-                    <i
-                        className="fa-solid fa-wand-magic-sparkles text-xs shrink-0"
-                        style={{ color: currentTheme?.accent || '#d97706' }}
-                    />
-                    <span className="text-[11px] sm:text-xs font-bold truncate max-w-[44vw]">
-                        {isEn ? contextualSessionInfo.reasonEn : contextualSessionInfo.reasonAr}
-                    </span>
-                    <button
-                        type="button"
-                        onClick={handleReturnToPrimaryKhatma}
-                        className="px-2.5 py-1 rounded-xl text-[11px] font-black shrink-0 cursor-pointer active:scale-95 transition-transform"
-                        style={{
-                            backgroundColor: currentTheme?.accent || '#d97706',
-                            color: currentTheme?.accentText || '#ffffff',
-                        }}
-                    >
-                        {isEn
-                            ? `Return (${SURAH_NAMES_EN[(contextualSessionInfo.primaryBackup.s || 1) - 1] || ''})`
-                            : `عودة للختمة (${SURAH_NAMES_AR[(contextualSessionInfo.primaryBackup.s || 1) - 1] || ''})`}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setIsContextualBannerDismissed(true)}
-                        className="w-6 h-6 rounded-full flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer shrink-0"
-                        aria-label={isEn ? 'Dismiss' : 'إخفاء'}
-                    >
-                        <i className="fa-solid fa-times text-[11px]" />
-                    </button>
-                </div>
-            )}
+                !isAnyMenuOpen && (() => {
+                    const bannerPalette = resolveQuranModalPalette(currentTheme, settings);
+                    return (
+                        <div
+                            dir={isEn ? 'ltr' : 'rtl'}
+                            className="fixed left-1/2 -translate-x-1/2 z-[45] max-w-[92vw] flex items-center gap-2 px-3 py-2 rounded-2xl shadow-lg border backdrop-blur-md transition-all"
+                            style={{
+                                top: 'calc(var(--app-safe-top, 0px) + 58px)',
+                                backgroundColor: bannerPalette.modalBg,
+                                color: bannerPalette.modalText,
+                                borderColor: bannerPalette.headerAccent,
+                            }}
+                        >
+                            <i
+                                className="fa-solid fa-wand-magic-sparkles text-xs shrink-0"
+                                style={{ color: bannerPalette.headerAccent }}
+                            />
+                            <span className="text-[11px] sm:text-xs font-bold truncate max-w-[44vw]">
+                                {isEn ? contextualSessionInfo.reasonEn : contextualSessionInfo.reasonAr}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={handleReturnToPrimaryKhatma}
+                                className="px-2.5 py-1 rounded-xl text-[11px] font-black shrink-0 cursor-pointer active:scale-95 transition-transform"
+                                style={{
+                                    backgroundColor: bannerPalette.selectedBg,
+                                    color: bannerPalette.selectedText,
+                                }}
+                            >
+                                {isEn
+                                    ? `Return (${SURAH_NAMES_EN[(contextualSessionInfo.primaryBackup.s || 1) - 1] || ''})`
+                                    : `عودة للختمة (${SURAH_NAMES_AR[(contextualSessionInfo.primaryBackup.s || 1) - 1] || ''})`}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setIsContextualBannerDismissed(true)}
+                                className="w-6 h-6 rounded-full flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                                aria-label={isEn ? 'Dismiss' : 'إخفاء'}
+                            >
+                                <i className="fa-solid fa-times text-[11px]" />
+                            </button>
+                        </div>
+                    );
+                })()}
 
         </div>
     );

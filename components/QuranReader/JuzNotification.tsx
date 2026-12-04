@@ -2,6 +2,7 @@ import React, { FC, useEffect, useRef } from 'react';
 import { BookOpen } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { Haptics } from '@capacitor/haptics';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 
 const triggerJuzStartVibration = () => {
     const fallbackWebVibrate = () => {
@@ -37,12 +38,11 @@ const JuzNotification: FC<{isVisible: boolean, text: string, currentTheme: any, 
         }
     }, [isVisible, text]);
 
-    const isGoldTheme = currentTheme?.id === 'gold';
-    const isDeepBlack = currentTheme?.id === 'deep_black';
-    const bg = currentTheme?.modalBg || currentTheme?.bg || '#ffffff';
-    const textColor = currentTheme?.modalText || currentTheme?.text || '#000000';
-    const iconBg = isGoldTheme ? '#B45309' : isDeepBlack ? '#ffffff' : (currentTheme?.accent || '#10b981');
-    const iconColor = isDeepBlack ? '#000000' : (currentTheme?.accentText || '#ffffff');
+    const p = resolveQuranModalPalette(currentTheme);
+    const bg = p.modalBg;
+    const textColor = p.modalText;
+    const iconBg = p.isDeepBlack ? '#ffffff' : p.selectedBg;
+    const iconColor = p.isDeepBlack ? '#000000' : p.selectedText;
 
     return (
         <div 

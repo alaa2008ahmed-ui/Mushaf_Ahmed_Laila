@@ -12,6 +12,7 @@ import { initCrowdPoses } from './crowdPoses';
 import { createSceneUpdateLoop } from './sceneUpdateLoop';
 
 export {
+  BARBER_CENTER_X,
   getKaabaSanctuaryBoundaryR,
   getMasaFloorSlabY,
   getMasaGroundHeightAt,
@@ -30,6 +31,7 @@ export {
 
 export type {
   FemaleOutfitStyle,
+  FootwearStyle,
   HaramSceneHandles,
   HeroCharacterType,
   LightingPreset,
@@ -82,6 +84,9 @@ export function buildMasjidHaramScene(
     isWorldPointVisible: ctx.terrain.isWorldPointVisible,
     resolveTourCameraOcclusion: ctx.terrain.resolveTourCameraOcclusion,
     resolveWalkCollision: ctx.terrain.resolveWalkCollision,
+    setTourCrowdFilter: (tourOnly: boolean) => {
+      ctx.crowd.tourCrowdOnly = tourOnly;
+    },
     update,
     dispose,
   };

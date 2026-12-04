@@ -582,7 +582,9 @@ export const useQuranScrollAndJump = ({
 
         const handleScroll = () => {
             if (isJumpingRef.current) return;
-            if (readingMode !== 'mushaf' && !(readingMode === 'madinah' && isMadinahVerticalRef.current)) return;
+            const isVerticalMadinah = readingMode === 'madinah' && isMadinahVerticalRef.current;
+            const isHorizontalMadinah = readingMode === 'madinah' && !isMadinahVerticalRef.current;
+            if (isHorizontalMadinah) return;
 
             const { scrollTop, scrollHeight, clientHeight } = contentEl;
             const now = Date.now();
@@ -610,6 +612,8 @@ export const useQuranScrollAndJump = ({
                 lastManualScrollTopRef.current = scrollTop;
                 lastManualScrollTimeRef.current = now;
             }
+
+            if (readingMode !== 'mushaf' && !isVerticalMadinah) return;
 
             if (readingMode === 'mushaf') {
                 if (scrollTop < 500) {

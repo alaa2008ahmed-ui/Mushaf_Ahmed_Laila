@@ -2,6 +2,7 @@ import React from 'react';
 import { THEMES, isDarkQuranTheme } from '../QuranReader/constants';
 import { getQuranThemeIdForLayout, getQuranSettingsForLayout } from '../../utils/quran/quranThemeHelper';
 import { getMadinahThemePalette } from '../QuranReader/MadinahFrameSVG';
+import { resolveQuranModalPalette } from '../QuranReader/modalThemeUtils';
 
 export const isHexColorDark = (color?: string): boolean => {
     if (!color || typeof color !== 'string') return false;
@@ -137,61 +138,55 @@ export const buildGlobalSearchThemeStyles = ({
 
     const isQuranFlatSearch = isFromQuran;
 
-    const rawReaderBg = (readerTheme.rawBgColor || '').trim();
-    const normRawReaderBg = rawReaderBg.toLowerCase();
-    const normOrigBg = (readerTheme.originalBg || '#ffffff').trim().toLowerCase();
-    const hasCustomReaderBg =
-        Boolean(normRawReaderBg) &&
-        normRawReaderBg !== 'transparent' &&
-        normRawReaderBg !== 'rgba(0, 0, 0, 0)' &&
-        normRawReaderBg !== normOrigBg;
+    const quranModalPalette = isFromQuran
+        ? resolveQuranModalPalette(readerTheme, {
+              bgColor: readerTheme.rawBgColor || readerTheme.bgColor,
+              textColor: readerTheme.textColor,
+              highlightTextColor: readerTheme.accent,
+          })
+        : null;
 
-    const quranResolvedBg = ornamentPalette
-        ? (hasCustomReaderBg ? rawReaderBg : ornamentPalette.frameBg)
-        : appSearchTheme.bgColor;
+    const quranResolvedBg = quranModalPalette ? quranModalPalette.modalBg : appSearchTheme.bgColor;
     const quranThemeIsDark = isDarkQuranTheme(readerTheme);
-    const quranResolvedIsDark = Boolean(readerTheme.isDark) || quranThemeIsDark || isHexColorDark(quranResolvedBg);
-    const quranTopBarBg = ornamentPalette ? ornamentPalette.frameBg : appSearchTheme.bgColor;
-    const quranTopBarText = ornamentPalette
-        ? (quranThemeIsDark ? '#f8fafc' : ornamentPalette.bannerText)
-        : appSearchTheme.textColor;
-    const quranBodyText = ornamentPalette
-        ? (quranResolvedIsDark ? '#f8fafc' : ornamentPalette.bannerText)
-        : appSearchTheme.textColor;
+    const quranResolvedIsDark = quranModalPalette ? quranModalPalette.isDark : Boolean(readerTheme.isDark);
+    const quranTopBarBg = quranModalPalette ? quranModalPalette.modalBg : appSearchTheme.bgColor;
+    const quranTopBarText = quranModalPalette ? quranModalPalette.modalText : appSearchTheme.textColor;
+    const quranBodyText = quranModalPalette ? quranModalPalette.modalText : appSearchTheme.textColor;
 
-    const theme = isFromQuran && ornamentPalette
+    const theme = isFromQuran && quranModalPalette
         ? {
               ...readerTheme,
               bgColor: quranResolvedBg,
               bg: quranResolvedBg,
               textColor: quranBodyText,
               text: quranBodyText,
-              accent: quranThemeIsDark && readerTheme.id === 'deep_black' ? '#e4e4e7' : ornamentPalette.primary,
-              btnBg: quranResolvedIsDark ? '#141418' : (ornamentPalette.cartoucheFill || '#ffffff'),
+              accent: quranThemeIsDark && readerTheme.id === 'deep_black' ? '#e4e4e7' : quranModalPalette.selectedBg,
+              btnBg: quranModalPalette.cardBg,
               isDark: quranResolvedIsDark,
               palette: [
-                  ornamentPalette.primary,
-                  ...(readerTheme.palette?.slice(1) || [ornamentPalette.secondary, ornamentPalette.cartoucheFill]),
+                  quranModalPalette.headerAccent,
+                  ...(readerTheme.palette?.slice(1) || [ornamentPalette?.secondary || quranModalPalette.headerAccent, quranModalPalette.cardBg]),
               ],
           }
         : (isFromQuran ? readerTheme : appSearchTheme);
 
-    const flatAccent = ornamentPalette
-        ? (quranThemeIsDark && readerTheme.id === 'deep_black' ? '#e4e4e7' : ornamentPalette.primary)
+    const flatAccent = quranModalPalette
+        ? (quranThemeIsDark && readerTheme.id === 'deep_black' ? '#e4e4e7' : quranModalPalette.headerAccent)
         : (theme.isDark && (theme.accent === '#27272a' || theme.accent === '#000000')
             ? '#e4e4e7'
             : (theme.id === 'gold' ? '#b45309' : (theme.accent || theme.palette[0] || '#10b981')));
+    const hasSixHexFlatAccent = /^#[0-9a-fA-F]{6}$/.test(flatAccent);
     const flatBorderSubtle = theme.isDark
         ? 'rgba(255, 255, 255, 0.16)'
-        : `${flatAccent}44`;
+        : (hasSixHexFlatAccent ? `${flatAccent}44` : 'rgba(15, 23, 42, 0.16)');
     const flatBorderStrong = theme.isDark
         ? 'rgba(255, 255, 255, 0.28)'
-        : `${flatAccent}99`;
+        : (hasSixHexFlatAccent ? `${flatAccent}99` : 'rgba(15, 23, 42, 0.28)');
     const madinahVars: React.CSSProperties = isQuranFlatSearch
         ? ({
               '--madinah-menu-bg': quranTopBarBg,
-              '--madinah-menu-surface': theme.btnBg || (theme.isDark ? '#0a0a0c' : '#ffffff'),
-              '--madinah-menu-header-bg': quranTopBarBg,
+              '--madinah-menu-surface': theme.btnBg || (theme.isDark ? '#141414' : '#ffffff'),
+              '--madinah-menu-header-bg': quranModalPalette?.headerBg || quranTopBarBg,
               '--madinah-menu-text': quranTopBarText,
               '--madinah-menu-border': flatAccent,
               '--madinah-menu-border-strong': flatBorderStrong,

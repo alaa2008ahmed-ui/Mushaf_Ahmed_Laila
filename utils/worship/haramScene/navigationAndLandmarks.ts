@@ -1569,6 +1569,8 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
       shoeHex: 0x111827,
       apronHex: b.apronHex,
       showApron: true,
+      shadowGeo: ctx.crowd.geos.cShadowGeo,
+      shadowMat: ctx.mats.contactShadowMat,
     });
     bRig.setAppearance('man', false, false, true, {
       barefoot: false,

@@ -63,6 +63,7 @@ import {
     WirdCompletionModal,
     ResumeSessionModal,
 } from './QuranReaderInlineModals';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 
 interface QuranReaderModalsLayerProps {
     isAutoScrollSettingsOpen: boolean;
@@ -326,27 +327,30 @@ const QuranReaderModalsLayer: FC<QuranReaderModalsLayerProps> = ({
                 currentTheme={currentTheme}
             />
         )}
-        {showRapidScrollToast && (
-            <div className="fixed inset-0 z-[1600] flex items-center justify-center pointer-events-none p-4">
-                <div className="app-3d-toast px-6 py-5 rounded-3xl text-center max-w-sm border-0"
-                     style={{
-                         fontFamily: settings.fontFamily || currentTheme?.font,
-                         backgroundColor: currentTheme?.id === 'gold' ? '#EAB308' : (currentTheme?.modalBg || 'rgba(0,0,0,0.85)'),
-                         color: currentTheme?.id === 'gold' ? '#000000' : (currentTheme?.modalText || '#ffffff'),
-                         border: 'none',
-                         outline: 'none'
-                     }}>
-                    <div className="flex items-center justify-center gap-2 mb-2" style={{ color: currentTheme?.id === 'deep_black' ? '#ffffff' : currentTheme?.id === 'gold' ? '#78350F' : (currentTheme?.accent || '#f59e0b') }}>
-                        <i className="fa-solid fa-triangle-exclamation text-2xl quran-3d-icon"></i>
+        {showRapidScrollToast && (() => {
+            const toastPalette = resolveQuranModalPalette(currentTheme, settings);
+            return (
+                <div className="fixed inset-0 z-[1600] flex items-center justify-center pointer-events-none p-4">
+                    <div className="app-3d-toast px-6 py-5 rounded-3xl text-center max-w-sm border-0"
+                         style={{
+                             fontFamily: settings.fontFamily || currentTheme?.font,
+                             backgroundColor: toastPalette.modalBg,
+                             color: toastPalette.modalText,
+                             border: 'none',
+                             outline: 'none'
+                         }}>
+                        <div className="flex items-center justify-center gap-2 mb-2" style={{ color: toastPalette.headerAccent }}>
+                            <i className="fa-solid fa-triangle-exclamation text-2xl quran-3d-icon"></i>
+                        </div>
+                        <p className="text-base sm:text-lg font-bold leading-relaxed">
+                            {isEn 
+                                ? "Please slow down while reading."
+                                : "يرجى التمهل أثناء القراءة والتدبر"}
+                        </p>
                     </div>
-                    <p className="text-base sm:text-lg font-bold leading-relaxed">
-                        {isEn 
-                            ? "Please slow down while reading."
-                            : "يرجى التمهل أثناء القراءة والتدبر"}
-                    </p>
                 </div>
-            </div>
-        )}
+            );
+        })()}
         {activeModals.includes('surah-modal') && (
             <SurahJuzModal 
                 type="surah" 

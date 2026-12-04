@@ -141,6 +141,7 @@ export type HajjRitualKind =
   | 'haram_tawaf_qudum'
   | 'haram_maqam'
   | 'haram_zamzam'
+  | 'haram_safa_approach'
   | 'haram_sai'
   | 'haram_tahallul_umrah'
   | 'makkah_reihram'
@@ -320,7 +321,7 @@ export function getHajjTourSteps(
         idtiba: false,
         wearingRegularClothes: false,
         hairShort: false,
-        durationSec: 14,
+        durationSec: 8,
         duas: [MASHAR_SUPPLICATIONS.haram[0]],
       },
       {
@@ -390,6 +391,28 @@ export function getHajjTourSteps(
         duas: [MASHAR_SUPPLICATIONS.haram[4]],
       },
       {
+        id: 'p1-safa-umrah',
+        phase: 1,
+        hijriDateAr: 'قبل 8 ذو الحجة',
+        hijriDateEn: 'Before 8 Dhul-Hijjah',
+        site: 'haram',
+        ritualKind: 'haram_safa_approach',
+        titleAr: 'التوجه إلى الصفا والصعود عليه',
+        titleEn: 'Heading to & Ascending Mount Safa',
+        subtitleAr: 'المسعى — التوجه نحو جبل الصفا',
+        subtitleEn: 'Al-Mas‘a — Approaching Mount Safa',
+        instructionAr:
+          'يتجه الحاج من ماء زمزم نحو جبل الصفا قارئاً ﴿إِنَّ الصَّفَا وَالْمَرْوَةَ مِن شَعَائِرِ اللَّهِ...﴾ ويرقى على الصفا مستقبلاً الكعبة المشرفة لبدء السعي.',
+        instructionEn:
+          'Walk from Zamzam toward Mount Safa reciting Ayah 2:158 and ascend onto Safa facing the Kaaba to begin Sa‘i.',
+        recommendedLighting: 'day',
+        idtiba: false,
+        wearingRegularClothes: false,
+        hairShort: false,
+        durationSec: 20,
+        duas: [MASHAR_SUPPLICATIONS.haram[2]],
+      },
+      {
         id: 'p1-sai-umrah',
         phase: 1,
         hijriDateAr: 'قبل 8 ذو الحجة',
@@ -401,14 +424,14 @@ export function getHajjTourSteps(
         subtitleAr: 'المسعى — الصفا والمروة',
         subtitleEn: 'Al-Mas‘a — Safa & Marwah',
         instructionAr:
-          'يتجه الحاج نحو جبل الصفا ثم يسعى بين الصفا والمروة 7 أشواط (يبدأ بالصفا ويختم بالمروة) مع الهرولة للرجال بين العلمين الأخضرين وتغطية الكتفين.',
+          'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة فيكبر ويدعو ثلاث مرات، ثم يبدأ السعي 7 أشواط (يبدأ بالصفا ويختم بالمروة) مع الهرولة للرجال بين العلمين الأخضرين وتغطية الكتفين.',
         instructionEn:
-          'Walk to Mount Safa, face the Kaaba, and perform 7 laps ending at Marwah, with brisk jogging for men between the green markers (shoulders covered).',
+          'Raise your hands atop Mount Safa facing the Kaaba for Takbeer and Dua (3x), then perform 7 laps between Safa and Marwah with brisk jogging for men between the green markers.',
         recommendedLighting: 'day',
         idtiba: false,
         wearingRegularClothes: false,
         hairShort: false,
-        durationSec: 175,
+        durationSec: 156,
         duas: [MASHAR_SUPPLICATIONS.haram[2]],
       },
       {
@@ -418,19 +441,19 @@ export function getHajjTourSteps(
         hijriDateEn: 'Before 8 Dhul-Hijjah (Makkah)',
         site: 'haram',
         ritualKind: 'haram_tahallul_umrah',
-        titleAr: 'التقصير والتحلل ولبس الملابس العادية',
-        titleEn: 'Hair Trim & Full Tahallul in Makkah',
-        subtitleAr: 'نهاية العمرة — التحلل الكامل',
+        titleAr: 'الحلق أو التقصير والتحلل الكامل في منطقة الحلاقة',
+        titleEn: 'Barber Salon Halq/Taqsir & Full Tahallul',
+        subtitleAr: 'نهاية العمرة — التحلل الكامل واللباس المعتاد',
         subtitleEn: 'Umrah Complete — Normal Modest Attire',
         instructionAr:
-          'يقصّر المتمتع شعره (وتقصر المرأة قدر أنملة) فيتحلل تحللاً كاملاً، وترجع الشخصية الذكورية إلى الثوب والملابس العادية المحتشمة في مكة حتى يوم التروية.',
+          'بعد ختام السعي على المروة، ينتقل الحاج إلى منطقة الحلاقة في الساحة الخارجية بملابس الإحرام؛ وعند خروجه بعد الحلق أو التقصير يتحلل تحللاً كاملاً مرتدياً الثوب والغترة والحذاء (وتقصر المرأة قدر أنملة في ستر) حتى صباح يوم التروية.',
         instructionEn:
-          'Trim hair to complete Umrah and exit Ihram completely. Men transition into modest everyday clothing (Thobe) in Makkah until 8 Dhul-Hijjah.',
+          'After completing Sa‘i at Mount Marwah, proceed to the exterior Barber Plaza in Ihram and exit after Halq/Taqsir in full regular attire (Thobe, Ghutra & shoes; women trim a fingertip length modestly) until 8 Dhul-Hijjah.',
         recommendedLighting: 'sunset',
         idtiba: false,
         wearingRegularClothes: true,
         hairShort: true,
-        durationSec: 14,
+        durationSec: 32,
         duas: [MASHAR_SUPPLICATIONS.haram[2]],
       }
     );
@@ -458,7 +481,7 @@ export function getHajjTourSteps(
         idtiba: false,
         wearingRegularClothes: false,
         hairShort: false,
-        durationSec: 14,
+        durationSec: 8,
         duas: [MASHAR_SUPPLICATIONS.haram[0]],
       },
       {
@@ -530,28 +553,52 @@ export function getHajjTourSteps(
     );
 
     if (qiranIfradAdvancedSai) {
-      steps.push({
-        id: 'p1-sai-advanced',
-        phase: 1,
-        hijriDateAr: 'قبل 8 ذو الحجة',
-        hijriDateEn: 'Before 8 Dhul-Hijjah',
-        site: 'haram',
-        ritualKind: 'haram_sai',
-        titleAr: 'سعي الحج المقدم (وبقاء الإحرام)',
-        titleEn: 'Advance Sa‘i of Hajj (Remain in Ihram)',
-        subtitleAr: 'المسعى — لا تحلل بعده',
-        subtitleEn: 'Al-Mas‘a — Stay in Ihram',
-        instructionAr:
-          'يتجه الحاج نحو جبل الصفا ويؤدي سعي الحج الواحد مباشرة بعد طواف القدوم (فيسقط عنه السعي بعد طواف الإفاضة)، ويبقى محرماً في مكة حتى يوم التروية.',
-        instructionEn:
-          'Walk to Mount Safa and perform the single obligatory Sa‘i of Hajj now after Tawaf al-Qudum while remaining in Ihram.',
-        recommendedLighting: 'day',
-        idtiba: false,
-        wearingRegularClothes: false,
-        hairShort: false,
-        durationSec: 175,
-        duas: [MASHAR_SUPPLICATIONS.haram[2]],
-      });
+      steps.push(
+        {
+          id: 'p1-safa-advanced',
+          phase: 1,
+          hijriDateAr: 'قبل 8 ذو الحجة',
+          hijriDateEn: 'Before 8 Dhul-Hijjah',
+          site: 'haram',
+          ritualKind: 'haram_safa_approach',
+          titleAr: 'التوجه إلى الصفا والصعود عليه',
+          titleEn: 'Heading to & Ascending Mount Safa',
+          subtitleAr: 'المسعى — التوجه نحو جبل الصفا',
+          subtitleEn: 'Al-Mas‘a — Approaching Mount Safa',
+          instructionAr:
+            'يتجه الحاج من ماء زمزم نحو جبل الصفا قارئاً آية السعي ويرقى على الصفا مستقبلاً الكعبة تمهيداً لبدء سعي الحج المقدم.',
+          instructionEn:
+            'Walk from Zamzam toward Mount Safa and ascend onto Safa facing the Kaaba to begin Advance Sa‘i.',
+          recommendedLighting: 'day',
+          idtiba: false,
+          wearingRegularClothes: false,
+          hairShort: false,
+          durationSec: 20,
+          duas: [MASHAR_SUPPLICATIONS.haram[2]],
+        },
+        {
+          id: 'p1-sai-advanced',
+          phase: 1,
+          hijriDateAr: 'قبل 8 ذو الحجة',
+          hijriDateEn: 'Before 8 Dhul-Hijjah',
+          site: 'haram',
+          ritualKind: 'haram_sai',
+          titleAr: 'سعي الحج المقدم (وبقاء الإحرام)',
+          titleEn: 'Advance Sa‘i of Hajj (Remain in Ihram)',
+          subtitleAr: 'المسعى — لا تحلل بعده',
+          subtitleEn: 'Al-Mas‘a — Stay in Ihram',
+          instructionAr:
+            'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة للدعاء ثلاث مرات، ثم يؤدي سعي الحج الواحد بين الصفا والمروة (7 أشواط) ويبقى محرماً حتى يوم التروية.',
+          instructionEn:
+            'Raise your hands atop Mount Safa facing the Kaaba for Dua (3x), then perform the single obligatory Sa‘i of Hajj (7 laps) while remaining in Ihram.',
+          recommendedLighting: 'day',
+          idtiba: false,
+          wearingRegularClothes: false,
+          hairShort: false,
+          durationSec: 156,
+          duas: [MASHAR_SUPPLICATIONS.haram[2]],
+        }
+      );
     }
   }
 
@@ -566,14 +613,14 @@ export function getHajjTourSteps(
       hijriDateEn: '8 Dhul-Hijjah — Day of Tarwiyah',
       site: 'haram',
       ritualKind: 'makkah_reihram',
-      titleAr: 'الإحرام بالحج مجدداً من مكة',
-      titleEn: 'Re-entering Ihram for Hajj in Makkah',
-      subtitleAr: 'صباح 8 ذو الحجة — التهيؤ للخروج إلى منى',
-      subtitleEn: 'Morning of 8 Dhul-Hijjah — Before Mina',
+      titleAr: 'الإحرام بالحج مجدداً والتوجه إلى منى',
+      titleEn: 'Re-entering Ihram for Hajj & Heading to Mina',
+      subtitleAr: 'صباح 8 ذو الحجة — بداية مناسك الحج',
+      subtitleEn: 'Morning of 8 Dhul-Hijjah — Start of Hajj',
       instructionAr:
-        'يغتسل المتمتع في مكة ويرتدي ملابس الإحرام من جديد (تتبدل ملابس الشخصية من الثوب إلى الإحرام)، وينوي الحج قائلاً: «لبيك اللهم حجاً».',
+        'صباح يوم التروية يغتسل المتمتع ويرتدي ملابس الإحرام البيضاء من جديد قائلاً: «لبيك اللهم حجاً»، ثم ينطلق ملبّياً نحو مشعر منى.',
       instructionEn:
-        'Tamattu‘ pilgrim bathes in Makkah, puts Ihram garments back on, and makes Niyyah for Hajj before heading to Mina.',
+        'On the morning of 8 Dhul-Hijjah, put white Ihram garments back on, recite Labbayka Allahumma Hajjan, and set out toward Mina.',
       recommendedLighting: 'day',
       idtiba: false,
       wearingRegularClothes: false,
@@ -813,34 +860,58 @@ export function getHajjTourSteps(
   );
 
   if (type === 'tamattu' || !qiranIfradAdvancedSai) {
-    steps.push({
-      id: 'p5-sai-hajj',
-      phase: 5,
-      hijriDateAr: '10 ذو الحجة — يوم النحر',
-      hijriDateEn: '10 Dhul-Hijjah — Day of Eid',
-      site: 'haram',
-      ritualKind: 'haram_sai',
-      titleAr: 'سعي الحج بين الصفا والمروة (7 أشواط)',
-      titleEn: 'Sa‘i of Hajj (7 Laps)',
-      subtitleAr:
-        type === 'tamattu'
-          ? 'السعي الثاني الواجب على المتمتع'
-          : 'سعي الحج بعد طواف الإفاضة',
-      subtitleEn:
-        type === 'tamattu'
-          ? 'Second Obligatory Sa‘i for Tamattu‘'
-          : 'Hajj Sa‘i following Tawaf al-Ifadah',
-      instructionAr:
-        'يتجه الحاج نحو جبل الصفا ويسعى 7 أشواط بين الصفا والمروة لإتمام سعي الحج، وبذلك يتحقق التحلل الأكبر بالكامل.',
-      instructionEn:
-        'Walk to Mount Safa and complete 7 laps between Safa and Marwah for the Hajj Sa‘i, completing Major Tahallul.',
-      recommendedLighting: 'day',
-      idtiba: false,
-      wearingRegularClothes: true,
-      hairShort: true,
-      durationSec: 175,
-      duas: [MASHAR_SUPPLICATIONS.haram[2]],
-    });
+    steps.push(
+      {
+        id: 'p5-safa-hajj',
+        phase: 5,
+        hijriDateAr: '10 ذو الحجة — يوم النحر',
+        hijriDateEn: '10 Dhul-Hijjah — Day of Eid',
+        site: 'haram',
+        ritualKind: 'haram_safa_approach',
+        titleAr: 'التوجه إلى الصفا والصعود عليه',
+        titleEn: 'Heading to & Ascending Mount Safa',
+        subtitleAr: 'المسعى — التوجه نحو جبل الصفا',
+        subtitleEn: 'Al-Mas‘a — Approaching Mount Safa',
+        instructionAr:
+          'يتجه الحاج من ماء زمزم نحو جبل الصفا قارئاً آية السعي ويرقى على الصفا مستقبلاً الكعبة تمهيداً لبدء سعي الحج.',
+        instructionEn:
+          'Walk from Zamzam toward Mount Safa and ascend onto Safa facing the Kaaba to begin Hajj Sa‘i.',
+        recommendedLighting: 'day',
+        idtiba: false,
+        wearingRegularClothes: true,
+        hairShort: true,
+        durationSec: 20,
+        duas: [MASHAR_SUPPLICATIONS.haram[2]],
+      },
+      {
+        id: 'p5-sai-hajj',
+        phase: 5,
+        hijriDateAr: '10 ذو الحجة — يوم النحر',
+        hijriDateEn: '10 Dhul-Hijjah — Day of Eid',
+        site: 'haram',
+        ritualKind: 'haram_sai',
+        titleAr: 'سعي الحج بين الصفا والمروة (7 أشواط)',
+        titleEn: 'Sa‘i of Hajj (7 Laps)',
+        subtitleAr:
+          type === 'tamattu'
+            ? 'السعي الثاني الواجب على المتمتع'
+            : 'سعي الحج بعد طواف الإفاضة',
+        subtitleEn:
+          type === 'tamattu'
+            ? 'Second Obligatory Sa‘i for Tamattu‘'
+            : 'Hajj Sa‘i following Tawaf al-Ifadah',
+        instructionAr:
+          'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة للدعاء ثلاث مرات، ثم يسعى 7 أشواط بين الصفا والمروة لإتمام سعي الحج والتحلل الأكبر بالكامل.',
+        instructionEn:
+          'Raise your hands atop Mount Safa facing the Kaaba for Dua (3x), then complete 7 laps between Safa and Marwah for Hajj Sa‘i and Major Tahallul.',
+        recommendedLighting: 'day',
+        idtiba: false,
+        wearingRegularClothes: true,
+        hairShort: true,
+        durationSec: 156,
+        duas: [MASHAR_SUPPLICATIONS.haram[2]],
+      }
+    );
   }
 
   // =========================================================================

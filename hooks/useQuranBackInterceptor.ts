@@ -66,6 +66,8 @@ interface UseQuranBackInterceptorParams {
     sajdahCardInfoRef: MutableRefObject<any>;
     readingModeRef: MutableRefObject<ReadingMode>;
     saveFinalLastReadRef: MutableRefObject<() => void>;
+    isWirdMode?: boolean;
+    isMemorizationMode?: boolean;
 }
 
 export const useQuranBackInterceptor = ({
@@ -131,6 +133,8 @@ export const useQuranBackInterceptor = ({
     sajdahCardInfoRef,
     readingModeRef,
     saveFinalLastReadRef,
+    isWirdMode = false,
+    isMemorizationMode = false,
 }: UseQuranBackInterceptorParams) => {
     // Refs for hardware/gesture back button interceptor
     const activeModalsRef = useRef(activeModals);
@@ -210,6 +214,12 @@ export const useQuranBackInterceptor = ({
 
     const onNavigateRef = useRef(onNavigate);
     onNavigateRef.current = onNavigate;
+
+    const isWirdModeRef = useRef(isWirdMode);
+    useEffect(() => { isWirdModeRef.current = isWirdMode; }, [isWirdMode]);
+
+    const isMemorizationModeRef = useRef(isMemorizationMode);
+    useEffect(() => { isMemorizationModeRef.current = isMemorizationMode; }, [isMemorizationMode]);
 
     useEffect(() => {
         const unregister = registerBackInterceptor(() => {
@@ -390,13 +400,19 @@ export const useQuranBackInterceptor = ({
                 return true;
             }
 
-            // 6. Madinah Mushaf mode has no footer Home button: hardware/system back button returns directly to app home page
+            // 6. Madinah Mushaf mode has no footer Home button: hardware/system back button returns to Daily Wird / Memorization when in those modes, or directly to app home page
             if (readingModeRef.current === 'madinah') {
                 try {
                     saveFinalLastReadRef.current?.();
                 } catch (e) {}
                 restoreHomeThemeDOMInstantly();
-                onNavigateRef.current('home');
+                if (isWirdModeRef.current) {
+                    onNavigateRef.current('daily-wird');
+                } else if (isMemorizationModeRef.current) {
+                    onNavigateRef.current('memorization');
+                } else {
+                    onNavigateRef.current('home');
+                }
                 return true;
             }
 

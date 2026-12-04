@@ -1,5 +1,6 @@
 import React, { FC } from 'react';
 import { toArabic } from './constants';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 
 interface ReadingTimerProps {
     isVisible: boolean;
@@ -16,26 +17,13 @@ const ReadingTimer: FC<ReadingTimerProps> = ({ isVisible, elapsedTime, currentTh
     const timeStr = `${minutes}:${seconds}`;
     const displayTime = isEn ? timeStr : toArabic(timeStr);
 
+    const p = resolveQuranModalPalette(currentTheme);
     const isGoldTheme = currentTheme?.id === 'gold';
-    const isDeepBlack = currentTheme?.id === 'deep_black';
+    const isDeepBlack = p.isDeepBlack;
 
-    const bg = isGoldTheme
-        ? '#EAB308'
-        : isDeepBlack
-        ? (currentTheme?.modalBg || '#18181b')
-        : (currentTheme?.modalBg || currentTheme?.bg || '#ffffff');
-
-    const color = isGoldTheme
-        ? '#000000'
-        : isDeepBlack
-        ? '#ffffff'
-        : (currentTheme?.modalText || currentTheme?.text || '#1f2937');
-
-    const ringAccent = isGoldTheme
-        ? '#B45309'
-        : isDeepBlack
-        ? '#ffffff'
-        : (currentTheme?.accent || currentTheme?.headerBg || '#10b981');
+    const bg = p.modalBg;
+    const color = p.modalText;
+    const ringAccent = p.headerAccent;
 
     const toastVars: React.CSSProperties = {
         fontFamily: currentTheme?.font,

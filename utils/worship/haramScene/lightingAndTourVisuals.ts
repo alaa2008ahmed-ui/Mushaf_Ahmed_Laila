@@ -6,6 +6,7 @@ import {
 import {
   createHeroCharacterRig,
   FemaleOutfitStyle,
+  FootwearStyle,
   HeroCharacterType,
   MaleFacialHairStyle,
   MaleHeadgearStyle,
@@ -430,7 +431,10 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
   // =========================================================================
   // 11B. HIGH-DETAIL SCULPTED ANATOMICAL HERO PILGRIM
   // =========================================================================
-  const heroRig = createHeroCharacterRig(track, charTextures, emissiveGoldMat);
+  const heroRig = createHeroCharacterRig(track, charTextures, emissiveGoldMat, {
+    shadowGeo: ctx.crowd.geos.cShadowGeo,
+    shadowMat: ctx.mats.contactShadowMat,
+  });
   const heroGroup = heroRig.root;
   root.add(heroGroup);
 
@@ -476,13 +480,21 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
 
     if (inMasaGround) {
       const slopeZ = getMasaTerrainSlopeZ(hx, hz);
-      const slopePitchLocalX = -Math.atan(slopeZ) * Math.cos(visualYaw);
-      const slopePitchLocalZ = Math.atan(slopeZ) * Math.sin(visualYaw);
+      const slopeAng = Math.atan(slopeZ);
+      const slopePitchLocalX = -slopeAng * Math.cos(visualYaw);
+      const slopePitchLocalZ = slopeAng * Math.sin(visualYaw);
       heroRig.halo.rotation.set(-Math.PI / 2 + slopePitchLocalX, 0, slopePitchLocalZ);
       heroRig.halo.position.y = Math.max(localRingClearance, 0.045 + Math.abs(slopeZ) * 0.28);
+      heroRig.shadow.rotation.set(slopePitchLocalX, 0, -slopePitchLocalZ);
+      heroRig.shadow.position.y = Math.max(
+        0.016,
+        (ringMaxY - hy) * 0.5 + 0.016 + Math.abs(slopeZ) * 0.14
+      );
     } else {
       heroRig.halo.rotation.set(-Math.PI / 2, 0, 0);
       heroRig.halo.position.y = localRingClearance;
+      heroRig.shadow.rotation.set(0, 0, 0);
+      heroRig.shadow.position.y = 0.015;
     }
   };
 
@@ -492,12 +504,14 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     maleHeadgear?: MaleHeadgearStyle;
     femaleStyle?: FemaleOutfitStyle;
     facialHair: MaleFacialHairStyle;
+    footwear?: FootwearStyle;
   } = {
     barefoot: true,
     maleOutfit: undefined,
     maleHeadgear: undefined,
     femaleStyle: undefined,
     facialHair: 'full_beard',
+    footwear: undefined,
   };
 
   const setTourHeroState = (state: TourHeroState) => {
@@ -555,6 +569,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     _heroAppearanceOpts.maleHeadgear = state.maleHeadgear;
     _heroAppearanceOpts.femaleStyle = state.femaleStyle;
     _heroAppearanceOpts.facialHair = state.facialHair ?? 'full_beard';
+    _heroAppearanceOpts.footwear = state.footwear;
 
     heroRig.setAppearance(
       state.characterType || 'man',
@@ -618,6 +633,8 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       shirtHex: spec.shirtHex,
       pantsHex: spec.pantsHex,
       suitHex: spec.suitHex,
+      shadowGeo: ctx.crowd.geos.cShadowGeo,
+      shadowMat: ctx.mats.contactShadowMat,
     });
     const charType = spec.charType ?? 'man';
     const regularClothes = Boolean(spec.regularClothes);

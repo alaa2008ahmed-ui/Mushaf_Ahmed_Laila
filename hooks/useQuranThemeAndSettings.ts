@@ -32,7 +32,7 @@ import {
     getLatestQuranReadPosition,
     isMushafOrMadinahMode,
 } from '../utils/quran/quranClusterSync';
-import { getMadinahThemePalette } from '../components/QuranReader/MadinahFrameSVG';
+import { getMadinahThemePalette, getMadinahBarPalette } from '../components/QuranReader/MadinahFrameSVG';
 import { resolveQuranModalPalette } from '../components/QuranReader/modalThemeUtils';
 import { quranData as quranJsonData } from '../utils/quran/quranData';
 import { loadMadinahPageFont, preloadAdjacentMadinahFonts } from '../utils/quran/qpcMadinahData';
@@ -237,7 +237,7 @@ export const useQuranThemeAndSettings = ({
 
     useEffect(() => {
         const isDarkTheme = isDarkQuranTheme(currentTheme);
-        const isMushafFramed = readingMode === 'mushaf' && settings.showMushafFrame !== false;
+        const isMushafFramed = !isLandscape && readingMode !== 'madinah' && settings.showMushafFrame !== false;
         const palette = getMadinahThemePalette(currentTheme);
         const resolvedPageBg =
             settings.bgColor && settings.bgColor !== 'transparent' && settings.bgColor !== 'rgba(0, 0, 0, 0)'
@@ -250,10 +250,10 @@ export const useQuranThemeAndSettings = ({
         syncSystemStatusBar(
             isDarkTheme,
             barColor,
-            `quran:${currentTheme?.id || ''}:${readingMode}:${isMushafFramed ? 'framed' : 'plain'}:${isTransparentMode ? 'trans' : 'solid'}:${barColor}`,
+            `quran:${currentTheme?.id || ''}:${readingMode}:${isLandscape ? 'land' : 'port'}:${isMushafFramed ? 'framed' : 'plain'}:${isTransparentMode ? 'trans' : 'solid'}:${barColor}`,
             barColor
         );
-    }, [currentTheme, readingMode, settings.showMushafFrame, settings.bgColor, isTransparentMode]);
+    }, [currentTheme, readingMode, isLandscape, settings.showMushafFrame, settings.bgColor, isTransparentMode]);
 
     // Keep screen awake logic
     useEffect(() => {
@@ -844,12 +844,13 @@ export const useQuranThemeAndSettings = ({
         root.style.setProperty('--qr-btn-text', t.btnText);
         root.style.setProperty('--qr-accent', t.accent || (t as any).palette?.[0]);
         root.style.setProperty('--qr-accent-text', t.accentText || '#ffffff');
-        root.style.setProperty('--qr-modal-bg', t.modalBg);
-        root.style.setProperty('--qr-modal-text', t.modalText);
-        root.style.setProperty('--qr-header-bg', t.headerBg);
-        root.style.setProperty('--qr-header-text', t.headerText);
-        root.style.setProperty('--qr-card-bg', t.cardBg);
-        root.style.setProperty('--qr-card-text', t.cardText);
+        const liveModalPalette = resolveQuranModalPalette(t, settings);
+        root.style.setProperty('--qr-modal-bg', liveModalPalette.modalBg);
+        root.style.setProperty('--qr-modal-text', liveModalPalette.modalText);
+        root.style.setProperty('--qr-header-bg', liveModalPalette.headerBg);
+        root.style.setProperty('--qr-header-text', liveModalPalette.headerAccent);
+        root.style.setProperty('--qr-card-bg', liveModalPalette.cardBg);
+        root.style.setProperty('--qr-card-text', liveModalPalette.cardText);
         root.style.setProperty('--qr-card-border', t.cardBorder);
         root.style.setProperty('--qr-sajdah', t.sajdah);
         const ayahHighlightText = resolvedHighlightVar;
@@ -968,26 +969,27 @@ export const useQuranThemeAndSettings = ({
     };
 
     const madinahMenuVars = useMemo(() => {
-        const isDark = isDarkQuranTheme(currentTheme);
-        const isDeepBlack = currentTheme?.id === 'deep_black';
-        const modalPalette = resolveQuranModalPalette(currentTheme);
+        const modalPalette = resolveQuranModalPalette(currentTheme, settings);
+        const isDark = modalPalette.isDark;
+        const isDeepBlack = modalPalette.isDeepBlack;
         const rawAccent = currentTheme?.accent || '#10b981';
         const flatAccent = isDeepBlack
             ? (rawAccent.toLowerCase() !== '#27272a' && rawAccent.toLowerCase() !== '#000000' ? rawAccent : '#e4e4e7')
             : modalPalette.headerAccent;
+        const hasSixHexAccent = /^#[0-9a-fA-F]{6}$/.test(flatAccent);
         const flatBorderSubtle = isDark
             ? 'rgba(255, 255, 255, 0.16)'
-            : `${flatAccent}44`;
+            : (hasSixHexAccent ? `${flatAccent}44` : 'rgba(15, 23, 42, 0.16)');
         const flatBorderStrong = isDark
             ? 'rgba(255, 255, 255, 0.28)'
-            : `${flatAccent}88`;
+            : (hasSixHexAccent ? `${flatAccent}88` : 'rgba(15, 23, 42, 0.28)');
         const flatBarBorder = isDark
             ? 'rgba(255, 255, 255, 0.20)'
-            : `${flatAccent}55`;
+            : (hasSixHexAccent ? `${flatAccent}55` : 'rgba(15, 23, 42, 0.20)');
 
         const baseFlatVars: Record<string, string> = {
             '--qr-modal-bg': modalPalette.modalBg,
-            '--qr-modal-text': modalPalette.headerAccent,
+            '--qr-modal-text': modalPalette.modalText,
             '--qr-flat-accent': flatAccent,
             '--qr-flat-border-subtle': flatBorderSubtle,
             '--qr-flat-border-strong': flatBorderStrong,
@@ -999,7 +1001,7 @@ export const useQuranThemeAndSettings = ({
             '--madinah-topbar-bg': modalPalette.modalBg,
             '--madinah-menu-surface': modalPalette.cardBg,
             '--madinah-menu-header-bg': modalPalette.headerBg,
-            '--madinah-menu-text': isDark ? '#f8fafc' : modalPalette.headerAccent,
+            '--madinah-menu-text': modalPalette.modalText,
             '--madinah-menu-border': flatAccent,
             '--madinah-menu-border-strong': flatBorderStrong,
             '--madinah-menu-border-subtle': flatBorderSubtle,
@@ -1007,18 +1009,14 @@ export const useQuranThemeAndSettings = ({
             '--madinah-menu-icon-text': modalPalette.selectedText,
         };
 
-        if (readingMode !== 'madinah' && readingMode !== 'mushaf') {
-            return baseFlatVars as React.CSSProperties;
-        }
-
-        const palette = getMadinahThemePalette(currentTheme);
+        const palette = getMadinahBarPalette(currentTheme);
         return {
             ...baseFlatVars,
-            '--qr-toolbar-bg': isDark ? palette.frameBg : '#ffffff',
+            '--qr-toolbar-bg': isDarkQuranTheme(currentTheme) ? palette.frameBg : '#ffffff',
             '--madinah-shell-bg': palette.frameBg,
             '--madinah-menu-gold': palette.gold,
         } as React.CSSProperties;
-    }, [readingMode, currentTheme]);
+    }, [readingMode, currentTheme, settings.bgColor, settings.textColor, settings.highlightTextColor]);
 
     return {
         settings,

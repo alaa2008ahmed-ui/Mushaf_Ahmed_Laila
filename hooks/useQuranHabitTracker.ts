@@ -8,6 +8,7 @@ interface UseQuranHabitTrackerParams {
     mushafContentRef: RefObject<HTMLDivElement | null>;
     readingMode: ReadingMode;
     isMadinahVertical: boolean;
+    isLandscape?: boolean;
     currentAyahRef: MutableRefObject<{ s: number; a: number }>;
     quranData: any;
     currentPageNumber: number;
@@ -25,6 +26,7 @@ export const useQuranHabitTracker = ({
     mushafContentRef,
     readingMode,
     isMadinahVertical,
+    isLandscape = false,
     currentAyahRef,
     quranData,
     currentPageNumber,
@@ -36,7 +38,7 @@ export const useQuranHabitTracker = ({
     showRapidScrollToast,
     lastRapidScrollDetectedTimeRef,
 }: UseQuranHabitTrackerParams) => {
-    // حساب عدد الكلمات الفعلي لكل صفحة في مصحف المدينة النبوية (604 صفحات) لمراعاة الصفحات القصيرة كالفاتحة وأول البقرة
+    // حساب عدد الكلمات الفعلي لكل صفحة في مصحف المدينة النبوية (604 صفحات) لمراعاة الصفحات القصيرة والكثيفة
     const pageWordCountsMap = useMemo(() => {
         const counts = new Map<number, number>();
         pagesMap.forEach((ayahs, pNum) => {
@@ -52,11 +54,25 @@ export const useQuranHabitTracker = ({
         return counts;
     }, [pagesMap]);
 
-    // Smart Real-Time Page Reading Tracker for Habit Tracker (مربّي العبادات)
+    // مراجع حية للقيم المتغيرة باستمرار حتى لا يُعاد إنشاء المؤقت عند تقليب الصفحات أو تغيّر الآيات
+    const readingModeRef = useRef(readingMode);
+    readingModeRef.current = readingMode;
+    const isMadinahVerticalRef = useRef(isMadinahVertical);
+    isMadinahVerticalRef.current = isMadinahVertical;
+    const isLandscapeRef = useRef(isLandscape);
+    isLandscapeRef.current = isLandscape;
+    const currentPageNumberRef = useRef(currentPageNumber);
+    currentPageNumberRef.current = currentPageNumber;
+    const isLoadingRef = useRef(isLoading);
+    isLoadingRef.current = isLoading;
+    const isOverlayBlockingRef = useRef(isOverlayBlocking);
+    isOverlayBlockingRef.current = isOverlayBlocking;
+    const showRapidScrollToastRef = useRef(showRapidScrollToast);
+    showRapidScrollToastRef.current = showRapidScrollToast;
+    const quranDataRef = useRef(quranData);
+    quranDataRef.current = quranData;
 
-    // مراجع التتبع الدقيق لمربّي العبادات:
-    // 1) التمرير التلقائي: اعتماد جميع أوقات وسرعات التمرير التلقائي واحتساب صفحاتها بدقة دون ضياع عند انتقال الصفحات
-    // 2) التمرير اليدوي: احتساب القراءة بدءاً من 10 دقائق فأكثر للجزء الواحد (30 ثانية كحد أدنى للصفحة القياسية) مع منع التمرير السريع
+    // مراجع التتبع الدقيق لمربّي العبادات عبر جميع أوضاع القراءة (الرأسية، الأفقية، العرضية، الإنجليزية):
     const autoScrollPageDwellSecsRef = useRef<Record<number, number>>({});
     const lastAutoScrollPageRef = useRef<number | null>(null);
     const habitPageDwellSecsRef = useRef<Record<number, number>>({});
@@ -65,9 +81,51 @@ export const useQuranHabitTracker = ({
     const manualActiveReadingSecsRef = useRef<number>(0);
     const manualCumulativeRequiredSecsRef = useRef<number>(0);
 
-    const getCurrentlyVisiblePage = useCallback((): number => {
+    // مراجع ضبط التقليب الأفقي (صفحة بصفحة) ومنع التمرير العشوائي السريع
+    const lastHorizontalPageRef = useRef<number | null>(null);
+    const lastHorizontalFlipAtRef = useRef<number>(0);
+    const horizontalQuickFlipCountRef = useRef<number>(0);
+    const lastRapidHorizontalFlipTimeRef = useRef<number>(0);
+    const lastModeKeyRef = useRef<string>('');
+    const lastTickPerfMsRef = useRef<number>(0);
+
+    const isHorizontalPagerBusy = useCallback((): boolean => {
         const content = mushafContentRef.current;
-        if (content && (readingMode === 'mushaf' || (readingMode === 'madinah' && isMadinahVertical))) {
+        if (!content) return false;
+        const viewport = content.querySelector('.madinah-pager-viewport') as HTMLElement | null;
+        return viewport?.dataset.pagerBusy === 'true';
+    }, [mushafContentRef]);
+
+    const getCurrentlyVisiblePage = useCallback((): number => {
+        const mode = readingModeRef.current;
+        const verticalMadinah = isMadinahVerticalRef.current;
+        const content = mushafContentRef.current;
+
+        // 1) القراءة الأفقية (مصحف المدينة صفحة بصفحة - سواء في الرأسي أو العرضي)
+        if (mode === 'madinah' && !verticalMadinah) {
+            if (content) {
+                const activeSlide = content.querySelector('[data-madinah-active-page]') as HTMLElement | null;
+                if (activeSlide) {
+                    const pNum = parseInt(activeSlide.dataset.madinahActivePage || '0', 10);
+                    if (pNum >= 1 && pNum <= QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) {
+                        return pNum;
+                    }
+                }
+                const viewport = content.querySelector('.madinah-pager-viewport[data-madinah-current-page]') as HTMLElement | null;
+                if (viewport) {
+                    const pNum = parseInt(viewport.dataset.madinahCurrentPage || '0', 10);
+                    if (pNum >= 1 && pNum <= QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) {
+                        return pNum;
+                    }
+                }
+            }
+            if (currentPageNumberRef.current >= 1 && currentPageNumberRef.current <= QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) {
+                return currentPageNumberRef.current;
+            }
+        }
+
+        // 2) القراءة الرأسية والعرضية لمصحف النص أو مصحف المدينة العمودي
+        if (content && (mode === 'mushaf' || (mode === 'madinah' && verticalMadinah))) {
             const pages = content.querySelectorAll('.mushaf-page, .madinah-vertical-page');
             if (pages.length > 0) {
                 const containerRect = content.getBoundingClientRect();
@@ -79,8 +137,11 @@ export const useQuranHabitTracker = ({
                 for (let i = 0; i < pages.length; i++) {
                     const pageEl = pages[i] as HTMLElement;
                     const rect = pageEl.getBoundingClientRect();
-                    const pageNum = parseInt(pageEl.dataset.page || pageEl.id.replace('madinah-page-', '').replace('page-', ''), 10);
-                    if (!pageNum || pageNum < 1 || pageNum > 604) continue;
+                    const pageNum = parseInt(
+                        pageEl.dataset.page || pageEl.id.replace('madinah-page-', '').replace('page-', ''),
+                        10
+                    );
+                    if (!pageNum || pageNum < 1 || pageNum > QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) continue;
 
                     if (rect.top <= focalY && rect.bottom >= focalY) {
                         return pageNum;
@@ -94,59 +155,131 @@ export const useQuranHabitTracker = ({
                     }
                 }
 
-                if (bestPage >= 1 && bestPage <= 604) {
+                if (bestPage >= 1 && bestPage <= QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) {
                     return bestPage;
                 }
             }
         }
 
-        // Fallback for non-mushaf mode or before DOM layout
-        if (currentAyahRef.current?.s && quranData?.surahs) {
+        // 3) القراءة الإنجليزية (translation / bilingual) وأوضاع العرض الرأسي القائمة على Virtuoso (سواء في الوضع الطولي أو العرضي)
+        if (content && (mode === 'translation' || mode === 'bilingual' || mode === 'tafseer' || mode === 'meanings')) {
+            const ayahBlocks = content.querySelectorAll('.ayah-text-block[data-page]');
+            if (ayahBlocks.length > 0) {
+                const containerRect = content.getBoundingClientRect();
+                const focalY = containerRect.top + containerRect.height * 0.42;
+
+                let bestPage = 0;
+                let closestDist = Infinity;
+
+                for (let i = 0; i < ayahBlocks.length; i++) {
+                    const el = ayahBlocks[i] as HTMLElement;
+                    const rect = el.getBoundingClientRect();
+                    if (rect.height <= 0) continue;
+                    const pageNum = parseInt(el.dataset.page || '0', 10);
+                    if (!pageNum || pageNum < 1 || pageNum > QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) continue;
+
+                    if (rect.top <= focalY && rect.bottom >= focalY) {
+                        return pageNum;
+                    }
+
+                    const centerY = rect.top + rect.height / 2;
+                    const dist = Math.abs(centerY - focalY);
+                    if (dist < closestDist) {
+                        closestDist = dist;
+                        bestPage = pageNum;
+                    }
+                }
+
+                if (bestPage >= 1 && bestPage <= QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) {
+                    return bestPage;
+                }
+            }
+        }
+
+        // 4) الملاذ الأخير عبر الآية أو رقم الصفحة الحالية
+        if (currentAyahRef.current?.s && quranDataRef.current?.surahs) {
             const s = currentAyahRef.current.s;
             const a = currentAyahRef.current.a;
-            const pg = quranData.surahs[s - 1]?.ayahs?.find((ay: any) => ay.numberInSurah === a)?.page;
-            if (pg && pg >= 1 && pg <= 604) return pg;
+            const surah = quranDataRef.current.surahs[s - 1];
+            const indexed = surah?.ayahs?.[a - 1];
+            const pg = indexed?.numberInSurah === a
+                ? indexed.page
+                : surah?.ayahs?.find((ay: any) => ay.numberInSurah === a)?.page;
+            if (pg && pg >= 1 && pg <= QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) return pg;
         }
 
-        return currentPageNumber || 1;
-    }, [currentPageNumber, quranData, readingMode, isMadinahVertical, mushafContentRef, currentAyahRef]);
+        return currentPageNumberRef.current || 1;
+    }, [mushafContentRef, currentAyahRef]);
 
     const getManualRequiredSecondsForPage = useCallback((pageNum: number): number => {
-        // ثالثاً: الصفحة الأولى والثانية بالمصحف يتم احتسابهما بأي وقت نظراً لصغر هاتين الصفحتين
+        // الصفحة الأولى والثانية بالمصحف يتم احتسابهما بعد 1 ثانية نظراً لقصرهما
         if (pageNum === 1 || pageNum === 2) {
-            return 1;
+            return QURAN_READING_STANDARDS.MIN_SECONDS_SHORT_PAGE;
         }
-        // ثانياً: عند التمرير اليدوي يتم احتساب كل صفحة من 30 ثانية للصفحة الواحدة
-        return 30;
-    }, []);
+        // احتساب المدة الزمنية المطلوبة لبقاء الصفحة ظاهرة بناءً على عدد كلماتها الفعلي مقارنة بالصفحة القياسية (138 كلمة -> 30 ثانية)
+        const wordsOnPage = pageWordCountsMap.get(pageNum) || QURAN_READING_STANDARDS.STANDARD_WORDS_PER_PAGE;
+        const wordRatio = Math.min(1.17, Math.max(0.5, wordsOnPage / QURAN_READING_STANDARDS.STANDARD_WORDS_PER_PAGE));
+        const scaledSeconds = Math.round(QURAN_READING_STANDARDS.MANUAL_MIN_SECONDS_PER_PAGE * wordRatio);
+        return Math.max(
+            QURAN_READING_STANDARDS.MANUAL_MIN_SECONDS_FLOOR,
+            Math.min(QURAN_READING_STANDARDS.MANUAL_MAX_SECONDS_PER_PAGE, scaledSeconds)
+        );
+    }, [pageWordCountsMap]);
 
     const getAutoScrollTargetSecondsForPage = useCallback((pageNum: number, scrollMinutes: number): number => {
-        // ثالثاً: الصفحة الأولى والثانية بالمصحف يتم احتسابهما بأي وقت نظراً لصغر هاتين الصفحتين
         if (pageNum === 1 || pageNum === 2) {
             return 1;
         }
-        // أولاً: عند التمرير التلقائي عند اختيار أي وقت من 5 دقائق إلى 60 دقيقة يتم الاحتساب بأي سرعة للقراءة لكل صفحة
-        const safeScrollMinutes = Math.max(5, Math.min(60, Number(scrollMinutes) || QURAN_READING_STANDARDS.STANDARD_MINUTES_PER_JUZ));
+        const safeScrollMinutes = Math.max(
+            QURAN_READING_STANDARDS.MIN_AUTO_SCROLL_MINUTES,
+            Math.min(QURAN_READING_STANDARDS.MAX_AUTO_SCROLL_MINUTES, Number(scrollMinutes) || QURAN_READING_STANDARDS.STANDARD_MINUTES_PER_JUZ)
+        );
         const expectedSecsPerStandardPage = (safeScrollMinutes * 60) / QURAN_READING_STANDARDS.PAGES_PER_JUZ;
         const wordsOnPage = pageWordCountsMap.get(pageNum) || QURAN_READING_STANDARDS.STANDARD_WORDS_PER_PAGE;
-        const wordRatio = Math.min(1.2, Math.max(0.4, wordsOnPage / QURAN_READING_STANDARDS.STANDARD_WORDS_PER_PAGE));
+        const wordRatio = Math.min(1.25, Math.max(0.45, wordsOnPage / QURAN_READING_STANDARDS.STANDARD_WORDS_PER_PAGE));
         return Math.max(2, Math.round(expectedSecsPerStandardPage * wordRatio));
     }, [pageWordCountsMap]);
 
+    const getManualRequiredSecondsRef = useRef(getManualRequiredSecondsForPage);
+    getManualRequiredSecondsRef.current = getManualRequiredSecondsForPage;
+    const getAutoScrollTargetSecondsRef = useRef(getAutoScrollTargetSecondsForPage);
+    getAutoScrollTargetSecondsRef.current = getAutoScrollTargetSecondsForPage;
+
     useEffect(() => {
-        const timer = setInterval(() => {
-            if (isLoading) return;
+        lastTickPerfMsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+        const timer = window.setInterval(() => {
+            const perfNow = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            const rawDeltaSecs = lastTickPerfMsRef.current > 0 ? (perfNow - lastTickPerfMsRef.current) / 1000 : 0.25;
+            lastTickPerfMsRef.current = perfNow;
+
+            if (isLoadingRef.current) return;
             if (typeof document !== 'undefined' && document.hidden) return;
+            if (isOverlayBlockingRef.current) return;
 
-            if (isOverlayBlocking) return;
+            const mode = readingModeRef.current;
+            const verticalMadinah = isMadinahVerticalRef.current;
+            const landscape = isLandscapeRef.current;
+            const modeKey = `${mode}_${verticalMadinah ? 'v' : 'h'}_${landscape ? 'L' : 'P'}`;
 
+            // إعادة تهيئة مراجع الانتقال عند تبديل نمط القراءة (رأسي / أفقي / عرضي / إنجليزي) دون فقدان الصفحات المحتسبة مسبقاً
+            if (lastModeKeyRef.current && lastModeKeyRef.current !== modeKey) {
+                lastAutoScrollPageRef.current = null;
+                lastActiveHabitPageRef.current = null;
+                lastHorizontalPageRef.current = null;
+                continuousStaySecsRef.current = 0;
+                horizontalQuickFlipCountRef.current = 0;
+            }
+            lastModeKeyRef.current = modeKey;
+
+            // تقييد الخطوة الزمنية حتى لا يقفز المؤقت عند استئناف الشاشة من الخلفية
+            const deltaSecs = Math.min(1.25, Math.max(0.05, rawDeltaSecs));
             const now = Date.now();
             const isAutoScroll = autoScrollStateRef.current.isActive && !autoScrollStateRef.current.isPaused;
-            const scrollMinutes = parseInt(String(settingsRef.current.scrollMinutes), 10) || QURAN_READING_STANDARDS.STANDARD_MINUTES_PER_JUZ;
+            const isHorizontalMadinah = mode === 'madinah' && !verticalMadinah;
+            const scrollMinutes = parseInt(String(settingsRef.current?.scrollMinutes), 10) || QURAN_READING_STANDARDS.STANDARD_MINUTES_PER_JUZ;
 
             const visiblePage = getCurrentlyVisiblePage();
-
-            // --- الربط الدقيق مع مربّي العبادات ---
             if (!visiblePage || visiblePage < 1 || visiblePage > QURAN_READING_STANDARDS.TOTAL_MUSHAF_PAGES) {
                 return;
             }
@@ -154,11 +287,10 @@ export const useQuranHabitTracker = ({
             const todayStr = moment().format('YYYY-MM-DD');
             const creditedTodaySet = new Set<number>(getVerifiedPagesReadForDate(todayStr));
 
-            // أ) حالة التمرير التلقائي: عند اختيار أي وقت من 5 دقائق إلى 60 دقيقة يتم الاحتساب بأي سرعة للقراءة لكل صفحة
+            // أ) حالة التمرير التلقائي (الرأسي والعرضي والإنجليزي): احتساب الصفحات بدقة عند أي سرعة مختارة (5..60 دقيقة)
             if (isAutoScroll) {
                 const prevAutoPage = lastAutoScrollPageRef.current;
 
-                // عند إتمام تمرير صفحة تلقائياً والانتقال للصفحة التالية، نضمن احتساب الصفحة السابقة بأي سرعة كانت
                 if (
                     prevAutoPage !== null &&
                     prevAutoPage !== visiblePage &&
@@ -166,16 +298,16 @@ export const useQuranHabitTracker = ({
                     !creditedTodaySet.has(prevAutoPage)
                 ) {
                     const prevAutoSecs = autoScrollPageDwellSecsRef.current[prevAutoPage] || 0;
-                    const prevTargetSecs = getAutoScrollTargetSecondsForPage(prevAutoPage, scrollMinutes);
+                    const prevTargetSecs = getAutoScrollTargetSecondsRef.current(prevAutoPage, scrollMinutes);
                     const isPrevShort = prevAutoPage === 1 || prevAutoPage === 2;
-                    const minTransitionSecs = isPrevShort 
-                        ? 1 
-                        : Math.max(1, Math.floor(prevTargetSecs * 0.25));
+                    const minTransitionSecs = isPrevShort
+                        ? 1
+                        : Math.max(1, prevTargetSecs * 0.25);
 
                     if (prevAutoSecs >= minTransitionSecs) {
                         creditedTodaySet.add(prevAutoPage);
                         autoScrollPageDwellSecsRef.current[prevAutoPage] = 0;
-                        useHabitTracker.getState().recordQuranPageRead(prevAutoPage, prevAutoSecs, true);
+                        useHabitTracker.getState().recordQuranPageRead(prevAutoPage, Math.round(prevAutoSecs), true);
                     }
                 }
 
@@ -185,29 +317,65 @@ export const useQuranHabitTracker = ({
                     return;
                 }
 
-                const nextAutoSecs = (autoScrollPageDwellSecsRef.current[visiblePage] || 0) + 1;
+                const nextAutoSecs = (autoScrollPageDwellSecsRef.current[visiblePage] || 0) + deltaSecs;
                 autoScrollPageDwellSecsRef.current[visiblePage] = nextAutoSecs;
 
                 const isCurrentShort = visiblePage === 1 || visiblePage === 2;
-                const targetAutoSecs = getAutoScrollTargetSecondsForPage(visiblePage, scrollMinutes);
-                const inPageThresholdSecs = isCurrentShort 
-                    ? 1 
-                    : Math.max(1, Math.floor(targetAutoSecs * 0.55));
+                const targetAutoSecs = getAutoScrollTargetSecondsRef.current(visiblePage, scrollMinutes);
+                const inPageThresholdSecs = isCurrentShort
+                    ? 1
+                    : Math.max(1, targetAutoSecs * 0.55);
 
                 if (nextAutoSecs >= inPageThresholdSecs) {
                     creditedTodaySet.add(visiblePage);
                     autoScrollPageDwellSecsRef.current[visiblePage] = 0;
-                    useHabitTracker.getState().recordQuranPageRead(visiblePage, nextAutoSecs, true);
+                    useHabitTracker.getState().recordQuranPageRead(visiblePage, Math.round(nextAutoSecs), true);
                 }
                 return;
             }
 
-            // ب) حالة التمرير اليدوي: يتم احتساب كل صفحة من 30 ثانية للصفحة الواحدة، وإذا قل وقت التمرير عن ذلك لا يتم احتسابها
-            // الصفحتان الأولى والثانية بالمصحف يتم احتسابهما بأي وقت نظراً لصغرهما
+            // ب) حالة القراءة اليدوية (تشمل الرأسية، الأفقية صفحة بصفحة، العرضية، والإنجليزية)
             lastAutoScrollPageRef.current = null;
             if (isJumpingRef.current) return;
 
-            if (showRapidScrollToast || now - lastRapidScrollDetectedTimeRef.current < 1500) {
+            // في القراءة الأفقية: لا نحسب زمن البقاء أثناء السحب باليد أو حركة قلب الصفحة (220ms)
+            if (isHorizontalMadinah && isHorizontalPagerBusy()) {
+                return;
+            }
+
+            // كشف التقليب الأفقي السريع المتكرر (تصفح سريع للبحث عن سورة دون قراءة)
+            if (isHorizontalMadinah) {
+                const prevHPage = lastHorizontalPageRef.current;
+                if (prevHPage !== null && prevHPage !== visiblePage) {
+                    const elapsedSinceFlip = now - lastHorizontalFlipAtRef.current;
+                    if (elapsedSinceFlip < 2500) {
+                        horizontalQuickFlipCountRef.current += 1;
+                        if (horizontalQuickFlipCountRef.current >= 2) {
+                            lastRapidHorizontalFlipTimeRef.current = now;
+                        }
+                    } else if (elapsedSinceFlip >= 4000) {
+                        horizontalQuickFlipCountRef.current = 0;
+                    }
+                    lastHorizontalFlipAtRef.current = now;
+                    // عند قلب الصفحة أفقياً إلى صفحة جديدة: تصفير مؤقت الصفحة السابقة إذا لم تستوفِ مدتها كاملة
+                    if (!creditedTodaySet.has(prevHPage)) {
+                        habitPageDwellSecsRef.current[prevHPage] = 0;
+                    }
+                    continuousStaySecsRef.current = 0;
+                } else if (prevHPage === null) {
+                    lastHorizontalFlipAtRef.current = now;
+                }
+                lastHorizontalPageRef.current = visiblePage;
+            } else {
+                lastHorizontalPageRef.current = null;
+            }
+
+            const isRapidHorizontalCooldown =
+                isHorizontalMadinah && (now - lastRapidHorizontalFlipTimeRef.current < 1500);
+            const isRapidVerticalCooldown =
+                !isHorizontalMadinah && (showRapidScrollToastRef.current || now - lastRapidScrollDetectedTimeRef.current < 1500);
+
+            if (isRapidHorizontalCooldown || isRapidVerticalCooldown) {
                 const prevP = lastActiveHabitPageRef.current;
                 if (prevP !== null && !creditedTodaySet.has(prevP)) {
                     habitPageDwellSecsRef.current[prevP] = 0;
@@ -219,21 +387,24 @@ export const useQuranHabitTracker = ({
             let activeManualPage = visiblePage;
             const prevManualPage = lastActiveHabitPageRef.current;
 
-            // إذا أوشك القارئ يدوياً على إتمام آخر أسطر الصفحة السابقة ولا تزال ظاهرة في الشاشة
+            // في الوضع الرأسي المتصل: إذا أوشك القارئ على إتمام الصفحة السابقة (80% من وقتها فأكثر) وبقي 20% منها ظاهراً، نُكمل عدّها قبل الانتقال
             if (
-                readingMode === 'mushaf' &&
+                !isHorizontalMadinah &&
+                (mode === 'mushaf' || (mode === 'madinah' && verticalMadinah)) &&
                 prevManualPage !== null &&
                 prevManualPage !== visiblePage &&
                 Math.abs(visiblePage - prevManualPage) === 1 &&
                 !creditedTodaySet.has(prevManualPage)
             ) {
                 const prevDwell = habitPageDwellSecsRef.current[prevManualPage] || 0;
-                const prevReq = getManualRequiredSecondsForPage(prevManualPage);
-                if (prevDwell >= Math.floor(prevReq * 0.8)) {
+                const prevReq = getManualRequiredSecondsRef.current(prevManualPage);
+                if (prevDwell >= prevReq * 0.8) {
                     const content = mushafContentRef.current;
                     if (content) {
                         const containerRect = content.getBoundingClientRect();
-                        const prevPageEl = content.querySelector(`.mushaf-page[data-page="${prevManualPage}"], #page-${prevManualPage}`) as HTMLElement | null;
+                        const prevPageEl = content.querySelector(
+                            `.mushaf-page[data-page="${prevManualPage}"], .madinah-vertical-page[data-page="${prevManualPage}"], #page-${prevManualPage}, #madinah-page-${prevManualPage}`
+                        ) as HTMLElement | null;
                         if (prevPageEl) {
                             const rect = prevPageEl.getBoundingClientRect();
                             const visibleOverlap = Math.min(containerRect.bottom, rect.bottom) - Math.max(containerRect.top, rect.top);
@@ -245,43 +416,43 @@ export const useQuranHabitTracker = ({
                 }
             }
 
-            // عند الانتقال من صفحة إلى أخرى: إذا قل وقت التمرير عن 30 ثانية (أو 1 ثانية للصفحتين 1 و 2)، لا يتم احتسابها ويُصفر عدادها
+            // عند الانتقال إلى صفحة أخرى قبل استيفاء المدة المحددة لظهور الصفحة على الشاشة، يُصفَّر عدادها
             if (prevManualPage !== null && prevManualPage !== activeManualPage) {
                 if (!creditedTodaySet.has(prevManualPage)) {
                     habitPageDwellSecsRef.current[prevManualPage] = 0;
                 }
                 continuousStaySecsRef.current = 0;
             }
+
             lastActiveHabitPageRef.current = activeManualPage;
-            continuousStaySecsRef.current += 1;
+            continuousStaySecsRef.current += deltaSecs;
 
             if (creditedTodaySet.has(activeManualPage)) {
                 return;
             }
 
-            const requiredManualSecs = getManualRequiredSecondsForPage(activeManualPage);
-            const nextManualSecs = (habitPageDwellSecsRef.current[activeManualPage] || 0) + 1;
+            const requiredManualSecs = getManualRequiredSecondsRef.current(activeManualPage);
+            const nextManualSecs = (habitPageDwellSecsRef.current[activeManualPage] || 0) + deltaSecs;
             habitPageDwellSecsRef.current[activeManualPage] = nextManualSecs;
+            manualActiveReadingSecsRef.current = continuousStaySecsRef.current;
+            manualCumulativeRequiredSecsRef.current = requiredManualSecs;
 
-            // إذا استوفت الصفحة الوقت المطلوب (30 ثانية للصفحة العادية، أو بأي وقت للصفحتين 1 و 2) يتم احتسابها
+            // احتساب الصفحة فور استيفاء مدة بقائها الظاهرة على الشاشة
             if (nextManualSecs >= requiredManualSecs) {
                 creditedTodaySet.add(activeManualPage);
                 habitPageDwellSecsRef.current[activeManualPage] = 0;
-                useHabitTracker.getState().recordQuranPageRead(activeManualPage, nextManualSecs, false);
+                useHabitTracker
+                    .getState()
+                    .recordQuranPageRead(activeManualPage, Math.round(nextManualSecs), false, requiredManualSecs);
             }
-        }, 1000);
+        }, 250);
 
         return () => {
-            clearInterval(timer);
+            window.clearInterval(timer);
         };
     }, [
-        isLoading,
-        isOverlayBlocking,
-        showRapidScrollToast,
-        readingMode,
         getCurrentlyVisiblePage,
-        getManualRequiredSecondsForPage,
-        getAutoScrollTargetSecondsForPage,
+        isHorizontalPagerBusy,
         autoScrollStateRef,
         settingsRef,
         isJumpingRef,

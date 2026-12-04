@@ -462,7 +462,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [-28, 22, 114],
     gateOverviewCamEnd: [-20, 18, 102],
     gateOverviewTarget: [-10, 9, 63],
-    step1Start: [-10, 0.25, 96],
+    step1Start: [-10, 0.25, 70],
     step1End: [-10, 0.25, 70],
     step2Waypoints: [
       [-10, 0.22, 70],
@@ -484,7 +484,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [-106, 22, -52],
     gateOverviewCamEnd: [-92, 18, -44],
     gateOverviewTarget: [-54, 9, -34],
-    step1Start: [-88, 0.25, -42],
+    step1Start: [-58, 0.25, -35],
     step1End: [-58, 0.25, -35],
     step2Waypoints: [
       [-58, 0.22, -35],
@@ -507,7 +507,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [50, 22, 108],
     gateOverviewCamEnd: [42, 18, 95],
     gateOverviewTarget: [26, 9, 59],
-    step1Start: [39, 0.25, 88],
+    step1Start: [29, 0.25, 66],
     step1End: [29, 0.25, 66],
     step2Waypoints: [
       [29, 0.22, 66],
@@ -528,7 +528,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [-26, 28, -188],
     gateOverviewCamEnd: [-18, 22, -176],
     gateOverviewTarget: [0, 12, -155],
-    step1Start: [0, 0.25, -174],
+    step1Start: [0, 0.25, -158],
     step1End: [0, 0.25, -158],
     step2Waypoints: [
       [0, 0.22, -158],
@@ -554,7 +554,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [-76, 22, 88],
     gateOverviewCamEnd: [-67, 18, 76],
     gateOverviewTarget: [-41.5, 8, 49],
-    step1Start: [-62, 0.25, 72],
+    step1Start: [-46, 0.25, 54],
     step1End: [-46, 0.25, 54],
     step2Waypoints: [
       [-46, 0.22, 54],
@@ -576,7 +576,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [88, 21, -124],
     gateOverviewCamEnd: [81, 17, -112],
     gateOverviewTarget: [73.4, 9, -81.5],
-    step1Start: [73.4, 0.25, -106],
+    step1Start: [73.4, 0.25, -86],
     step1End: [73.4, 0.25, -86],
     step2Waypoints: [
       [73.4, 0.22, -86],
@@ -603,7 +603,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [-116, 22, 40],
     gateOverviewCamEnd: [-106, 18, 32],
     gateOverviewTarget: [-78.5, 10, 24],
-    step1Start: [-102, 0.25, 32],
+    step1Start: [-82, 0.25, 24],
     step1End: [-82, 0.25, 24],
     step2Waypoints: [
       [-82, 0.22, 24],
@@ -626,7 +626,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [-82, 22, 96],
     gateOverviewCamEnd: [-68, 18, 78],
     gateOverviewTarget: [-41.5, 8, 49],
-    step1Start: [-64, 0.25, 76],
+    step1Start: [-46, 0.25, 54],
     step1End: [-46, 0.25, 54],
     step2Waypoints: [
       [-46, 0.22, 54],
@@ -648,7 +648,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [118, 21, 44],
     gateOverviewCamEnd: [108, 17, 36],
     gateOverviewTarget: [88.7, 9, 28],
-    step1Start: [104, 0.25, 28],
+    step1Start: [92, 0.25, 28],
     step1End: [92, 0.25, 28],
     step2Waypoints: [
       [92, 0.22, 28],
@@ -676,7 +676,7 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     gateOverviewCamStart: [118, 21, -46],
     gateOverviewCamEnd: [108, 17, -36],
     gateOverviewTarget: [88.7, 9, -28],
-    step1Start: [104, 0.25, -26],
+    step1Start: [92, 0.25, -28],
     step1End: [92, 0.25, -28],
     step2Waypoints: [
       [92, 0.22, -28],
@@ -1175,20 +1175,20 @@ export const UMRAH_3D_TOUR_STOPS: TourStop3D[] = [
   {
     id: 'tour-ihram',
     stepNumber: 1,
-    phaseAr: '١. الإحرام والتوجه للحرم',
-    phaseEn: '1. Ihram & Arrival',
-    titleAr: '1. الإحرام والنية والوصول إلى ساحات الحرم',
-    titleEn: '1. Ihram, Intention & Arrival at the Sanctuary',
+    phaseAr: '١. الإحرام أمام باب الحرم',
+    phaseEn: '1. Ihram at the Haram Gate',
+    titleAr: '1. الإحرام والنية أمام باب المسجد الحرام',
+    titleEn: '1. Ihram & Intention at the Haram Gate',
     landmarkId: 'exterior-overview',
     ritualMode: 'arrival',
     overlay: 'none',
-    durationSec: 7,
-    tipAr: 'الإحرام من الميقات والتلبية وصولاً إلى الساحات؛ يظهر برج الساعة جنوباً وجبل عمر غرباً.',
-    tipEn: 'Enter Ihram at the Miqat reciting Talbiyah as you arrive at the Sanctuary plazas.',
+    durationSec: 5,
+    tipAr: 'البدء مباشرة من أمام باب الحرم المقابل للمعلم المختار مع النية والتلبية للدخول.',
+    tipEn: 'Begin directly in front of the selected landmark gate with Ihram intention and Talbiyah.',
     detailAr:
-      'ينوي المعتمر العمرة من الميقات قائلاً: «لَبَّيْكَ اللَّهُمَّ عُمْرَةً»، ويكثر من التلبية حتى يصل إلى المسجد الحرام خاشعاً مستعداً لبدء المناسك.',
+      'ينوي المعتمر العمرة من الميقات قائلاً: «لَبَّيْكَ اللَّهُمَّ عُمْرَةً»، ويقف أمام باب الحرم المقابل للمعلم المختار مُلبياً ومستعداً للدخول وبدء المناسك.',
     detailEn:
-      'Make intention for Umrah at the Miqat ("Labbayka Allahumma Umrah") and recite the Talbiyah until reaching Masjid al-Haram.',
+      'Make intention for Umrah at the Miqat ("Labbayka Allahumma Umrah") and begin reciting Talbiyah directly in front of the selected Haram gate before entering.',
     duaAr: '«لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لا شَرِيكَ لَكَ لَبَّيْكَ، إِنَّ الحَمْدَ وَالنِّعْمَةَ لَكَ وَالمُلْكَ، لا شَرِيكَ لَكَ»',
     duaEn: '"Here I am O Allah, here I am..."',
   },

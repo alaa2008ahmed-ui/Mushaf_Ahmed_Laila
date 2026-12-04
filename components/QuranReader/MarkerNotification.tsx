@@ -1,4 +1,5 @@
 import React, { FC } from 'react';
+import { resolveQuranModalPalette } from './modalThemeUtils';
 
 const MarkerNotification: FC<{isVisible: boolean, type: string, text: string, currentTheme?: any}> = ({isVisible, type, text, currentTheme}) => {
     if (!isVisible) return null;
@@ -12,12 +13,11 @@ const MarkerNotification: FC<{isVisible: boolean, type: string, text: string, cu
         }
     };
 
-    const isGoldTheme = currentTheme?.id === 'gold';
-    const isDeepBlack = currentTheme?.id === 'deep_black';
-    const bg = currentTheme?.modalBg || undefined;
-    const color = currentTheme?.modalText || undefined;
-    const iconBg = isGoldTheme ? '#B45309' : isDeepBlack ? '#ffffff' : (currentTheme?.accent || currentTheme?.headerBg || '#10b981');
-    const iconColor = isDeepBlack ? '#000000' : (currentTheme?.accentText || '#ffffff');
+    const p = resolveQuranModalPalette(currentTheme);
+    const bg = p.modalBg;
+    const color = p.modalText;
+    const iconBg = p.isDeepBlack ? '#ffffff' : p.selectedBg;
+    const iconColor = p.isDeepBlack ? '#000000' : p.selectedText;
 
     return (
         <div 

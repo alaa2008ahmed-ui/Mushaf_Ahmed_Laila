@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   createAbayaClothTextures,
+  createContactShadowTexture,
   createHairStrandTexture,
   createIhramClothTextures,
   createSkinPbrTextures,
@@ -31,6 +32,7 @@ export interface HeroCharacterAppearanceOptions {
   maleHeadgear?: MaleHeadgearStyle;
   femaleStyle?: FemaleOutfitStyle;
   facialHair?: MaleFacialHairStyle;
+  footwear?: FootwearStyle;
   showApron?: boolean;
   shortSleeves?: boolean;
 }
@@ -45,6 +47,7 @@ export interface CharacterTextureBundle {
   skinColorMap: THREE.CanvasTexture;
   skinRoughnessMap: THREE.CanvasTexture;
   hairBumpMap: THREE.CanvasTexture;
+  contactShadowMap: THREE.CanvasTexture;
 }
 
 export interface SalahCyclePose {
@@ -147,6 +150,7 @@ export interface HeroCharacterAnimationInput {
   maleHeadgear?: MaleHeadgearStyle;
   femaleStyle?: FemaleOutfitStyle;
   facialHair?: MaleFacialHairStyle;
+  footwear?: FootwearStyle;
   characterType?: HeroCharacterType;
   walkSpeedScale?: number;
 }
@@ -156,6 +160,7 @@ export interface HeroCharacterRig {
   bodyPivot: THREE.Group;
   beacon: THREE.Mesh;
   halo: THREE.Mesh;
+  shadow: THREE.Mesh;
   setAppearance: (
     type: HeroCharacterType,
     idtiba: boolean,
@@ -184,6 +189,8 @@ export interface HeroCharacterRigOptions {
   apronHex?: number;
   showApron?: boolean;
   facialHair?: MaleFacialHairStyle;
+  shadowGeo?: THREE.BufferGeometry;
+  shadowMat?: THREE.Material;
 }
 
 export interface CrowdCharacterGeometries {
@@ -227,6 +234,7 @@ export interface CrowdCharacterGeometries {
   wcSeatedCalfGeo: THREE.BufferGeometry;
   wcSeatedArmGeo: THREE.BufferGeometry;
   wcSeatedHandGeo: THREE.BufferGeometry;
+  cShadowGeo: THREE.BufferGeometry;
 }
 
 export interface LowDetailCrowdCharacterGeometries {
@@ -3077,7 +3085,35 @@ export function createHeroCharacterRig(
   heroHalo.visible = showIndicators;
   heroBeacon.visible = showIndicators;
 
-  root.add(heroHalo, heroBeacon);
+  const heroShadowGeo =
+    options?.shadowGeo ??
+    (() => {
+      const g = track(new THREE.PlaneGeometry(1, 1));
+      g.rotateX(-Math.PI / 2);
+      return g;
+    })();
+  const heroShadowMat =
+    options?.shadowMat ??
+    track(
+      new THREE.MeshBasicMaterial({
+        map: tex.contactShadowMap,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
+    );
+  const heroShadow = new THREE.Mesh(heroShadowGeo, heroShadowMat);
+  heroShadow.position.y = 0.015;
+  heroShadow.scale.set(0.76, 1, 0.78);
+  heroShadow.renderOrder = 2;
+  heroShadow.castShadow = false;
+  heroShadow.receiveShadow = false;
+
+  root.add(heroShadow, heroHalo, heroBeacon);
 
   // Disable dynamic shadow-map casting/receiving on every character part for peak mobile performance
   bodyPivot.traverse((obj) => {
@@ -3160,6 +3196,7 @@ export function createHeroCharacterRig(
   let lastAppMaleHeadgear: MaleHeadgearStyle | undefined = undefined;
   let lastAppFemaleStyle: FemaleOutfitStyle | undefined = undefined;
   let lastAppFacialHair: MaleFacialHairStyle = defaultFacialHair;
+  let lastAppFootwear: FootwearStyle | undefined = undefined;
   let lastAppShowApron: boolean | undefined = undefined;
   let lastAppShortSleeves = false;
 
@@ -3175,6 +3212,7 @@ export function createHeroCharacterRig(
     const resolvedMaleOutfit = appearanceOpts?.maleOutfit;
     const resolvedMaleHeadgear = appearanceOpts?.maleHeadgear;
     const resolvedFemaleStyle = appearanceOpts?.femaleStyle;
+    const resolvedFootwear = appearanceOpts?.footwear;
     const resolvedShowApron = appearanceOpts?.showApron;
     const resolvedShortSleeves = Boolean(appearanceOpts?.shortSleeves);
 
@@ -3189,6 +3227,7 @@ export function createHeroCharacterRig(
       lastAppMaleHeadgear === resolvedMaleHeadgear &&
       lastAppFemaleStyle === resolvedFemaleStyle &&
       lastAppFacialHair === resolvedFacialHair &&
+      lastAppFootwear === resolvedFootwear &&
       lastAppShowApron === resolvedShowApron &&
       lastAppShortSleeves === resolvedShortSleeves
     ) {
@@ -3205,6 +3244,7 @@ export function createHeroCharacterRig(
     lastAppMaleHeadgear = resolvedMaleHeadgear;
     lastAppFemaleStyle = resolvedFemaleStyle;
     lastAppFacialHair = resolvedFacialHair;
+    lastAppFootwear = resolvedFootwear;
     lastAppShowApron = resolvedShowApron;
     lastAppShortSleeves = resolvedShortSleeves;
 
@@ -3230,6 +3270,8 @@ export function createHeroCharacterRig(
       bodyPivot.scale.set(1, 1, 1);
       headGroup.scale.set(1, 1, 1);
     }
+    const shadowScale = isChild ? 0.68 : isFemale ? 0.94 : 1.0;
+    heroShadow.scale.set(0.76 * shadowScale, 1, 0.78 * shadowScale);
 
     if (isFemale) {
       const femaleStyle: FemaleOutfitStyle =
@@ -3405,9 +3447,9 @@ export function createHeroCharacterRig(
 
       if (useShemagh || useTaqiyah) {
         longHairMesh.visible = false;
-        shortHairMesh.material = hairMat;
+        shortHairMesh.material = hairShort ? shavedScalpMat : hairMat;
         shortHairMesh.scale.set(0.93, 0.91, 0.93);
-        shortHairMesh.visible = true;
+        shortHairMesh.visible = !hairShort;
       } else if (hairShort) {
         longHairMesh.visible = false;
         shortHairMesh.material = shavedScalpMat;
@@ -3444,7 +3486,9 @@ export function createHeroCharacterRig(
 
       // Footwear: strict barefoot inside Haram; outfit-matched outdoors
       let outdoorShoe: FootwearStyle = 'dress_shoe';
-      if (isThobe) outdoorShoe = 'sandal';
+      if (resolvedFootwear && resolvedFootwear !== 'barefoot') {
+        outdoorShoe = resolvedFootwear;
+      } else if (isThobe) outdoorShoe = 'sandal';
       else if (maleOutfit === 'tshirt_jeans' || maleOutfit === 'tracksuit') outdoorShoe = 'sneaker';
       applyHeroFootwear(isBarefoot ? 'barefoot' : outdoorShoe, false);
     } else {
@@ -3524,7 +3568,9 @@ export function createHeroCharacterRig(
         leg.trouserKnee.visible = false;
         leg.trouserCalf.visible = false;
       });
-      applyHeroFootwear(isBarefoot ? 'barefoot' : 'sandal', false);
+      const ihramOutdoorFootwear: FootwearStyle =
+        resolvedFootwear && resolvedFootwear !== 'barefoot' ? resolvedFootwear : 'sandal';
+      applyHeroFootwear(isBarefoot ? 'barefoot' : ihramOutdoorFootwear, false);
     }
   };
 
@@ -3877,6 +3923,24 @@ export function createHeroCharacterRig(
     heroArmL.elbowPivot.rotation.set(smooth.armL_ex, smooth.armL_ey, smooth.armL_ez);
     heroArmR.elbowPivot.rotation.set(smooth.armR_ex, smooth.armR_ey, smooth.armR_ez);
 
+    const shadowScale = isChild ? 0.68 : isFemale ? 0.94 : 1.0;
+    if (input.praying) {
+      const kneelWeight = THREE.MathUtils.clamp((smooth.legL_cx - 0.35) / 1.92, 0, 1);
+      const forwardBow = Math.max(0, Math.sin(THREE.MathUtils.clamp(smooth.spineRx, 0, Math.PI * 0.65)));
+      heroShadow.scale.set(
+        (0.76 + 0.08 * kneelWeight) * shadowScale,
+        1,
+        (0.78 + 0.10 * kneelWeight + 0.36 * forwardBow) * shadowScale
+      );
+      heroShadow.position.z = 0.14 * forwardBow * shadowScale;
+    } else if (input.crouching) {
+      heroShadow.scale.set(0.81 * shadowScale, 1, 0.89 * shadowScale);
+      heroShadow.position.z = 0.08 * shadowScale;
+    } else {
+      heroShadow.scale.set(0.76 * shadowScale, 1, 0.78 * shadowScale);
+      heroShadow.position.z = 0;
+    }
+
     if (showIndicators) {
       const waistDrop = Math.max(0, 0.92 - spineGroup.position.y);
       const spineDrop =
@@ -3896,6 +3960,7 @@ export function createHeroCharacterRig(
     bodyPivot,
     beacon: heroBeacon,
     halo: heroHalo,
+    shadow: heroShadow,
     setAppearance,
     updateAnimation,
   };
@@ -4103,6 +4168,9 @@ export function createCrowdCharacterGeometries(
   wcHand.translate(0, -0.37, 0);
   const wcSeatedHandGeo = track(wcHand);
 
+  const cShadowGeo = track(new THREE.PlaneGeometry(1, 1));
+  cShadowGeo.rotateX(-Math.PI / 2);
+
   return {
     cHeadGeo,
     cFaceScleraGeo,
@@ -4144,6 +4212,7 @@ export function createCrowdCharacterGeometries(
     wcSeatedCalfGeo,
     wcSeatedArmGeo,
     wcSeatedHandGeo,
+    cShadowGeo,
   };
 }
 
@@ -4414,6 +4483,7 @@ export function acquireSharedCharacterAssets(maxAniso: number): SharedCharacterA
     const abayaClothTex = createAbayaClothTextures(maxAniso);
     const skinPbrTex = createSkinPbrTextures(maxAniso);
     const hairStrandBumpTex = localTrack(createHairStrandTexture(maxAniso));
+    const contactShadowTex = localTrack(createContactShadowTexture(maxAniso));
     localTrack(ihramClothTex.colorMap);
     localTrack(ihramClothTex.bumpMap);
     localTrack(ihramClothTex.roughnessMap);
@@ -4433,6 +4503,7 @@ export function acquireSharedCharacterAssets(maxAniso: number): SharedCharacterA
       skinColorMap: skinPbrTex.colorMap,
       skinRoughnessMap: skinPbrTex.roughnessMap,
       hairBumpMap: hairStrandBumpTex,
+      contactShadowMap: contactShadowTex,
     };
 
     const crowdGeos = createCrowdCharacterGeometries(localTrack);

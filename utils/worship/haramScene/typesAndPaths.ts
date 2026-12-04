@@ -16,7 +16,14 @@ import type {
 import type { AdaptiveQualityState } from '../threePerformanceOptimizer';
 
 export type LightingPreset = 'day' | 'sunset' | 'night';
-export type { FemaleOutfitStyle, HeroCharacterType, MaleFacialHairStyle, MaleHeadgearStyle, MaleOutfitStyle };
+export type {
+  FemaleOutfitStyle,
+  FootwearStyle,
+  HeroCharacterType,
+  MaleFacialHairStyle,
+  MaleHeadgearStyle,
+  MaleOutfitStyle,
+};
 
 export const BARBER_CENTER_X = 70;
 export const BARBER_CENTER_Z = -130;
@@ -43,6 +50,7 @@ export interface TourHeroState {
   maleHeadgear?: MaleHeadgearStyle;
   femaleStyle?: FemaleOutfitStyle;
   facialHair?: MaleFacialHairStyle;
+  footwear?: FootwearStyle;
   characterType?: HeroCharacterType;
   walkSpeedScale?: number;
 }
@@ -95,6 +103,7 @@ export interface HaramSceneHandles {
     bodyRadius?: number,
     out?: THREE.Vector3
   ) => THREE.Vector3;
+  setTourCrowdFilter: (tourOnly: boolean) => void;
   update: (
     elapsed: number,
     tourPlaying?: boolean,

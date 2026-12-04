@@ -568,7 +568,22 @@ export function buildHajjMashairScenes(
   disposables.push({ dispose: sharedAssets.release });
   const { charTextures, crowdGeos, crowdLowGeos } = sharedAssets;
 
-  const heroRig: HeroCharacterRig = createHeroCharacterRig(track, charTextures, emissiveGoldMat);
+  const contactShadowMat = track(
+    new THREE.MeshBasicMaterial({
+      map: charTextures.contactShadowMap,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+
+  const heroRig: HeroCharacterRig = createHeroCharacterRig(track, charTextures, emissiveGoldMat, {
+    shadowGeo: crowdGeos.cShadowGeo,
+    shadowMat: contactShadowMat,
+  });
   heroRig.root.visible = true;
   heroRig.halo.visible = false;
   root.add(heroRig.root);
@@ -979,6 +994,14 @@ export function buildHajjMashairScenes(
       parent.add(im);
     });
 
+    const shadowInst = track(new THREE.InstancedMesh(crowdGeos.cShadowGeo, contactShadowMat, count));
+    shadowInst.userData.noCameraOcclusion = true;
+    shadowInst.frustumCulled = false;
+    shadowInst.castShadow = false;
+    shadowInst.receiveShadow = false;
+    shadowInst.renderOrder = 1;
+    parent.add(shadowInst);
+
     const _c = new THREE.Color();
     for (let i = 0; i < count; i++) {
       const tr = traits[i];
@@ -1137,10 +1160,13 @@ export function buildHajjMashairScenes(
     };
     const lodState = new Uint8Array(count).fill(255);
     const activeBucket = new Uint8Array(count);
+    const shadowActive = new Uint8Array(count);
     let hiCount = 0;
     let lowCount = 0;
+    let shadowCount = 0;
     let hiDirty = false;
     let lowDirty = false;
+    let shadowDirty = false;
     let crowdFrameCount = 0;
     const _crowdSphere = new THREE.Sphere(new THREE.Vector3(), 2.4);
 
@@ -1312,6 +1338,14 @@ export function buildHajjMashairScenes(
             hiDirty = true;
             lowDirty = true;
           }
+          if (shadowActive[i] || prevLod !== 2) {
+            zeroScale(shadowInst, i);
+            if (shadowActive[i]) {
+              shadowActive[i] = 0;
+              shadowCount--;
+            }
+            shadowDirty = true;
+          }
           activeBucket[i] = 0;
           lodState[i] = 2;
           continue;
@@ -1353,6 +1387,14 @@ export function buildHajjMashairScenes(
             clearList(lowInstList, i);
             hiDirty = true;
             lowDirty = true;
+          }
+          if (shadowActive[i] || prevLod !== 2) {
+            zeroScale(shadowInst, i);
+            if (shadowActive[i]) {
+              shadowActive[i] = 0;
+              shadowCount--;
+            }
+            shadowDirty = true;
           }
           activeBucket[i] = 0;
           lodState[i] = 2;
@@ -1448,6 +1490,12 @@ export function buildHajjMashairScenes(
         _pActiveTorso = activeTorso;
         _pActiveTraits = tr;
 
+        if (!shadowActive[i]) {
+          shadowActive[i] = 1;
+          shadowCount++;
+        }
+        shadowDirty = true;
+
         if (s.praying) {
           const cyc = ((t + s.phase * 26) % 26) / 26;
           const {
@@ -1460,6 +1508,7 @@ export function buildHajjMashairScenes(
           } = evaluateSalahCycle(cyc, _mashairSalahPose);
 
           if (kneelAmt < 0.45) {
+            place(shadowInst, 0, 0.018, 0.16 * rukuAmt, 0, 0, 0, 0.76, 1, 0.80 + 0.34 * rukuAmt);
             zeroScale(activeSeatedLower, i);
             zeroScale(activeAbaya, i);
             zeroScale(activeThobe, i);
@@ -1596,6 +1645,18 @@ export function buildHajjMashairScenes(
               place(activeHandR, -0.19, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
             }
           } else {
+            place(
+              shadowInst,
+              0,
+              0.018,
+              THREE.MathUtils.lerp(0.02, 0.14, sujoodAmt),
+              0,
+              0,
+              0,
+              0.84,
+              1,
+              THREE.MathUtils.lerp(0.88, 1.26, sujoodAmt)
+            );
             zeroScale(activeIzar, i);
             zeroScale(activeThobe, i);
             zeroScale(activeThobeLower, i);
@@ -1685,6 +1746,7 @@ export function buildHajjMashairScenes(
           continue;
         }
 
+        place(shadowInst, 0, 0.018, 0, 0, 0, 0, 0.74, 1, 0.78);
         zeroScale(activeSeatedLower, i);
         zeroScale(activeAbayaLower, i);
         zeroScale(activeThobeLower, i);
@@ -1817,8 +1879,14 @@ export function buildHajjMashairScenes(
         if (lowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
         if (curFrame === 0) im.computeBoundingSphere();
       }
+      const hasShadow = shadowCount > 0;
+      const wasShadowVis = shadowInst.visible;
+      shadowInst.visible = hasShadow;
+      if (shadowDirty && (hasShadow || wasShadowVis)) shadowInst.instanceMatrix.needsUpdate = true;
+      if (curFrame === 0) shadowInst.computeBoundingSphere();
       hiDirty = false;
       lowDirty = false;
+      shadowDirty = false;
     };
 
     writeAll(0);
@@ -1900,34 +1968,30 @@ export function buildHajjMashairScenes(
 
     // Pedestrian paved avenues with granite sidewalks merged into static batches
     const minaRoadAcc = new StaticMergeAccumulator();
-    const minaCurbAcc = new StaticMergeAccumulator();
     const aveRoadGeo = new THREE.BoxGeometry(9.5, 0.08, 230);
     const aveCurbGeo = new THREE.BoxGeometry(0.45, 0.14, 230);
     const crossRoadGeo = new THREE.BoxGeometry(200, 0.08, 7.5);
     const roadMergeMat = new THREE.Matrix4();
     [-28, 0, 28].forEach((ax) => {
       roadMergeMat.makeTranslation(ax, 0.04, 0);
-      minaRoadAcc.add(aveRoadGeo, roadMergeMat);
+      minaRoadAcc.addTransformedGeometry(aveRoadGeo, asphaltRoadMat, roadMergeMat);
       roadMergeMat.makeTranslation(ax - 5.0, 0.07, 0);
-      minaCurbAcc.add(aveCurbGeo, roadMergeMat);
+      minaRoadAcc.addTransformedGeometry(aveCurbGeo, curbStoneMat, roadMergeMat);
       roadMergeMat.makeTranslation(ax + 5.0, 0.07, 0);
-      minaCurbAcc.add(aveCurbGeo, roadMergeMat);
+      minaRoadAcc.addTransformedGeometry(aveCurbGeo, curbStoneMat, roadMergeMat);
     });
     [-45, 0, 45].forEach((az) => {
       roadMergeMat.makeTranslation(0, 0.04, az);
-      minaRoadAcc.add(crossRoadGeo, roadMergeMat);
+      minaRoadAcc.addTransformedGeometry(crossRoadGeo, asphaltRoadMat, roadMergeMat);
     });
     aveRoadGeo.dispose();
     aveCurbGeo.dispose();
     crossRoadGeo.dispose();
 
-    const mergedMinaRoadsGeo = track(minaRoadAcc.build());
-    const mergedMinaRoads = new THREE.Mesh(mergedMinaRoadsGeo, asphaltRoadMat);
-    mergedMinaRoads.userData.noCameraOcclusion = true;
-    const mergedMinaCurbsGeo = track(minaCurbAcc.build());
-    const mergedMinaCurbs = new THREE.Mesh(mergedMinaCurbsGeo, curbStoneMat);
-    mergedMinaCurbs.userData.noCameraOcclusion = true;
-    minaGroup.add(mergedMinaRoads, mergedMinaCurbs);
+    const minaRoadMeshes = minaRoadAcc.buildIntoGroup(minaGroup, track);
+    minaRoadMeshes.forEach((m) => {
+      m.userData.noCameraOcclusion = true;
+    });
 
     // Signature White Fireproof Tents of Mina (with arched doorways & roof finials)
     const tentPositions: Array<[number, number]> = [];

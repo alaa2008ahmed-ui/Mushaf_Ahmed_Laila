@@ -14,6 +14,7 @@ import {
   BookOpen,
   Menu,
   GitCompare,
+  ArrowLeftRight,
 } from "lucide-react";
 import {
   FONTS,
@@ -56,6 +57,8 @@ interface FloatingMenuProps {
   jumpToAyah?: (s: number, a: number, closeMenu?: boolean) => void;
   initialView?: string;
   onOpenMainGuide?: () => void;
+  currentAyah?: { s: number; a: number };
+  currentPageNumber?: number;
 }
 
 const ALL_SHORTCUTS = [
@@ -95,6 +98,8 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
   jumpToAyah,
   initialView = "main",
   onOpenMainGuide,
+  currentAyah,
+  currentPageNumber,
 }) => {
   const { translateMenuItem, language, isRTL } = useLanguage();
   const isEn = language === 'en';
@@ -209,7 +214,7 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
     setIsFloatingMenuOpen(false);
   };
 
-  const p = resolveQuranModalPalette(currentTheme);
+  const p = resolveQuranModalPalette(currentTheme, settings);
   const sidebarIconColor = p.headerAccent;
   const iconColor = p.headerAccent;
 
@@ -588,30 +593,68 @@ const FloatingMenu: React.FC<FloatingMenuProps> = ({
                       label="المصحف"
                       onClick={() =>
                         handleAction(() => {
+                          if (isLandscape) {
+                            onNavigate("quran", {
+                              from: page || "quran-landscape",
+                              readingMode: "mushaf",
+                              ...(currentAyah?.s ? { surah: currentAyah.s, ayah: currentAyah.a } : {}),
+                              ...(currentPageNumber ? { page: currentPageNumber } : {}),
+                              ...(isWirdMode ? { isWird: true } : {}),
+                            });
+                            return;
+                          }
                           setReadingMode("mushaf");
                         })
                       }
                       iconColor={sidebarIconColor}
-                      isActive={readingMode === "mushaf"}
+                      isActive={!isLandscape && readingMode === "mushaf"}
                       currentTheme={currentTheme}
                       isRTL={isRTL}
                     />
-                    {!isLandscape && (
-                      <MenuItem
-                        data-id="menu-item-madinah"
-                        icon={<BookOpen size={18} />}
-                        label="مصحف المدينة"
-                        onClick={() =>
-                          handleAction(() => {
-                            setReadingMode("madinah");
-                          })
-                        }
-                        iconColor={sidebarIconColor}
-                        isActive={readingMode === "madinah"}
-                        currentTheme={currentTheme}
-                        isRTL={isRTL}
-                      />
-                    )}
+                    <MenuItem
+                      data-id="menu-item-madinah"
+                      icon={<BookOpen size={18} />}
+                      label="مصحف المدينة"
+                      onClick={() =>
+                        handleAction(() => {
+                          if (isLandscape) {
+                            onNavigate("quran", {
+                              from: page || "quran-landscape",
+                              readingMode: "madinah",
+                              ...(currentAyah?.s ? { surah: currentAyah.s, ayah: currentAyah.a } : {}),
+                              ...(currentPageNumber ? { page: currentPageNumber } : {}),
+                              ...(isWirdMode ? { isWird: true } : {}),
+                            });
+                            return;
+                          }
+                          setReadingMode("madinah");
+                        })
+                      }
+                      iconColor={sidebarIconColor}
+                      isActive={!isLandscape && readingMode === "madinah"}
+                      currentTheme={currentTheme}
+                      isRTL={isRTL}
+                    />
+                    <MenuItem
+                      data-id="menu-item-landscape-mushaf"
+                      icon={<ArrowLeftRight size={18} />}
+                      label="المصحف العرضى"
+                      onClick={() =>
+                        handleAction(() => {
+                          if (page === "quran-landscape") return;
+                          onNavigate("quran-landscape", {
+                            from: page || "quran",
+                            ...(currentAyah?.s ? { surah: currentAyah.s, ayah: currentAyah.a } : {}),
+                            ...(currentPageNumber ? { page: currentPageNumber } : {}),
+                            ...(isWirdMode ? { isWird: true } : {}),
+                          });
+                        })
+                      }
+                      iconColor={sidebarIconColor}
+                      isActive={isLandscape}
+                      currentTheme={currentTheme}
+                      isRTL={isRTL}
+                    />
                   </>
                 ) : (
                   <>

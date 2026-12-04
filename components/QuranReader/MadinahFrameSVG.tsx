@@ -148,11 +148,20 @@ export const getMadinahThemePalette = (currentTheme?: any): MadinahThemePalette 
     }
 };
 
+export const getMadinahBarPalette = (currentTheme?: any): MadinahThemePalette => {
+    const palette = getMadinahThemePalette(currentTheme);
+    if (isDarkQuranTheme(currentTheme)) return palette;
+    return {
+        ...palette,
+        frameBg: '#ffffff',
+        cartoucheFill: '#ffffff',
+    };
+};
+
 export const MadinahShellSideFrames: React.FC<{ currentTheme?: any; frameDesign?: number }> = ({ currentTheme, frameDesign }) => {
     const uid = useId().replace(/:/g, '');
-    const palette = getMadinahThemePalette(currentTheme);
-    const isDark = isDarkQuranTheme(currentTheme);
-    const safeCoverBg = isDark ? palette.frameBg : '#ffffff';
+    const palette = getMadinahBarPalette(currentTheme);
+    const safeCoverBg = palette.frameBg;
     const design = normalizeMadinahFrameDesign(frameDesign);
     const vPatternId = `madinah-shell-v-pat-${uid}`;
     const topHPatternId = `madinah-shell-top-h-pat-${uid}`;
@@ -229,9 +238,8 @@ export const MushafPageFrameOverlay: React.FC<{ currentTheme?: any; frameDesign?
     frameDesign,
 }) => {
     const uid = useId().replace(/:/g, '');
-    const palette = getMadinahThemePalette(currentTheme);
-    const isDark = isDarkQuranTheme(currentTheme);
-    const safeCoverBg = isDark ? palette.frameBg : '#ffffff';
+    const palette = getMadinahBarPalette(currentTheme);
+    const safeCoverBg = palette.frameBg;
     const design = normalizeMadinahFrameDesign(frameDesign);
     const vPatternId = `mushaf-frame-v-pat-${uid}`;
     const hPatternId = `mushaf-frame-h-pat-${uid}`;
@@ -389,7 +397,7 @@ const MadinahFrameSVG: React.FC<MadinahFrameSVGProps> = ({
     const pageBg = isDark
         ? (!bgColor || isBgLight ? (currentTheme?.bg || '#000000') : bgColor)
         : (bgColor || '#ffffff');
-    const palette = getMadinahThemePalette(currentTheme);
+    const palette = getMadinahBarPalette(currentTheme);
     const design = normalizeMadinahFrameDesign(frameDesign);
 
     const hPatternId = `madinah-h-pat-${uid}`;
@@ -400,17 +408,19 @@ const MadinahFrameSVG: React.FC<MadinahFrameSVGProps> = ({
             style={{ backgroundColor: pageBg }}
             dir="rtl"
         >
-            {/* Bottom Ornamental SVG Border */}
-            <div className="madinah-edge madinah-edge-bottom pointer-events-none" aria-hidden="true">
-                <svg className="w-full h-full" preserveAspectRatio="none">
-                    <defs>
-                        <pattern id={hPatternId} width="36" height="16" patternUnits="userSpaceOnUse">
-                            <MadinahHorizontalPatternContent design={design} palette={palette} />
-                        </pattern>
-                    </defs>
-                    <rect width="100%" height="100%" fill={`url(#${hPatternId})`} />
-                </svg>
-            </div>
+            {/* Bottom Ornamental SVG Border (hidden in landscape mode) */}
+            {!isLandscape && (
+                <div className="madinah-edge madinah-edge-bottom pointer-events-none" aria-hidden="true">
+                    <svg className="w-full h-full" preserveAspectRatio="none">
+                        <defs>
+                            <pattern id={hPatternId} width="36" height="16" patternUnits="userSpaceOnUse">
+                                <MadinahHorizontalPatternContent design={design} palette={palette} />
+                            </pattern>
+                        </defs>
+                        <rect width="100%" height="100%" fill={`url(#${hPatternId})`} />
+                    </svg>
+                </div>
+            )}
 
             {/* Centered Interactive Page Number Medallion on Bottom Frame */}
             {pageNum !== undefined && (
@@ -506,7 +516,7 @@ const MadinahFrameSVG: React.FC<MadinahFrameSVGProps> = ({
                 className={`madinah-inner-stage ${innerStageClassName}`.trim()}
                 style={{
                     backgroundColor: pageBg,
-                    borderColor: palette.gold,
+                    borderColor: isLandscape ? 'transparent' : palette.gold,
                 }}
             >
                 {children}

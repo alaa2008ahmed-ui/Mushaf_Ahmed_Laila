@@ -46,6 +46,10 @@ export const useQuranReaderModesAndSession = ({
     isLandscapeRef.current = isLandscape;
     const prevOrientRef = useRef<'h' | 'v'>(initialLandscape ? 'h' : 'v');
 
+    useEffect(() => {
+        setIsLandscape(initialLandscape);
+    }, [initialLandscape]);
+
     const normalizeVisibleMode = useCallback((mode: ReadingMode | undefined, targetLang: string): ReadingMode => {
         if (targetLang === 'en') {
             if (mode === 'madinah' || mode === 'mushaf' || mode === 'bilingual' || mode === 'translation') return mode;

@@ -32,7 +32,7 @@ const AyahContextMenu: React.FC<AyahContextMenuProps> = ({
     const isEn = language === 'en';
     if (!isOpen) return null;
 
-    const p = resolveQuranModalPalette(currentTheme);
+    const p = resolveQuranModalPalette(currentTheme, tempSettings);
 
     return (
         <div className={`fixed inset-0 z-[1200] bg-black/55 flex items-center justify-center ${isLandscape ? 'p-2' : 'p-4'}`} onClick={() => {

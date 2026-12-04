@@ -187,6 +187,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
   let _prevP0nz = NaN;
   let _prevP0c = NaN;
   let _prevCutaway = -1;
+  let _prevTourCrowdOnly = false;
   let _prevMidDistSq = -1;
   let _prevDensityPct = -1;
   let _prevHeroX = NaN;
@@ -312,7 +313,18 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         ritualMode === 'zamzam' ||
         ritualMode === 'safa-dua' ||
         ritualMode === 'sai-7' ||
-        ritualMode === 'marwah-tahallul');
+        ritualMode === 'marwah-tahallul' ||
+        ritualMode === 'miqat' ||
+        ritualMode === 'makkah_reihram' ||
+        ritualMode === 'haram_tawaf_umrah' ||
+        ritualMode === 'haram_tawaf_qudum' ||
+        ritualMode === 'haram_tawaf_ifadah' ||
+        ritualMode === 'haram_tawaf_wada' ||
+        ritualMode === 'haram_maqam' ||
+        ritualMode === 'haram_zamzam' ||
+        ritualMode === 'haram_safa_approach' ||
+        ritualMode === 'haram_sai' ||
+        ritualMode === 'haram_tahallul_umrah');
     let showMasaOverhead = true;
     if (masaOverheadMeshes.length > 0) {
       const hideMasaOverhead =
@@ -321,6 +333,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
           (ritualMode === 'sai-7' ||
             ritualMode === 'safa-dua' ||
             ritualMode === 'marwah-tahallul' ||
+            ritualMode === 'haram_tahallul_umrah' ||
             ritualMode === 'zamzam' ||
             ritualMode === 'gate-entry'));
       showMasaOverhead = !hideMasaOverhead;
@@ -329,7 +342,8 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       }
     }
     barberOverheadGroup.visible =
-      ctx.roof.currentCutawayMode === 0 && !(isOverheadView && ritualMode === 'marwah-tahallul');
+      ctx.roof.currentCutawayMode === 0 &&
+      !(isOverheadView && (ritualMode === 'marwah-tahallul' || ritualMode === 'haram_tahallul_umrah'));
 
     // Distance + intensity culling on secondary PointLights
     const lightPadSq = 22;
@@ -354,9 +368,9 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     } else if (!hasCam) {
       barberInteriorLight.visible = true;
     } else {
-      const bx = barberShopGroup.position.x + barberInteriorLight.position.x;
-      const by = barberShopGroup.position.y + barberInteriorLight.position.y;
-      const bz = barberShopGroup.position.z + barberInteriorLight.position.z;
+      const bx = barberInteriorLight.position.x;
+      const by = barberInteriorLight.position.y;
+      const bz = barberInteriorLight.position.z;
       const maxR = (barberInteriorLight.distance > 0 ? barberInteriorLight.distance : 30) + lightPadSq;
       const dx = bx - camX;
       const dy = by - camY;
@@ -382,6 +396,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     const p0nz = p0 ? p0.normal.z : 0;
     const p0c = p0 ? p0.constant : 0;
     const cutawayNow = ctx.roof.currentCutawayMode;
+    const tourCrowdOnly = Boolean(ctx.crowd.tourCrowdOnly);
     const camOrFrustumChanged =
       !hasCam ||
       Math.abs(camX - _prevCamX) > 0.02 ||
@@ -393,6 +408,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     const viewChanged =
       camOrFrustumChanged ||
       cutawayNow !== _prevCutaway ||
+      tourCrowdOnly !== _prevTourCrowdOnly ||
       midDistSq !== _prevMidDistSq ||
       densityPct !== _prevDensityPct ||
       showMasaOverhead !== _lastShowMasaOverhead;
@@ -419,7 +435,15 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     for (let i = 0; i < totalWalkers; i++) {
       const seed = walkingSeeds[i];
       const cullKey = seed.parentSeedIndex >= 0 ? seed.parentSeedIndex : i;
-      if (densityPct < 100 && ((cullKey * 37 + 13) % 100) >= densityPct) {
+      const isTourExcludedWalker =
+        tourCrowdOnly &&
+        (seed.arena === 'plaza_walk' ||
+          (seed.arena === 'zamzam_drinker' &&
+            !(
+              Math.hypot(seed.baseX, seed.baseZ) < 42.5 ||
+              (seed.baseX > 58 && seed.baseX < 89 && Math.abs(seed.baseZ) < 82)
+            )));
+      if ((densityPct < 100 && ((cullKey * 37 + 13) % 100) >= densityPct) || isTourExcludedWalker) {
         walkerMovable[i] = 0;
         if (walkerLodState[i] !== 2) {
           writeWalkerParts(i, seed, -9999, -100, -9999, 0, 0, 0, false, 0, 2);
@@ -867,7 +891,9 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       for (let i = 0; i < totalSeated; i++) {
         const s = seatedSeeds[i];
         const seatCulled = densityPct < 100 && ((i * 41 + 7) % 100) >= densityPct;
-        let seatLod: 0 | 1 | 2 = seatCulled || (s.y > 5 && cutawayNow >= 2) ? 2 : 0;
+        const seatTourExcluded = tourCrowdOnly && Math.hypot(s.x, s.z) >= 42.5;
+        let seatLod: 0 | 1 | 2 =
+          seatCulled || seatTourExcluded || (s.y > 5 && cutawayNow >= 2) ? 2 : 0;
         let seatShowFace = true;
         if (seatLod !== 2 && hasFrustum) {
           _frustumSphere.center.set(s.x, s.y + 0.65, s.z);
@@ -984,6 +1010,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     for (let sIdx = 0; sIdx < totalSeated; sIdx++) {
       if (densityPct < 100 && ((sIdx * 41 + 7) % 100) >= densityPct) continue;
       const sw = seatedSeeds[sIdx];
+      if (tourCrowdOnly && Math.hypot(sw.x, sw.z) >= 42.5) continue;
       agentX[trackedCount] = sw.x;
       agentZ[trackedCount] = sw.z;
       agentR[trackedCount] = sw.kind === 'sleep' ? 0.85 : 0.48;
@@ -1294,6 +1321,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     _prevP0nz = p0nz;
     _prevP0c = p0c;
     _prevCutaway = cutawayNow;
+    _prevTourCrowdOnly = tourCrowdOnly;
     _prevMidDistSq = midDistSq;
     _prevDensityPct = densityPct;
     _prevHeroX = heroState.x;
@@ -1463,9 +1491,13 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       }
     }
 
-    if (barberShopGroup.visible) {
-      for (let b = 0; b < barberRigs.length; b++) {
-        const barber = barberRigs[b];
+    const showBarbers =
+      barberShopGroup.visible &&
+      (!tourCrowdOnly || ritualMode === 'marwah-tahallul' || ritualMode === 'haram_tahallul_umrah');
+    for (let b = 0; b < barberRigs.length; b++) {
+      const barber = barberRigs[b];
+      barber.rig.root.visible = showBarbers;
+      if (showBarbers) {
         _barberAnimInput.facialHair = b === 0 ? 'light_beard' : 'mustache';
         barber.rig.updateAnimation(
           _barberAnimInput,

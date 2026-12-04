@@ -68,6 +68,7 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     crowdLegLLowInst,
     crowdLegRLowInst,
     crowdLowInstList,
+    crowdShadowInst,
   } = ctx.crowd.walkInsts;
 
   const {
@@ -128,35 +129,42 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     seatLegLLowInst,
     seatLegRLowInst,
     seatedLowInstList,
+    seatShadowInst,
   } = ctx.crowd.seatInsts;
 
   const { walkerLodState, seatLodState, totalWalkers, totalSeated } = ctx.crowd;
 
   const walkerActiveBucket = new Uint8Array(totalWalkers);
+  const walkerShadowActive = new Uint8Array(totalWalkers);
   const walkerFaceActive = new Uint8Array(totalWalkers);
   const walkerCupActive = new Uint8Array(totalWalkers);
   const walkerCaneActive = new Uint8Array(totalWalkers);
   let walkHighCount = 0;
   let walkLowCount = 0;
+  let walkShadowCount = 0;
   let walkFaceCount = 0;
   let walkCupCount = 0;
   let walkCaneCount = 0;
   let walkHighDirty = false;
   let walkFaceDirty = false;
   let walkLowDirty = false;
+  let walkShadowDirty = false;
 
   const seatActiveBucket = new Uint8Array(totalSeated);
+  const seatShadowActive = new Uint8Array(totalSeated);
   const seatFaceActive = new Uint8Array(totalSeated);
   const seatMushafActive = new Uint8Array(totalSeated);
   const seatRehalActive = new Uint8Array(totalSeated);
   let seatHighCount = 0;
   let seatLowCount = 0;
+  let seatShadowCount = 0;
   let seatFaceCount = 0;
   let seatMushafCount = 0;
   let seatRehalCount = 0;
   let seatHighDirty = false;
   let seatFaceDirty = false;
   let seatLowDirty = false;
+  let seatShadowDirty = false;
 
   _dummy.position.set(0, -100, 0);
   _dummy.rotation.set(0, 0, 0);
@@ -354,6 +362,14 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         walkFaceDirty = true;
         walkLowDirty = true;
       }
+      if (walkerShadowActive[idx] || prevLod !== 2) {
+        (crowdShadowInst.instanceMatrix.array as Float32Array).set(_zeroEl, idx * 16);
+        if (walkerShadowActive[idx]) {
+          walkerShadowActive[idx] = 0;
+          walkShadowCount--;
+        }
+        walkShadowDirty = true;
+      }
       walkerActiveBucket[idx] = 0;
       walkerLodState[idx] = 2;
       return;
@@ -407,7 +423,29 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     _pScW = scW;
     _pScH = scH;
     _pBob = bob;
-    void groundSlopeZ;
+
+    const absSlopeZ = Math.abs(groundSlopeZ);
+    const slopeAng = groundSlopeZ === 0 ? 0 : Math.atan(groundSlopeZ);
+    const shadowRx = slopeAng === 0 ? 0 : -slopeAng * cosY;
+    const shadowRz = slopeAng === 0 ? 0 : -slopeAng * sinY;
+    writeFastMatrix(
+      crowdShadowInst,
+      idx,
+      wx,
+      wy + 0.016 + absSlopeZ * 0.14,
+      wz,
+      shadowRx,
+      0,
+      shadowRz,
+      0.74 * scW,
+      1,
+      0.78 * scW
+    );
+    if (!walkerShadowActive[idx]) {
+      walkerShadowActive[idx] = 1;
+      walkShadowCount++;
+    }
+    walkShadowDirty = true;
 
     const legSwing = seed.isFemale ? swing * 0.14 : swing;
     const armSwing = seed.isFemale ? swing * 0.35 : swing * 0.72;
@@ -877,6 +915,14 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         seatFaceDirty = true;
         seatLowDirty = true;
       }
+      if (seatShadowActive[idx] || prevLod !== 2) {
+        (seatShadowInst.instanceMatrix.array as Float32Array).set(_zeroEl, idx * 16);
+        if (seatShadowActive[idx]) {
+          seatShadowActive[idx] = 0;
+          seatShadowCount--;
+        }
+        seatShadowDirty = true;
+      }
       seatActiveBucket[idx] = 0;
       seatLodState[idx] = 2;
       return;
@@ -987,7 +1033,26 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     _sActiveTorsoInst = activeTorsoInst;
     _sActiveHijabInst = activeHijabInst;
 
+    if (!seatShadowActive[idx]) {
+      seatShadowActive[idx] = 1;
+      seatShadowCount++;
+    }
+    seatShadowDirty = true;
+
     if (s.kind === 'sleep') {
+      writeFastMatrix(
+        seatShadowInst,
+        idx,
+        _pWx - 0.28 * _pSinY * _pScW,
+        _pWy + 0.015,
+        _pWz - 0.28 * _pCosY * _pScW,
+        0,
+        0,
+        0,
+        0.84 * _pScW,
+        1,
+        1.58 * _pScW
+      );
       if (!isLow) {
         placeSeat(seatMushafCoverInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         placeSeat(seatMushafPagesInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -1057,6 +1122,19 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     }
 
     if (s.kind === 'sit') {
+      writeFastMatrix(
+        seatShadowInst,
+        idx,
+        _pWx + 0.03 * _pSinY * _pScW,
+        _pWy + 0.015,
+        _pWz + 0.03 * _pCosY * _pScW,
+        0,
+        0,
+        0,
+        0.86 * _pScW,
+        1,
+        0.88 * _pScW
+      );
       if (!isLow) {
         placeSeat(seatMushafCoverInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         placeSeat(seatMushafPagesInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -1116,6 +1194,21 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     }
 
     if (s.kind === 'quran') {
+      const shLz = s.hasRehal ? 0.12 : 0.06;
+      const shSz = s.hasRehal ? 1.04 : 0.92;
+      writeFastMatrix(
+        seatShadowInst,
+        idx,
+        _pWx + shLz * _pSinY * _pScW,
+        _pWy + 0.015,
+        _pWz + shLz * _pCosY * _pScW,
+        0,
+        0,
+        0,
+        0.86 * _pScW,
+        1,
+        shSz * _pScW
+      );
       const t = simTime * 1.45 + s.phase * Math.PI * 2;
       const swayRx = 0.14 + Math.sin(t) * 0.045;
       const swayRz = Math.sin(t * 0.65) * 0.03;
@@ -1220,6 +1313,21 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     const standActive = kneelAmt < 0.45;
 
     if (standActive) {
+      const shLz = 0.16 * rukuAmt;
+      const shSz = 0.80 + 0.34 * rukuAmt;
+      writeFastMatrix(
+        seatShadowInst,
+        idx,
+        _pWx + shLz * _pSinY * _pScW,
+        _pWy + 0.015,
+        _pWz + shLz * _pCosY * _pScW,
+        0,
+        0,
+        0,
+        0.76 * _pScW,
+        1,
+        shSz * _pScW
+      );
       placeSeat(activeLowerInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       placeSeat(activeAbayaInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       placeSeat(activeThobeInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -1305,6 +1413,21 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       if (!isLow) placeSeat(seatShortSleeveRInst, -sArmX, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, ss, ss * armSy, ss);
       placeSeat(activeHandRInst, -sArmX, shY, shZ, armRx - 0.04 * qiyamFold, 0, armRzR, 1, armSy, 1);
     } else {
+      const shLz = THREE.MathUtils.lerp(0.02, 0.14, sujoodAmt);
+      const shSz = THREE.MathUtils.lerp(0.88, 1.26, sujoodAmt);
+      writeFastMatrix(
+        seatShadowInst,
+        idx,
+        _pWx + shLz * _pSinY * _pScW,
+        _pWy + 0.015,
+        _pWz + shLz * _pCosY * _pScW,
+        0,
+        0,
+        0,
+        0.84 * _pScW,
+        1,
+        shSz * _pScW
+      );
       placeSeat(activeIzarInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       placeSeat(activeThobeInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       placeSeat(activeThobeLowerInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -1381,9 +1504,16 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       im.visible = hasLow;
       if (walkLowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
     }
+    const hasWalkShadow = walkShadowCount > 0;
+    const wasWalkShadowVis = crowdShadowInst.visible;
+    crowdShadowInst.visible = hasWalkShadow;
+    if (walkShadowDirty && (hasWalkShadow || wasWalkShadowVis)) {
+      crowdShadowInst.instanceMatrix.needsUpdate = true;
+    }
     walkHighDirty = false;
     walkFaceDirty = false;
     walkLowDirty = false;
+    walkShadowDirty = false;
   };
 
   const flushSeatedUpdates = () => {
@@ -1423,9 +1553,16 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       im.visible = hasLow;
       if (seatLowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
     }
+    const hasSeatShadow = seatShadowCount > 0;
+    const wasSeatShadowVis = seatShadowInst.visible;
+    seatShadowInst.visible = hasSeatShadow;
+    if (seatShadowDirty && (hasSeatShadow || wasSeatShadowVis)) {
+      seatShadowInst.instanceMatrix.needsUpdate = true;
+    }
     seatHighDirty = false;
     seatFaceDirty = false;
     seatLowDirty = false;
+    seatShadowDirty = false;
   };
 
   ctx.crowd.writeWalkerParts = writeWalkerParts;

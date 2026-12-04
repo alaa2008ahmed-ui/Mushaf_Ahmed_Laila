@@ -532,35 +532,17 @@ export interface ShareStudioPalette {
 }
 
 export function buildShareStudioPalette(currentTheme: any, isFlatMadinah: boolean): ShareStudioPalette {
-    const madinahPalette = isFlatMadinah ? resolveQuranModalPalette(currentTheme) : null;
-    const isDark = isDarkQuranTheme(currentTheme);
-    const isDeepBlack = currentTheme?.id === 'deep_black';
-    const rawAccent = isDeepBlack ? '#D97706' : (currentTheme?.accent || '#D97706');
-    const accentBg = isFlatMadinah && madinahPalette
-        ? madinahPalette.selectedBg
-        : (currentTheme?.id === 'gold' ? '#D97706' : rawAccent);
+    const modalPalette = resolveQuranModalPalette(currentTheme);
+    const isDark = modalPalette.isDark;
+    const accentBg = modalPalette.selectedBg;
     const accentLip = isDark ? '#050507' : 'rgba(15, 23, 42, 0.28)';
-    const accentText = isFlatMadinah && madinahPalette
-        ? madinahPalette.selectedText
-        : (isDeepBlack ? '#000000' : '#FFFFFF');
-    const studioBg = isFlatMadinah && madinahPalette
-        ? madinahPalette.modalBg
-        : (isDark ? (currentTheme?.bg || '#09090B') : '#F8FAFC');
-    const surfaceBg = isFlatMadinah && madinahPalette
-        ? madinahPalette.cardBg
-        : (isDark ? (currentTheme?.cardBg || '#141418') : '#FFFFFF');
-    const trackBg = isFlatMadinah && madinahPalette
-        ? madinahPalette.subtleBg
-        : (isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)');
-    const dividerColor = isFlatMadinah
-        ? 'var(--madinah-menu-border-subtle, rgba(180, 83, 9, 0.28))'
-        : (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.07)');
-    const textPrimary = isFlatMadinah && madinahPalette
-        ? madinahPalette.cardText
-        : (isDark ? '#FFFFFF' : '#0F172A');
-    const textMuted = isFlatMadinah && madinahPalette
-        ? madinahPalette.mutedText
-        : (isDark ? 'rgba(255, 255, 255, 0.65)' : 'rgba(15, 23, 42, 0.58)');
+    const accentText = modalPalette.selectedText;
+    const studioBg = modalPalette.modalBg;
+    const surfaceBg = modalPalette.cardBg;
+    const trackBg = modalPalette.subtleBg;
+    const dividerColor = isDark ? 'rgba(255, 255, 255, 0.14)' : `${modalPalette.headerAccent}33`;
+    const textPrimary = modalPalette.cardText;
+    const textMuted = modalPalette.mutedText;
 
     const flatNeutralBorder = isFlatMadinah
         ? '1.5px solid var(--madinah-menu-border-subtle, rgba(180, 83, 9, 0.28))'
