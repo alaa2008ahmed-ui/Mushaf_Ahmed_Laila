@@ -50,7 +50,7 @@ export interface TourHeroState {
 export interface HaramSceneHandles {
   root: THREE.Group;
   roofMeshes: THREE.Mesh[];
-  roofMaterials: THREE.MeshStandardMaterial[];
+  roofMaterials: THREE.Material[];
   gateHitboxes: THREE.Mesh[];
   gateHighlightRing: THREE.Mesh;
   pathGroup: THREE.Group;
@@ -104,7 +104,8 @@ export interface HaramSceneHandles {
     isOverheadView?: boolean,
     ritualProgress?: number,
     cameraPos?: THREE.Vector3,
-    qualityState?: AdaptiveQualityState
+    qualityState?: AdaptiveQualityState,
+    frustum?: THREE.Frustum
   ) => void;
   dispose: () => void;
 }
@@ -225,7 +226,6 @@ export interface WheelchairAgent {
   attendantLegR?: THREE.Mesh;
   armL: THREE.Mesh;
   armR: THREE.Mesh;
-  contactShadow?: THREE.Mesh;
   wheelAngle: number;
 }
 
@@ -235,7 +235,6 @@ export interface ElectricCartAgent {
   speed: number;
   group: THREE.Group;
   wheels: THREE.Group[];
-  contactShadow?: THREE.Mesh;
   wheelAngle: number;
 }
 

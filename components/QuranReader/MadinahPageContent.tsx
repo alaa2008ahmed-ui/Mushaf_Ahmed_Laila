@@ -79,7 +79,11 @@ const MadinahSurahBanner: React.FC<{
     frameDesign?: number;
 }> = React.memo(({ surahNumber, currentTheme, rowHeightPx, frameDesign }) => {
     const uid = useId().replace(/:/g, '');
-    const themePalette = getMadinahThemePalette(currentTheme);
+    const rawThemePalette = getMadinahThemePalette(currentTheme);
+    const isDark = isDarkQuranTheme(currentTheme);
+    const themePalette = isDark
+        ? rawThemePalette
+        : { ...rawThemePalette, frameBg: '#ffffff', cartoucheFill: '#ffffff' };
     const design = normalizeMadinahFrameDesign(frameDesign);
 
     const palette = {
@@ -511,7 +515,11 @@ const MadinahOpeningTazhib: React.FC<{
         return null;
     }
 
-    const palette = getMadinahThemePalette(currentTheme);
+    const rawPalette = getMadinahThemePalette(currentTheme);
+    const isDarkOpening = isDarkQuranTheme(currentTheme);
+    const palette = isDarkOpening
+        ? rawPalette
+        : { ...rawPalette, frameBg: '#ffffff', cartoucheFill: '#ffffff' };
     const design = normalizeMadinahFrameDesign(frameDesign);
     const botClipId = `madinah-tazhib-bot-clip-${uid}`;
     const topClipId = `madinah-tazhib-top-clip-${uid}`;

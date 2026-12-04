@@ -141,17 +141,17 @@ export function createMakkahMinaretBuilder(ctx: HaramArchContext) {
       const baseW = 3.6;
       const baseH = 16.4;
       acc.addPart(unitBox, warmGraniteMat, 0, 1.1, 0, 0, 0, 0, baseW + 0.45, 2.2, baseW + 0.45);
-      acc.addPart(unitBox, stoneMat, 0, baseH / 2, 0, 0, 0, 0, baseW, baseH, baseW, !isSoftwareGl);
+      acc.addPart(unitBox, stoneMat, 0, baseH / 2, 0, 0, 0, 0, baseW, baseH, baseW, false);
       acc.addPart(unitBox, mashrabiyaMat, 0, 8.8, 0, 0, 0, 0, baseW + 0.12, 9.8, 1.65);
       acc.addPart(unitBox, mashrabiyaMat, 0, 8.8, 0, 0, 0, 0, 1.65, 9.8, baseW + 0.12);
       acc.addPart(unitBox, whiteMarbleMat, 0, baseH + 0.38, 0, 0, 0, 0, baseW + 0.46, 0.78, baseW + 0.46);
       acc.addPart(unitBox, goldMat, 0, baseH + 0.88, 0, 0, 0, 0, baseW + 0.52, 0.28, baseW + 0.52);
 
-      acc.addPart(unitOct, stoneMat, 0, 24.4, 0, 0, 0, 0, 1.65, 15.2, 1.65, !isSoftwareGl);
+      acc.addPart(unitOct, stoneMat, 0, 24.4, 0, 0, 0, 0, 1.65, 15.2, 1.65, false);
       acc.addPart(unitOct, mashrabiyaMat, 0, 24.4, 0, 0, 0, 0, 1.7, 10.6, 1.7);
       addBalcony(32.1, 2.15, 1.4);
 
-      acc.addPart(unitDodec, stoneMat, 0, 38.9, 0, 0, 0, 0, 1.35, 12.6, 1.35, !isSoftwareGl);
+      acc.addPart(unitDodec, stoneMat, 0, 38.9, 0, 0, 0, 0, 1.35, 12.6, 1.35, false);
       acc.addPart(unitCollar, goldMat, 0, 39.4, 0, Math.PI / 2, 0, 0, 1.42, 1.42, 0.9);
       addBalcony(45.2, 1.82, 1.2);
 
@@ -164,17 +164,17 @@ export function createMakkahMinaretBuilder(ctx: HaramArchContext) {
       const baseW = 2.8;
       const baseH = 13.0;
       acc.addPart(unitBox, warmGraniteMat, 0, 0.9, 0, 0, 0, 0, baseW + 0.36, 1.8, baseW + 0.36);
-      acc.addPart(unitBox, stoneMat, 0, baseH / 2, 0, 0, 0, 0, baseW, baseH, baseW, !isSoftwareGl);
+      acc.addPart(unitBox, stoneMat, 0, baseH / 2, 0, 0, 0, 0, baseW, baseH, baseW, false);
       acc.addPart(unitBox, mashrabiyaMat, 0, 7.0, 0, 0, 0, 0, baseW + 0.1, 7.6, 1.25);
       acc.addPart(unitBox, mashrabiyaMat, 0, 7.0, 0, 0, 0, 0, 1.25, 7.6, baseW + 0.1);
       acc.addPart(unitBox, whiteMarbleMat, 0, baseH + 0.31, 0, 0, 0, 0, baseW + 0.38, 0.62, baseW + 0.38);
       acc.addPart(unitBox, goldMat, 0, baseH + 0.72, 0, 0, 0, 0, baseW + 0.44, 0.22, baseW + 0.44);
 
-      acc.addPart(unitOct, stoneMat, 0, 19.2, 0, 0, 0, 0, 1.32, 12.0, 1.32, !isSoftwareGl);
+      acc.addPart(unitOct, stoneMat, 0, 19.2, 0, 0, 0, 0, 1.32, 12.0, 1.32, false);
       acc.addPart(unitOct, mashrabiyaMat, 0, 19.3, 0, 0, 0, 0, 1.36, 8.0, 1.36);
       addBalcony(25.2, 1.72, 1.12);
 
-      acc.addPart(unitDodec, stoneMat, 0, 30.2, 0, 0, 0, 0, 1.02, 9.2, 1.02, !isSoftwareGl);
+      acc.addPart(unitDodec, stoneMat, 0, 30.2, 0, 0, 0, 0, 1.02, 9.2, 1.02, false);
       acc.addPart(unitCollar, goldMat, 0, 30.5, 0, Math.PI / 2, 0, 0, 1.08, 1.08, 0.75);
       addBalcony(34.8, 1.4, 0.92);
       addLanternPavilion(35.2, 4.5, 0.96);
@@ -184,7 +184,7 @@ export function createMakkahMinaretBuilder(ctx: HaramArchContext) {
       const baseW = 2.0;
       const baseH = 11.4;
       acc.addPart(unitBox, warmGraniteMat, 0, 0.7, 0, 0, 0, 0, baseW + 0.26, 1.4, baseW + 0.26);
-      acc.addPart(unitBox, stoneMat, 0, baseH / 2, 0, 0, 0, 0, baseW, baseH, baseW, !isSoftwareGl);
+      acc.addPart(unitBox, stoneMat, 0, baseH / 2, 0, 0, 0, 0, baseW, baseH, baseW, false);
       acc.addPart(unitArchCrown, goldMat, 0, 8.8, baseW * 0.51, 0, 0, 0, 0.95, 0.95, 0.95);
       acc.addPart(unitBox, whiteMarbleMat, 0, baseH + 0.22, 0, 0, 0, 0, baseW + 0.28, 0.5, baseW + 0.28);
 
@@ -229,7 +229,7 @@ export function createMakkahMinaretBuilder(ctx: HaramArchContext) {
     for (let i = 0; i < blueprint.length; i++) {
       const part = blueprint[i];
       const mesh = new THREE.Mesh(part.geo, part.material);
-      mesh.castShadow = part.castShadow;
+      mesh.castShadow = false;
       g.add(mesh);
     }
     g.scale.set(1, heightMult, 1);

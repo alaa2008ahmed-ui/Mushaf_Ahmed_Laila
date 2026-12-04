@@ -89,6 +89,15 @@
     z-index: 44;
 }
 
+.madinah-shell-bottom-safe-cover {
+    position: absolute;
+    bottom: 0;
+    left: var(--logical-safe-left, 0px);
+    right: var(--logical-safe-right, 0px);
+    height: var(--logical-safe-bottom, 0px);
+    z-index: 44;
+}
+
 .madinah-shell-edge-top {
     position: absolute;
     top: var(--logical-safe-top, 0px);
@@ -725,18 +734,22 @@
     border-right: none !important;
 }
 
+#app-container.quran-reader-container:not(.madinah-mode):not(.landscape-mode):not(.is-transparent-mode) #header {
+    position: relative;
+}
+
 #app-container.quran-reader-container:not(.madinah-mode):not(.landscape-mode) #header {
-    height: calc(52px + var(--logical-safe-top, 0px)) !important;
+    height: calc(56px + var(--logical-safe-top, 0px)) !important;
     padding-top: calc(var(--logical-safe-top, 0px) + 4px) !important;
-    padding-bottom: 4px !important;
+    padding-bottom: 8px !important;
     padding-left: calc(var(--logical-safe-left, 0px) + 8px) !important;
     padding-right: calc(var(--logical-safe-right, 0px) + 8px) !important;
 }
 
 #app-container.quran-reader-container:not(.madinah-mode).landscape-mode #header {
-    height: calc(40px + var(--logical-safe-top, 0px)) !important;
-    padding-top: calc(var(--logical-safe-top, 0px) + 4px) !important;
-    padding-bottom: 4px !important;
+    height: calc(44px + var(--logical-safe-top, 0px)) !important;
+    padding-top: calc(var(--logical-safe-top, 0px) + 3px) !important;
+    padding-bottom: 7px !important;
     padding-left: calc(var(--logical-safe-left, 0px) + 8px) !important;
     padding-right: calc(var(--logical-safe-right, 0px) + 8px) !important;
 }
@@ -751,20 +764,60 @@
     border-right: none !important;
 }
 
+#app-container.quran-reader-container:not(.madinah-mode):not(.landscape-mode):not(.is-transparent-mode) #bottom-bar {
+    position: relative;
+}
+
 #app-container.quran-reader-container:not(.madinah-mode):not(.landscape-mode) #bottom-bar {
-    height: calc(52px + var(--logical-safe-bottom, 0px)) !important;
-    padding-top: 4px !important;
+    height: calc(56px + var(--logical-safe-bottom, 0px)) !important;
+    padding-top: 8px !important;
     padding-bottom: calc(var(--logical-safe-bottom, 0px) + 4px) !important;
     padding-left: calc(var(--logical-safe-left, 0px) + 8px) !important;
     padding-right: calc(var(--logical-safe-right, 0px) + 8px) !important;
 }
 
 #app-container.quran-reader-container:not(.madinah-mode).landscape-mode #bottom-bar {
-    height: calc(40px + var(--logical-safe-bottom, 0px)) !important;
-    padding-top: 4px !important;
-    padding-bottom: calc(var(--logical-safe-bottom, 0px) + 4px) !important;
+    height: calc(44px + var(--logical-safe-bottom, 0px)) !important;
+    padding-top: 7px !important;
+    padding-bottom: calc(var(--logical-safe-bottom, 0px) + 3px) !important;
     padding-left: calc(var(--logical-safe-left, 0px) + 8px) !important;
     padding-right: calc(var(--logical-safe-right, 0px) + 8px) !important;
+}
+
+/* Ornamental thin trim strip along inner edge of #header and #bottom-bar */
+#app-container.quran-reader-container .madinah-toolbar-trim-strip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 6px;
+    z-index: 5;
+    overflow: hidden;
+}
+
+#app-container.quran-reader-container .madinah-toolbar-trim-bottom {
+    bottom: 0;
+}
+
+#app-container.quran-reader-container .madinah-toolbar-trim-top {
+    top: 0;
+}
+
+#app-container.quran-reader-container .madinah-toolbar-trim-inner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 8px;
+    transform-origin: left top;
+    transform: scaleY(0.75);
+}
+
+#app-container.quran-reader-container.landscape-mode .madinah-toolbar-trim-strip {
+    height: 5px;
+}
+
+#app-container.quran-reader-container.landscape-mode .madinah-toolbar-trim-inner {
+    transform: scaleY(0.625);
 }
 
 #app-container.quran-reader-container #header .top-bar-text-button,

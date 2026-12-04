@@ -21,7 +21,7 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     root,
     track,
     maxAniso,
-    isSoftwareGl,
+    isSoftwareGl: _isSoftwareGl,
     dummy: _dummy,
     textures: { safaPlaqueTex, marwahPlaqueTex },
     mats: {
@@ -143,7 +143,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     masaFloorMat
   );
   masaFloor.position.set(masaX, 0, 0);
-  masaFloor.receiveShadow = !isSoftwareGl;
   masaFloor.userData.ignoreCameraOcclusion = true;
   masaGroup.add(masaFloor);
 
@@ -614,7 +613,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     masaFloorMat
   );
   masaUpperFloor.position.set(masaX, 7.18, 0);
-  masaUpperFloor.receiveShadow = !isSoftwareGl;
   masaUpperFloor.userData.ignoreCameraOcclusion = true;
   masaOverheadMeshes.push(masaUpperFloor);
   masaGroup.add(masaUpperFloor);
@@ -665,8 +663,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     roofMatAccent
   );
   masaRoof.position.set(masaX, masaRoofY + 0.55, 0);
-  masaRoof.castShadow = !isSoftwareGl;
-  masaRoof.receiveShadow = !isSoftwareGl;
   upperRoofMeshes.push(masaRoof);
   roofMeshes.push(masaRoof);
   masaOverheadMeshes.push(masaRoof);
@@ -688,7 +684,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     whiteMarbleMat
   );
   masaRidgePlinth.position.set(masaX, masaRoofY + 1.42, 0);
-  masaRidgePlinth.castShadow = !isSoftwareGl;
   const masaRidgeMonitor = new THREE.Mesh(
     track(new THREE.BoxGeometry(5.6, 0.42, 104)),
     roofMatStandard
@@ -709,8 +704,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
       stoneMat
     );
     bayBody.position.set(masaX + masaW / 2 + 1.9, (masaRoofY + 0.4) / 2, bz);
-    bayBody.castShadow = !isSoftwareGl;
-    bayBody.receiveShadow = !isSoftwareGl;
     const bayCornice = new THREE.Mesh(
       track(new THREE.BoxGeometry(4.7, 0.55, 8.0)),
       whiteMarbleMat
@@ -912,7 +905,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
       return geo;
     };
     const rockPlateau = new THREE.Mesh(track(buildWalkableRockPlateauGeo()), rockMat);
-    rockPlateau.receiveShadow = !isSoftwareGl;
     rockPlateau.userData.ignoreCameraOcclusion = true;
 
     const rock1 = new THREE.Mesh(track(new THREE.DodecahedronGeometry(3.2, 1)), rockMat);
@@ -983,9 +975,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
       sideSegments: isSafa ? 24 : 8,
     });
     rotunda.position.set(0, masaRoofY + 0.95, isSafa ? -0.5 : -0.5);
-    rotunda.traverse((c) => {
-      if ((c as THREE.Mesh).isMesh) c.castShadow = !isSoftwareGl;
-    });
 
     const mountChand = new THREE.Mesh(track(new THREE.TorusGeometry(2.1, 0.16, 6, 18)), goldMat);
     mountChand.rotation.x = Math.PI / 2;
@@ -1013,7 +1002,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
         roofMatAccent
       );
       apseRoof.position.set(0, masaRoofY + 0.55, 8.2);
-      apseRoof.castShadow = !isSoftwareGl;
       masaOverheadMeshes.push(apseRoof);
       g.add(apseRoof);
 
@@ -1024,7 +1012,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
           stoneMat
         );
         apseWall.position.set(0, masaRoofY / 2, 8.2);
-        apseWall.castShadow = !isSoftwareGl;
         g.add(apseWall);
       });
     } else {
@@ -1035,7 +1022,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
           stoneMat
         );
         vestWing.position.set(vx, masaRoofY / 2, -13.8);
-        vestWing.castShadow = !isSoftwareGl;
         const vestCornice = new THREE.Mesh(
           track(new THREE.BoxGeometry(9.1, 0.55, 6.5)),
           whiteMarbleMat
@@ -1048,7 +1034,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
         roofMatAccent
       );
       vestRoof.position.set(0, masaRoofY + 0.55, -13.8);
-      vestRoof.castShadow = !isSoftwareGl;
       masaOverheadMeshes.push(vestRoof);
       g.add(vestRoof);
     }
@@ -1071,8 +1056,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
   neLinkRoofGeo.rotateX(-Math.PI / 2);
   const neLinkRoof = new THREE.Mesh(neLinkRoofGeo, roofMatAccent);
   neLinkRoof.position.y = 13.6;
-  neLinkRoof.castShadow = !isSoftwareGl;
-  neLinkRoof.receiveShadow = !isSoftwareGl;
   upperRoofMeshes.push(neLinkRoof);
   roofMeshes.push(neLinkRoof);
   masaGroup.add(neLinkRoof);
@@ -1099,13 +1082,11 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
   expInnerFloorGeo.rotateX(-Math.PI / 2);
   const expInnerFloor = new THREE.Mesh(expInnerFloorGeo, carpetMat);
   expInnerFloor.position.y = 0.08;
-  expInnerFloor.receiveShadow = !isSoftwareGl;
   expInnerFloor.userData.ignoreCameraOcclusion = true;
   expGroup.add(expInnerFloor);
 
   const expCentralAisle = new THREE.Mesh(track(new THREE.BoxGeometry(11.0, 0.05, 96)), matafMat);
   expCentralAisle.position.set(0, 0.17, -107.5);
-  expCentralAisle.receiveShadow = !isSoftwareGl;
   expCentralAisle.userData.ignoreCameraOcclusion = true;
   expGroup.add(expCentralAisle);
 
@@ -1115,7 +1096,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     plazaMat
   );
   forecourtFloor.position.set(-12, 0.02, -118);
-  forecourtFloor.receiveShadow = !isSoftwareGl;
   forecourtFloor.userData.ignoreCameraOcclusion = true;
   expGroup.add(forecourtFloor);
 
@@ -1167,8 +1147,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
       stoneMat
     );
     brDeck.position.set(bx, 7.25, -117.5);
-    brDeck.castShadow = !isSoftwareGl;
-    brDeck.receiveShadow = !isSoftwareGl;
 
     [-2.5, 2.5].forEach((sideX) => {
       const brSideWall = new THREE.Mesh(
@@ -1176,7 +1154,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
         stoneMat
       );
       brSideWall.position.set(bx + sideX, 11.1, -117.5);
-      brSideWall.castShadow = !isSoftwareGl;
 
       const brScreen = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.62, 4.2, 29.0)),
@@ -1192,8 +1169,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
       roofMatAccent
     );
     brRoof.position.set(bx, expH - 0.1, -117.5);
-    brRoof.castShadow = !isSoftwareGl;
-    brRoof.receiveShadow = !isSoftwareGl;
 
     const brCopingL = new THREE.Mesh(track(new THREE.BoxGeometry(0.45, 0.75, 32.8)), whiteMarbleMat);
     brCopingL.position.set(bx - 2.75, expH + 0.75, -117.5);
@@ -1240,7 +1215,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
   crescentFloorGeo.rotateX(-Math.PI / 2);
   const crescentFloor = new THREE.Mesh(crescentFloorGeo, carpetMat);
   crescentFloor.position.y = 0.08;
-  crescentFloor.receiveShadow = !isSoftwareGl;
   crescentFloor.userData.ignoreCameraOcclusion = true;
   expGroup.add(crescentFloor);
 
@@ -1281,8 +1255,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
   crescentRoofGeo.rotateX(-Math.PI / 2);
   const crescentRoof = new THREE.Mesh(crescentRoofGeo, roofMatAccent);
   crescentRoof.position.y = expH - 0.55;
-  crescentRoof.castShadow = !isSoftwareGl;
-  crescentRoof.receiveShadow = !isSoftwareGl;
   upperRoofMeshes.push(crescentRoof);
   roofMeshes.push(crescentRoof);
   expGroup.add(crescentRoof);
@@ -1397,13 +1369,9 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
   expInnerRoofGeo.rotateX(-Math.PI / 2);
   const expInnerRoof = new THREE.Mesh(expInnerRoofGeo, roofMatStandard);
   expInnerRoof.position.y = expH - 0.55;
-  expInnerRoof.castShadow = !isSoftwareGl;
-  expInnerRoof.receiveShadow = !isSoftwareGl;
 
   const expCentralNaveRoof = new THREE.Mesh(track(new THREE.BoxGeometry(34, 1.2, 42.2)), roofMatAccent);
   expCentralNaveRoof.position.set(0, expH + 0.65, -81);
-  expCentralNaveRoof.castShadow = !isSoftwareGl;
-  expCentralNaveRoof.receiveShadow = !isSoftwareGl;
   const expCentralCornice = new THREE.Mesh(track(new THREE.BoxGeometry(34.8, 0.42, 42.8)), whiteMarbleMat);
   expCentralCornice.position.set(0, expH + 1.35, -81);
   upperRoofMeshes.push(expInnerRoof, expCentralNaveRoof, expCentralCornice);
@@ -1418,9 +1386,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     sideSegments: 8,
   });
   expMainDome.position.set(0, expH + 1.25, -82);
-  expMainDome.traverse((c) => {
-    if ((c as THREE.Mesh).isMesh) c.castShadow = !isSoftwareGl;
-  });
   const expMainChand = new THREE.Mesh(track(new THREE.TorusGeometry(3.4, 0.22, 8, 22)), goldMat);
   expMainChand.rotation.x = Math.PI / 2;
   expMainChand.position.set(0, expH - 2.6, -82);
@@ -1434,9 +1399,6 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
       sideSegments: 16,
     });
     pairDome.position.set(dx, expH + 0.9, -82);
-    pairDome.traverse((c) => {
-      if ((c as THREE.Mesh).isMesh) c.castShadow = !isSoftwareGl;
-    });
     upperRoofMeshes.push(pairDome);
     expGroup.add(pairDome);
   });

@@ -89,8 +89,9 @@ const SurahHeader: React.FC<SurahHeaderProps> = ({
     };
 
     const resolvedDesign = normalizeIslamicSurahDesign(design);
-    const palette = getMadinahThemePalette(currentTheme);
+    const rawPalette = getMadinahThemePalette(currentTheme);
     const isDark = isDarkQuranTheme(currentTheme);
+    const palette = isDark ? rawPalette : { ...rawPalette, frameBg: '#ffffff' };
 
     const stripArabicDiacritics = (str: string) =>
         str

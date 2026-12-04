@@ -78,58 +78,58 @@ export const getMadinahThemePalette = (currentTheme?: any): MadinahThemePalette 
     switch (themeId) {
         case 'gold':
             return {
-                frameBg: '#fdf8ea',
-                primary: '#b45309',
-                secondary: '#e5b842',
-                deep: '#78350f',
-                gold: '#d4af37',
-                cartoucheFill: '#ffffff',
-                bannerText: '#78350f',
-                metaText: '#92400e',
+                frameBg: '#FBEBA5',
+                primary: '#A86424',
+                secondary: '#ECC064',
+                deep: '#7A4620',
+                gold: '#C4962E',
+                cartoucheFill: '#FFFDF7',
+                bannerText: '#75411D',
+                metaText: '#8C5225',
             };
         case 'green':
             return {
-                frameBg: '#eefaf2',
-                primary: '#15803d',
-                secondary: '#4ade80',
-                deep: '#14532d',
-                gold: '#c89b45',
-                cartoucheFill: '#ffffff',
-                bannerText: '#14532d',
-                metaText: '#166534',
+                frameBg: '#BEEED7',
+                primary: '#1E8264',
+                secondary: '#6AD0AA',
+                deep: '#135845',
+                gold: '#C49A42',
+                cartoucheFill: '#F4FCF8',
+                bannerText: '#135845',
+                metaText: '#1D7D60',
             };
         case 'maroon':
             return {
-                frameBg: '#fdf2f6',
-                primary: '#831843',
-                secondary: '#d4739a',
-                deep: '#500724',
-                gold: '#c89b45',
-                cartoucheFill: '#ffffff',
-                bannerText: '#500724',
-                metaText: '#831843',
+                frameBg: '#FAD4DA',
+                primary: '#963250',
+                secondary: '#EEA0AC',
+                deep: '#601C30',
+                gold: '#C49A42',
+                cartoucheFill: '#FFF7F8',
+                bannerText: '#601C30',
+                metaText: '#8E314D',
             };
         case 'black':
             return {
                 frameBg: '#f3f4f6',
-                primary: '#1f2937',
-                secondary: '#9ca3af',
-                deep: '#111827',
-                gold: '#d97706',
+                primary: '#374151',
+                secondary: '#b4bac4',
+                deep: '#1f2937',
+                gold: '#cf8e2e',
                 cartoucheFill: '#ffffff',
-                bannerText: '#111827',
-                metaText: '#374151',
+                bannerText: '#1f2937',
+                metaText: '#4b5563',
             };
         case 'night_sky':
             return {
-                frameBg: '#eff6fc',
-                primary: '#3573a8',
-                secondary: '#6ba3d4',
-                deep: '#1f4f7a',
-                gold: '#c89b45',
-                cartoucheFill: '#ffffff',
-                bannerText: '#133a5e',
-                metaText: '#1f4f7a',
+                frameBg: '#C3E9FB',
+                primary: '#207AA8',
+                secondary: '#7FD0F6',
+                deep: '#195679',
+                gold: '#C49A42',
+                cartoucheFill: '#F6FBFF',
+                bannerText: '#195679',
+                metaText: '#1F6D96',
             };
         default: {
             const primary = currentTheme?.barBorder || currentTheme?.barText || currentTheme?.accent || '#3573a8';
@@ -151,6 +151,8 @@ export const getMadinahThemePalette = (currentTheme?: any): MadinahThemePalette 
 export const MadinahShellSideFrames: React.FC<{ currentTheme?: any; frameDesign?: number }> = ({ currentTheme, frameDesign }) => {
     const uid = useId().replace(/:/g, '');
     const palette = getMadinahThemePalette(currentTheme);
+    const isDark = isDarkQuranTheme(currentTheme);
+    const safeCoverBg = isDark ? palette.frameBg : '#ffffff';
     const design = normalizeMadinahFrameDesign(frameDesign);
     const vPatternId = `madinah-shell-v-pat-${uid}`;
     const topHPatternId = `madinah-shell-top-h-pat-${uid}`;
@@ -166,7 +168,7 @@ export const MadinahShellSideFrames: React.FC<{ currentTheme?: any; frameDesign?
             className={`madinah-shell-side madinah-shell-side-${side} pointer-events-none`}
             aria-hidden="true"
         >
-            <div className="madinah-shell-safe-top" style={{ backgroundColor: palette.frameBg }} />
+            <div className="madinah-shell-safe-top" style={{ backgroundColor: safeCoverBg }} />
             <div className="madinah-shell-side-viewport">
                 <div className="madinah-shell-side-inner">
                     <svg
@@ -192,7 +194,12 @@ export const MadinahShellSideFrames: React.FC<{ currentTheme?: any; frameDesign?
         <>
             <div
                 className="madinah-shell-top-safe-cover pointer-events-none"
-                style={{ backgroundColor: palette.frameBg }}
+                style={{ backgroundColor: safeCoverBg }}
+                aria-hidden="true"
+            />
+            <div
+                className="madinah-shell-bottom-safe-cover pointer-events-none"
+                style={{ backgroundColor: safeCoverBg }}
                 aria-hidden="true"
             />
             <div className="madinah-shell-edge-top pointer-events-none" aria-hidden="true">
@@ -223,6 +230,8 @@ export const MushafPageFrameOverlay: React.FC<{ currentTheme?: any; frameDesign?
 }) => {
     const uid = useId().replace(/:/g, '');
     const palette = getMadinahThemePalette(currentTheme);
+    const isDark = isDarkQuranTheme(currentTheme);
+    const safeCoverBg = isDark ? palette.frameBg : '#ffffff';
     const design = normalizeMadinahFrameDesign(frameDesign);
     const vPatternId = `mushaf-frame-v-pat-${uid}`;
     const hPatternId = `mushaf-frame-h-pat-${uid}`;
@@ -231,22 +240,22 @@ export const MushafPageFrameOverlay: React.FC<{ currentTheme?: any; frameDesign?
         <>
             <div
                 className="mushaf-frame-safe-cover mushaf-frame-safe-top pointer-events-none"
-                style={{ backgroundColor: palette.frameBg }}
+                style={{ backgroundColor: safeCoverBg }}
                 aria-hidden="true"
             />
             <div
                 className="mushaf-frame-safe-cover mushaf-frame-safe-bottom pointer-events-none"
-                style={{ backgroundColor: palette.frameBg }}
+                style={{ backgroundColor: safeCoverBg }}
                 aria-hidden="true"
             />
             <div
                 className="mushaf-frame-safe-cover mushaf-frame-safe-left pointer-events-none"
-                style={{ backgroundColor: palette.frameBg }}
+                style={{ backgroundColor: safeCoverBg }}
                 aria-hidden="true"
             />
             <div
                 className="mushaf-frame-safe-cover mushaf-frame-safe-right pointer-events-none"
-                style={{ backgroundColor: palette.frameBg }}
+                style={{ backgroundColor: safeCoverBg }}
                 aria-hidden="true"
             />
 

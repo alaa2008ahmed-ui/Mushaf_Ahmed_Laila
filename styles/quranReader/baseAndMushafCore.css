@@ -101,8 +101,8 @@
     right: 0;
     z-index: 100;
     padding-top: calc(var(--logical-safe-top, 0px) + 4px) !important;
-    padding-bottom: 4px !important;
-    height: calc(52px + var(--logical-safe-top, 0px)) !important;
+    padding-bottom: 8px !important;
+    height: calc(56px + var(--logical-safe-top, 0px)) !important;
 }
 
 .quran-reader-container.is-transparent-mode:not(.landscape-mode) #bottom-bar {
@@ -111,14 +111,14 @@
     left: 0;
     right: 0;
     z-index: 100;
-    padding-top: 4px !important;
+    padding-top: 8px !important;
     padding-bottom: calc(var(--logical-safe-bottom, 0px) + 4px) !important;
-    height: calc(52px + var(--logical-safe-bottom, 0px)) !important;
+    height: calc(56px + var(--logical-safe-bottom, 0px)) !important;
 }
 
 .quran-reader-container.is-transparent-mode:not(.landscape-mode) #mushaf-content {
-    padding-top: calc(52px + var(--logical-safe-top, 0px)) !important;
-    padding-bottom: calc(52px + var(--logical-safe-bottom, 0px)) !important;
+    padding-top: calc(56px + var(--logical-safe-top, 0px)) !important;
+    padding-bottom: calc(56px + var(--logical-safe-bottom, 0px)) !important;
 }
 
 .quran-reader-container .header-default, .quran-reader-container .footer-default { 
@@ -354,28 +354,28 @@
 /* ثيم الوضع الليلي (اسود غامق): ألوان مميزة ومتباينة للأقواس الذهبية وأرقام الآيات */
 .quran-reader-container[data-quran-theme="deep_black"] .verse-bracket,
 .dark .quran-reader-container[data-quran-theme="deep_black"] .verse-bracket {
-    color: #fbbf24 !important;
+    color: #fbbf24;
 }
 
 .quran-reader-container[data-quran-theme="deep_black"] .verse-num-inner,
 .dark .quran-reader-container[data-quran-theme="deep_black"] .verse-num-inner {
-    color: #38bdf8 !important;
+    color: #38bdf8;
 }
 
 .quran-reader-container[data-quran-theme="deep_black"] .hizb-quarter-marker,
 .quran-reader-container[data-quran-theme="deep_black"] .sajdah-icon-inline,
 .dark .quran-reader-container[data-quran-theme="deep_black"] .hizb-quarter-marker,
 .dark .quran-reader-container[data-quran-theme="deep_black"] .sajdah-icon-inline {
-    color: #fbbf24 !important;
+    color: #fbbf24;
 }
 
 /* ثيم الوضع الذهبي: ألوان مميزة ومتباينة للأقواس الذهبية وأرقام الآيات الياقوتية */
 .quran-reader-container[data-quran-theme="gold"] .verse-bracket {
-    color: #d4af37 !important;
+    color: #d4af37;
 }
 
 .quran-reader-container[data-quran-theme="gold"] .verse-num-inner {
-    color: #b91c1c !important;
+    color: #b91c1c;
 }
 
 .ayah-text-block.hide-text {
@@ -500,7 +500,7 @@
 .quran-reader-container[data-quran-theme="deep_black"] .verse-container .verse-bracket,
 .quran-reader-container[data-quran-theme="deep_black"] .verse-container.highlighted .verse-bracket,
 .quran-reader-container[data-quran-theme="deep_black"] .ayah-text-block.highlighted .verse-bracket {
-    color: #fbbf24 !important;
+    color: #fbbf24;
     text-shadow: none !important;
 }
 
@@ -508,7 +508,7 @@
 .quran-reader-container[data-quran-theme="deep_black"] .verse-container .verse-num-inner,
 .quran-reader-container[data-quran-theme="deep_black"] .verse-container.highlighted .verse-num-inner,
 .quran-reader-container[data-quran-theme="deep_black"] .ayah-text-block.highlighted .verse-num-inner {
-    color: #38bdf8 !important;
+    color: #38bdf8;
     text-shadow: none !important;
 }
 
@@ -516,7 +516,7 @@
 .quran-reader-container[data-quran-theme="gold"] .verse-container .verse-bracket,
 .quran-reader-container[data-quran-theme="gold"] .verse-container.highlighted .verse-bracket,
 .quran-reader-container[data-quran-theme="gold"] .ayah-text-block.highlighted .verse-bracket {
-    color: #d4af37 !important;
+    color: #d4af37;
     text-shadow: none !important;
 }
 
@@ -524,7 +524,7 @@
 .quran-reader-container[data-quran-theme="gold"] .verse-container .verse-num-inner,
 .quran-reader-container[data-quran-theme="gold"] .verse-container.highlighted .verse-num-inner,
 .quran-reader-container[data-quran-theme="gold"] .ayah-text-block.highlighted .verse-num-inner {
-    color: #b91c1c !important;
+    color: #b91c1c;
     text-shadow: none !important;
 }
 
@@ -546,7 +546,7 @@
 }
 
 .bismillah { 
-    text-align: center; margin: 0 auto 15px; font-size: 1.6rem; color: #6d28d9; 
+    text-align: center; margin: 0 auto 15px; font-size: 1.45rem; color: #6d28d9; 
     display: block; width: 100%; font-family: var(--font-hafs) !important; font-weight: bold;
 }
 .dark .bismillah { color: #a78bfa; }

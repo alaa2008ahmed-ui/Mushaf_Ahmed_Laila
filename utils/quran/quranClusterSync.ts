@@ -157,6 +157,7 @@ export const saveMadinahSettings = (
                 (!isLandscape && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
             const mergedDaySettings = {
                 ...DEFAULT_SETTINGS,
+                fontSize: 1.6,
                 ...existingDay,
                 ...newSettings,
                 bgColor:
@@ -178,6 +179,7 @@ export const saveMadinahSettings = (
                 (!isLandscape && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
             const mergedSettings = {
                 ...DEFAULT_SETTINGS,
+                fontSize: 1.6,
                 ...existingDay,
                 ...newSettings,
                 ...(!options?.markCustomColors && (!hasCustomDayColors || isLegacyThemeBgColor(existingDay.bgColor)) ? { bgColor: '#ffffff' } : {}),

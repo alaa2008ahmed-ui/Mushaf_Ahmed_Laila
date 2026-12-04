@@ -68,9 +68,10 @@ export function setSplashFullscreenMode(fullscreen: boolean): void {
 export function syncSystemStatusBar(
   isDarkTheme: boolean,
   lightThemeColor = '#FFFFFF',
-  themeIdentifier?: string
+  themeIdentifier?: string,
+  darkThemeColor?: string
 ): void {
-  const targetColor = isDarkTheme ? '#000000' : (lightThemeColor || '#FFFFFF');
+  const targetColor = isDarkTheme ? (darkThemeColor || '#000000') : (lightThemeColor || '#FFFFFF');
   const nextThemeKey = `${themeIdentifier || ''}|${isDarkTheme ? 'dark' : 'light'}|${targetColor}`;
 
   if (lastAppliedTheme === nextThemeKey && lastAppliedStatusBarIsDark === isDarkTheme) {

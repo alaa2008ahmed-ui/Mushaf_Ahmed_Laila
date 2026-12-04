@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { Virtuoso, VirtuosoHandle } from 'react-virtuoso';
 import { ChevronUp, ChevronDown, BookOpen, Share2, Copy, Check, ZoomIn } from 'lucide-react';
-import { toArabic, SURAH_INFO, SURAH_NAMES_AR, SURAH_NAMES_EN, SAJDAH_LOCATIONS, getBilingualEnglishFont, getEffectiveWordHighlightColor, isDarkQuranTheme } from './constants';
+import { toArabic, SURAH_INFO, SURAH_NAMES_AR, SURAH_NAMES_EN, SAJDAH_LOCATIONS, getBilingualEnglishFont, getEffectiveWordHighlightColor, isDarkQuranTheme, resolveAdaptiveVerseColors } from './constants';
 import SurahHeader from './SurahHeader';
 import { getSurahHeaderDesignForFrame } from './madinahFrameDesigns';
 import { getClusterForLanguage, syncClusterSettings } from '../../utils/quran/quranClusterSync';
@@ -781,9 +781,10 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                                 className="translation-verse-num inline-flex items-center justify-center font-bold text-xs rounded-md mr-2.5 align-middle select-none px-2 py-0.5 cursor-pointer active:opacity-75 transition-opacity"
                                 style={(() => {
                                     const isDeepBlack = currentTheme?.id === 'deep_black';
+                                    const isRichLightColor = currentTheme?.id === 'gold' || currentTheme?.id === 'night_sky' || currentTheme?.id === 'green' || currentTheme?.id === 'maroon';
                                     const badgeBg = isHighlighted
                                         ? (isDeepBlack ? '#f59e0b' : currentTheme.accent)
-                                        : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}22`);
+                                        : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}${isRichLightColor ? '33' : '22'}`);
                                     let highlightedBadgeTextColor = isDeepBlack ? '#000000' : '#ffffff';
                                     if (isHighlighted && typeof badgeBg === 'string' && badgeBg.startsWith('#')) {
                                         const hex = badgeBg.slice(1);
@@ -799,8 +800,8 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                                     return {
                                         minWidth: '26px',
                                         backgroundColor: badgeBg,
-                                        color: isHighlighted ? highlightedBadgeTextColor : (isDeepBlack ? '#ffffff' : currentTheme.accent),
-                                        border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}44`)}`,
+                                        color: isHighlighted ? highlightedBadgeTextColor : (isDeepBlack ? '#ffffff' : (isRichLightColor && currentTheme?.id === 'gold' ? '#b45309' : currentTheme.accent)),
+                                        border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}${isRichLightColor ? '66' : '44'}`)}`,
                                     };
                                 })()}
                                 onPointerDown={(e) => handleNumberPointerDown(item.surahNumber, item.ayahNumber, e)}
@@ -941,17 +942,10 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                 })()}
                 {(() => {
                     const digitCount = String(item.ayahNumber).length;
-                    const themeId = currentTheme?.id;
-                    const bracketColor = currentTheme?.verseBracket || (
-                        themeId === 'deep_black'
-                            ? '#fbbf24'
-                            : (themeId === 'gold' ? '#d4af37' : '#059669')
-                    );
-                    const numColor = currentTheme?.verseNumber || (
-                        themeId === 'deep_black'
-                            ? '#38bdf8'
-                            : '#b91c1c'
-                    );
+                    const effectiveVerseBg = (readingMode === 'tafseer' || readingMode === 'meanings')
+                        ? (isDarkQuranTheme(currentTheme) ? '#141418' : '#ffffff')
+                        : settings?.bgColor;
+                    const { verseBracket: bracketColor, verseNumber: numColor } = resolveAdaptiveVerseColors(effectiveVerseBg, currentTheme);
 
                     return (
                         <span className={`verse-container verse-digits-${digitCount} ${isHighlighted ? 'highlighted' : ''} cursor-pointer active:opacity-75 transition-opacity`}
@@ -1021,9 +1015,10 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
             const cardBg = hasCustomBg
                 ? (useDarkCardSurface ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.85)')
                 : (isDark ? (isHighlighted ? '#1c1d24' : '#141418') : '#ffffff');
+            const isRichLightColor = currentTheme?.id === 'gold' || currentTheme?.id === 'night_sky' || currentTheme?.id === 'green' || currentTheme?.id === 'maroon';
             const cardBorderColor = isHighlighted
                 ? cardAccent
-                : (useDarkCardSurface ? 'rgba(255, 255, 255, 0.22)' : `${cardAccent}55`);
+                : (useDarkCardSurface ? 'rgba(255, 255, 255, 0.22)' : `${cardAccent}${isRichLightColor ? '77' : '55'}`);
             const surahNameAr = SURAH_NAMES_AR[item.surahNumber - 1] || '';
             const formattedSurahTitle = surahNameAr.includes('سورة') ? surahNameAr : `سورة ${surahNameAr}`;
             const explanationText = readingMode === 'tafseer'
@@ -1059,8 +1054,8 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                         <div
                             className="px-3.5 py-2 flex items-center justify-between gap-2 text-[11px] font-bold"
                             style={{
-                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : `${cardAccent}12`,
-                                borderBottom: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.10)' : `${cardAccent}28`}`,
+                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : `${cardAccent}${isRichLightColor ? '24' : '12'}`,
+                                borderBottom: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.10)' : `${cardAccent}${isRichLightColor ? '44' : '28'}`}`,
                                 color: isDark ? '#e4e4e7' : cardAccent,
                                 direction: 'rtl',
                             }}
@@ -1107,8 +1102,8 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                         <div
                             className="mx-3.5 mb-3 p-3 rounded-xl"
                             style={{
-                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : `${cardAccent}0a`,
-                                border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.10)' : `${cardAccent}26`}`,
+                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : `${cardAccent}${isRichLightColor ? '14' : '0a'}`,
+                                border: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.10)' : `${cardAccent}${isRichLightColor ? '3c' : '26'}`}`,
                                 direction: 'rtl',
                             }}
                         >
@@ -1116,7 +1111,7 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                                 <span
                                     className="inline-flex items-center gap-1 text-[10.5px] font-extrabold px-2 py-0.5 rounded-md"
                                     style={{
-                                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : `${cardAccent}16`,
+                                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : `${cardAccent}${isRichLightColor ? '24' : '16'}`,
                                         color: isDark ? cardAccent : cardAccent,
                                     }}
                                 >
@@ -1147,8 +1142,8 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                         <div
                             className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2"
                             style={{
-                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : `${cardAccent}07`,
-                                borderTop: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.10)' : `${cardAccent}22`}`,
+                                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : `${cardAccent}${isRichLightColor ? '16' : '07'}`,
+                                borderTop: `1px solid ${isDark ? 'rgba(255, 255, 255, 0.10)' : `${cardAccent}${isRichLightColor ? '38' : '22'}`}`,
                                 direction: 'rtl',
                             }}
                         >
@@ -1323,9 +1318,10 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                                     className="translation-verse-num inline-flex items-center justify-center font-bold text-xs rounded-md select-none px-2 py-0.5 mt-0.5 shrink-0 cursor-pointer active:opacity-75 transition-opacity"
                                     style={(() => {
                                         const isDeepBlack = currentTheme?.id === 'deep_black';
+                                        const isRichLightColor = currentTheme?.id === 'gold' || currentTheme?.id === 'night_sky' || currentTheme?.id === 'green' || currentTheme?.id === 'maroon';
                                         const badgeBg = isHighlighted
                                             ? (isDeepBlack ? '#f59e0b' : currentTheme.accent)
-                                            : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}20`);
+                                            : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}${isRichLightColor ? '30' : '20'}`);
                                         let highlightedBadgeTextColor = isDeepBlack ? '#000000' : '#ffffff';
                                         if (isHighlighted && typeof badgeBg === 'string' && badgeBg.startsWith('#')) {
                                             const hex = badgeBg.slice(1);
@@ -1341,8 +1337,8 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                                         return {
                                             minWidth: '26px',
                                             backgroundColor: badgeBg,
-                                            color: isHighlighted ? highlightedBadgeTextColor : (isDeepBlack ? '#ffffff' : currentTheme.accent),
-                                            border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}55`)}`,
+                                            color: isHighlighted ? highlightedBadgeTextColor : (isDeepBlack ? '#ffffff' : (isRichLightColor && currentTheme?.id === 'gold' ? '#b45309' : currentTheme.accent)),
+                                            border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}${isRichLightColor ? '66' : '55'}`)}`,
                                         };
                                     })()}
                                     onPointerDown={(e) => handleNumberPointerDown(item.surahNumber, item.ayahNumber, e)}

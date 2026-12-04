@@ -10,7 +10,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const {
     root,
     track,
-    isSoftwareGl,
+    isSoftwareGl: _isSoftwareGl,
     dummy: _dummy,
     textures: { kiswahPlainTex, kiswahSitaraTex, kaabaRoofTex },
     mats: {
@@ -49,7 +49,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const plazaGeo = track(new THREE.BoxGeometry(238, 0.5, 314));
   const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
   plazaMesh.position.set(6, -0.25, -27);
-  plazaMesh.receiveShadow = !isSoftwareGl;
   exteriorGroup.add(plazaMesh);
 
   // Stepped Granite & White Marble Base Podium Skirt
@@ -237,14 +236,12 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     whiteMarbleMat
   );
   shadharwanLower.position.set(0, 0.12, 0);
-  shadharwanLower.receiveShadow = true;
 
   const shadharwanUpper = new THREE.Mesh(
     track(new THREE.BoxGeometry(kw + 0.72, 0.26, kd + 0.72)),
     whiteMarbleMat
   );
   shadharwanUpper.position.set(0, 0.36, 0);
-  shadharwanUpper.receiveShadow = true;
 
   const shadharwanTrim = new THREE.Mesh(
     track(new THREE.BoxGeometry(kw + 0.76, 0.08, kd + 0.76)),
@@ -329,8 +326,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     kiswahPlainMat,
   ]);
   kaabaMesh.position.set(0, kh / 2 + 0.35, 0);
-  kaabaMesh.castShadow = !isSoftwareGl;
-  kaabaMesh.receiveShadow = !isSoftwareGl;
   kaabaGroup.add(kaabaMesh);
 
   // (c) Multi-band 3D Golden Hizam Belt Relief & Corner Seam Trim
@@ -456,8 +451,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const hatimWall = new THREE.Mesh(hatimGeo, whiteMarbleMat);
   hatimWall.position.set(0, 1.26, -kd / 2 - 0.85);
   hatimWall.rotation.y = Math.PI;
-  hatimWall.castShadow = !isSoftwareGl;
-  hatimWall.receiveShadow = !isSoftwareGl;
   kaabaGroup.add(hatimWall);
 
   // Dark green/black bevelled marble coping crowning Al-Hatim wall
@@ -545,7 +538,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   );
   matafFloor.rotation.x = -Math.PI / 2;
   matafFloor.position.y = 0.05;
-  matafFloor.receiveShadow = !isSoftwareGl;
   matafFloor.userData.ignoreCameraOcclusion = true;
   matafGroup.add(matafFloor);
 
@@ -591,7 +583,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   riwaqCarpetGeo.rotateX(-Math.PI / 2);
   const riwaqCarpetRing = new THREE.Mesh(riwaqCarpetGeo, carpetMat);
   riwaqCarpetRing.position.y = 0.085;
-  riwaqCarpetRing.receiveShadow = !isSoftwareGl;
   riwaqCarpetRing.userData.ignoreCameraOcclusion = true;
   matafGroup.add(riwaqCarpetRing);
 
@@ -627,7 +618,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   safaWalkGeo.rotateX(-Math.PI / 2);
   const safaMarbleWalkway = new THREE.Mesh(safaWalkGeo, matafMat);
   safaMarbleWalkway.position.y = 0.105;
-  safaMarbleWalkway.receiveShadow = !isSoftwareGl;
   safaMarbleWalkway.userData.ignoreCameraOcclusion = true;
   matafGroup.add(safaMarbleWalkway);
 
@@ -642,7 +632,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   );
   safaThresholdRamp.position.set((54.2 + 59.4) * 0.5, (0.105 + safaThresholdTopY) * 0.5 - 0.07, 53.28);
   safaThresholdRamp.rotation.z = Math.atan2(safaRampDy, safaRampDx);
-  safaThresholdRamp.receiveShadow = !isSoftwareGl;
   safaThresholdRamp.userData.ignoreCameraOcclusion = true;
   matafGroup.add(safaThresholdRamp);
 
@@ -704,8 +693,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const colNeckInst = track(new THREE.InstancedMesh(colNeckGeo, goldMat, pillarPositions.length));
   const colCapInst = track(new THREE.InstancedMesh(colCapGeo, goldMat, pillarPositions.length));
   const colAbacusInst = track(new THREE.InstancedMesh(colAbacusGeo, whiteMarbleMat, pillarPositions.length));
-  colShaftInst.castShadow = !isSoftwareGl;
-  colShaftInst.receiveShadow = !isSoftwareGl;
 
   pillarPositions.forEach(([px, pz, ang], idx) => {
     _dummy.position.set(px, 0.275, pz);
@@ -963,7 +950,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   );
   roofInnerParapet.rotation.x = -Math.PI / 2;
   roofInnerParapet.position.y = HARAM_DIMENSIONS.riwaqHeight;
-  roofInnerParapet.castShadow = !isSoftwareGl;
   lowerRoofMeshes.push(roofInnerParapet);
   matafGroup.add(roofInnerParapet);
 
@@ -1133,8 +1119,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   riwaqRoofGeo.rotateX(-Math.PI / 2);
   const riwaqRoof = new THREE.Mesh(riwaqRoofGeo, roofMatAccent);
   riwaqRoof.position.y = 10.5;
-  riwaqRoof.castShadow = !isSoftwareGl;
-  riwaqRoof.receiveShadow = !isSoftwareGl;
   lowerRoofMeshes.push(riwaqRoof);
   roofMeshes.push(riwaqRoof);
   matafGroup.add(riwaqRoof);
@@ -1151,7 +1135,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     plazaMat
   );
   westCourtFloor.position.set(-67, 0.03, -30);
-  westCourtFloor.receiveShadow = !isSoftwareGl;
   westCourtFloor.userData.ignoreCameraOcclusion = true;
   fahdWingGroup.add(westCourtFloor);
 
@@ -1178,8 +1161,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   saudiRoofGeo.rotateX(-Math.PI / 2);
   const saudiRoof = new THREE.Mesh(saudiRoofGeo, roofMatStandard);
   saudiRoof.position.y = 12.55;
-  saudiRoof.castShadow = !isSoftwareGl;
-  saudiRoof.receiveShadow = !isSoftwareGl;
   upperRoofMeshes.push(saudiRoof);
   roofMeshes.push(saudiRoof);
   fahdWingGroup.add(saudiRoof);
@@ -1256,9 +1237,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
       sideSegments: 18,
     });
     d.position.set(dx, 14.0, dz);
-    d.traverse((c) => {
-      if ((c as THREE.Mesh).isMesh) c.castShadow = !isSoftwareGl;
-    });
     upperRoofMeshes.push(d);
     fahdWingGroup.add(d);
   });
@@ -1269,7 +1247,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     roofMatAccent
   );
   fahdAxisDeck.position.set(-66, 14.28, 24);
-  fahdAxisDeck.receiveShadow = !isSoftwareGl;
   upperRoofMeshes.push(fahdAxisDeck);
   fahdWingGroup.add(fahdAxisDeck);
 

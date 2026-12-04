@@ -119,7 +119,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         if (readingMode === 'translation' && !cloned.fontFamily) {
             cloned.fontFamily = ENGLISH_FONTS[0].id;
         }
-        const resolved = { ...DEFAULT_SETTINGS, ...cloned };
+        const resolved = { ...DEFAULT_SETTINGS, ...(isMadinahMode ? { fontSize: 1.6 } : {}), ...cloned };
         const activeId = getQuranThemeIdForLayout(modeSuffix, undefined, readingMode) || resolved.theme || 'black';
         normalizeNightSettingsForModal(resolved, activeId);
         const activeThemeObj = THEMES[activeId as keyof typeof THEMES];
@@ -385,7 +385,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         >
             <div
                 className={isLandscape
-                    ? `modal-skinned compact-landscape-modal madinah-settings-modal-panel ${isDarkTheme ? 'quran-3d-dark' : ''} w-[64%] max-w-[450px] h-[86%] max-h-[86%] rounded-3xl shadow-2xl flex flex-col overflow-hidden border-0`
+                    ? `modal-skinned compact-landscape-modal madinah-settings-modal-panel ${isDarkTheme ? 'quran-3d-dark' : ''} w-[64%] max-w-[450px] ${isFromHomeScreenSettings ? 'h-[86%]' : 'h-auto'} max-h-[86%] rounded-3xl shadow-2xl flex flex-col overflow-hidden border-0`
                     : "quran-fullscreen-modal-panel madinah-settings-modal-panel flex-1 min-h-0 w-full flex flex-col overflow-hidden"
                 }
                 style={{ backgroundColor: resolvedPageBg, border: 'none', outline: 'none' }}
@@ -449,9 +449,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </header>
             )}
 
-            <div className={`flex-1 min-h-0 w-full flex flex-col overflow-hidden ${isLandscape ? '' : 'max-w-2xl mx-auto'}`} style={{ color: bodyTextColor }}>
+            <div className={`${isFromHomeScreenSettings ? 'flex-1' : 'flex-[0_1_auto]'} min-h-0 w-full flex flex-col overflow-hidden ${isLandscape ? '' : 'max-w-2xl mx-auto'}`} style={{ color: bodyTextColor }}>
                 <div 
-                    className={`${isLandscape ? 'p-3 pt-1.5 pb-3.5 space-y-2.5' : 'p-3.5 sm:p-4 space-y-4 app-scroll-safe'} overflow-y-auto text-center flex-1 min-h-0 scrollbar-hide`}
+                    className={`${isLandscape ? 'p-3 pt-1.5 pb-3.5 space-y-2.5' : `p-3.5 sm:p-4 space-y-4 ${isFromHomeScreenSettings ? 'app-scroll-safe' : ''}`} overflow-y-auto text-center ${isFromHomeScreenSettings ? 'flex-1' : 'flex-[0_1_auto]'} min-h-0 scrollbar-hide`}
                 >
                     {/* حجم الخط: صف كامل مستقل */}
                     {!isMadinahMode && (
@@ -1065,11 +1065,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     <div
                                         id="madinah-frame-dropdown-list"
                                         className="mt-2.5 p-2.5 rounded-2xl app-page-card border-0 animate-fadeIn overflow-visible"
-                                        style={{ backgroundColor: resolvedPageBg }}
+                                        style={{ backgroundColor: isDarkTheme ? cardSurfaceBg : '#ffffff' }}
                                     >
                                         <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2' : 'grid-cols-2 gap-2.5'} overflow-visible`}>
                                             {MADINAH_FRAME_DESIGNS.map((designMeta) => {
                                                 const isSelected = activeFrameDesign === designMeta.id;
+                                                const designLabel = isEn ? designMeta.nameEn : designMeta.nameAr;
                                                 return (
                                                     <button
                                                         key={designMeta.id}
@@ -1086,17 +1087,20 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                                                     : `تم اختيار تصميم الإطار ورأس الصفحة: ${designMeta.nameAr}`
                                                             );
                                                         }}
-                                                        className={`relative rounded-xl p-1.5 flex flex-col items-center gap-1.5 transition-all app-page-card border-0 cursor-pointer ${
+                                                        className={`relative rounded-xl p-1 flex items-center justify-center transition-all cursor-pointer ${
                                                             isSelected
-                                                                ? 'quran-raised-btn-selected ring-2 scale-[1.02]'
-                                                                : 'opacity-90 hover:opacity-100'
+                                                                ? 'scale-[1.02]'
+                                                                : 'opacity-95 hover:opacity-100'
                                                         }`}
                                                         style={{
-                                                            backgroundColor: btnSurfaceBg,
+                                                            backgroundColor: isDarkTheme ? btnSurfaceBg : '#ffffff',
                                                             color: bodyTextColor,
-                                                            ...(isSelected ? { '--tw-ring-color': accentColor } as React.CSSProperties : {}),
+                                                            border: isSelected
+                                                                ? `2px solid ${accentColor}`
+                                                                : `1px solid ${borderSubtle}`,
                                                         }}
-                                                        title={isEn ? designMeta.nameEn : designMeta.nameAr}
+                                                        title={designLabel}
+                                                        aria-label={designLabel}
                                                     >
                                                         <div className="w-full relative pointer-events-none">
                                                             <MadinahFrameMiniPreview
@@ -1105,16 +1109,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                                             />
                                                             {isSelected && (
                                                                 <span
-                                                                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[9px] shadow"
+                                                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] shadow z-10"
                                                                     style={{ backgroundColor: selectedControlBg, color: selectedControlText }}
                                                                 >
                                                                     <i className="fa-solid fa-check"></i>
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <span className="text-[11px] font-bold leading-tight truncate w-full text-center">
-                                                            {isEn ? designMeta.nameEn : designMeta.nameAr}
-                                                        </span>
                                                     </button>
                                                 );
                                             })}
@@ -1125,7 +1126,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         );
                     })()}
 
-                    <div id="downloads-section" className="space-y-2 py-0.5 overflow-visible">
+                    <div id="downloads-section" className={`space-y-2 ${isFromHomeScreenSettings ? 'py-0.5' : 'pt-0.5'} overflow-visible`}>
                         {/* وضع بطاقة تحميل القرآن الكريم وبطاقة تحميل التفسير في صف واحد */}
                         <div id="downloads-only-section" className="overflow-visible">
                             <div className={`grid grid-cols-2 ${isLandscape ? 'gap-2.5' : 'gap-3'} overflow-visible`}>

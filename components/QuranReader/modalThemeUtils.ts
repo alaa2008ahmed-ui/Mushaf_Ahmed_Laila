@@ -48,12 +48,18 @@ export const resolveQuranModalPalette = (currentTheme?: any): QuranModalPalette 
             accentColor
         );
 
+    const isRichLightColoredTheme =
+        currentTheme?.id === 'gold' ||
+        currentTheme?.id === 'night_sky' ||
+        currentTheme?.id === 'green' ||
+        currentTheme?.id === 'maroon';
+
     const unifiedModalBgMap: Record<string, string> = {
-        gold: '#fdf8ea',
+        gold: '#FBF0B9',
         black: '#fdf8ea',
-        night_sky: '#eff6fc',
-        green: '#eefaf2',
-        maroon: '#fdf2f6',
+        night_sky: '#D1EEFC',
+        green: '#C7F3DE',
+        maroon: '#FBDDE1',
         deep_black: '#0A0A0A',
     };
 
@@ -78,11 +84,11 @@ export const resolveQuranModalPalette = (currentTheme?: any): QuranModalPalette 
 
     const headerBg = isDark
         ? 'rgba(255, 255, 255, 0.08)'
-        : `${headerAccent}14`;
+        : (isRichLightColoredTheme ? `${headerAccent}24` : `${headerAccent}14`);
 
     const subtleBg = isDark
         ? 'rgba(255, 255, 255, 0.06)'
-        : `${headerAccent}0d`;
+        : (isRichLightColoredTheme ? `${headerAccent}18` : `${headerAccent}0d`);
 
     const selectedBg = currentTheme?.accent || accentColor;
     const selectedText = currentTheme?.accentText || '#ffffff';

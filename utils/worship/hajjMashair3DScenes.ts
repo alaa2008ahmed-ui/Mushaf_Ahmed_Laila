@@ -87,7 +87,8 @@ export interface MashairSceneHandles {
     playing: boolean,
     speed: number,
     cameraPos?: THREE.Vector3,
-    qualityState?: AdaptiveQualityState
+    qualityState?: AdaptiveQualityState,
+    frustum?: THREE.Frustum
   ) => void;
   dispose: () => void;
 }
@@ -229,26 +230,14 @@ export function buildHajjMashairScenes(
   // =========================================================================
   // SHARED LIGHTS & SKY CELESTIAL ELEMENTS
   // =========================================================================
+  const ambientLight = new THREE.AmbientLight(0xfffdf8, 0.42);
   const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xcab598, 0.95);
   const sunLight = new THREE.DirectionalLight(0xfff6e5, 2.05);
   sunLight.position.set(110, 145, 90);
-  if (!isSoftwareGl) {
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 420;
-    const d = 150;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.03;
-    sunLight.shadow.radius = 2.2;
-  }
+  sunLight.castShadow = false;
   const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.65);
   fillLight.position.set(-90, 75, -110);
-  root.add(hemiLight, sunLight, fillLight);
+  root.add(ambientLight, hemiLight, sunLight, fillLight);
 
   // Warm Sunset Sun Orb (visible during sunset preset)
   const sunOrbMat = trackRoot(
@@ -588,73 +577,54 @@ export function buildHajjMashairScenes(
   // FULL-FIDELITY CROWD INSTANCING + DISTANCE LOD (DIVERSE REALISTIC MESHES)
   // =========================================================================
   const crowdSkinBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: charTextures.skinColorMap,
-      roughnessMap: charTextures.skinRoughnessMap,
-      roughness: 0.65,
-      metalness: 0.02,
     })
   );
   const crowdClothBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: charTextures.abayaColorMap,
       bumpMap: charTextures.abayaBumpMap,
       bumpScale: 0.017,
-      roughnessMap: charTextures.abayaRoughnessMap,
-      roughness: 0.80,
-      metalness: 0.02,
     })
   );
   const crowdIhramBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: charTextures.ihramColorMap,
       bumpMap: charTextures.ihramBumpMap,
       bumpScale: 0.016,
-      roughnessMap: charTextures.ihramRoughnessMap,
-      roughness: 0.84,
-      metalness: 0.01,
     })
   );
   const crowdHairBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       bumpMap: charTextures.hairBumpMap,
       bumpScale: 0.01,
-      roughness: 0.86,
-      metalness: 0.03,
     })
   );
   const crowdSandalMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.78, metalness: 0.05 })
+    new THREE.MeshLambertMaterial({ color: 0x5c3a21 })
   );
   const crowdShoeBaseMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.56, metalness: 0.08 })
+    new THREE.MeshLambertMaterial({ color: 0xffffff })
   );
   const crowdAgalMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.08 })
+    new THREE.MeshLambertMaterial({ color: 0x111827 })
   );
   const crowdHairFeatureMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x15100e, roughness: 0.36, metalness: 0.06 })
+    new THREE.MeshLambertMaterial({ color: 0x15100e })
   );
   const crowdEyeWhiteMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.32 })
+    new THREE.MeshLambertMaterial({ color: 0xfafaf8 })
   );
   const crowdEyeGlintMat = track(
     new THREE.MeshBasicMaterial({ color: 0xffffff })
   );
   const crowdLipMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xb0685c, roughness: 0.56 })
-  );
-  const crowdShadowMat = track(
-    new THREE.MeshBasicMaterial({
-      map: charTextures.contactShadowMap,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.65,
-    })
+    new THREE.MeshLambertMaterial({ color: 0xb0685c })
   );
 
   const M_SKIN_TONES = [
@@ -730,7 +700,8 @@ export function buildHajjMashairScenes(
     updateCrowd: (
       t: number,
       cameraPos?: THREE.Vector3,
-      qualityState?: AdaptiveQualityState
+      qualityState?: AdaptiveQualityState,
+      frustum?: THREE.Frustum
     ) => void;
   } => {
     const count = seeds.length;
@@ -857,7 +828,6 @@ export function buildHajjMashairScenes(
       };
     });
 
-    const shadowInst = track(new THREE.InstancedMesh(crowdGeos.cContactShadowGeo, crowdShadowMat, count));
     const headInst = track(new THREE.InstancedMesh(crowdGeos.cHeadGeo, crowdSkinBaseMat, count));
     const scleraInst = track(new THREE.InstancedMesh(crowdGeos.cFaceScleraGeo, crowdEyeWhiteMat, count));
     const detailInst = track(new THREE.InstancedMesh(crowdGeos.cFaceDetailGeo, crowdHairFeatureMat, count));
@@ -903,7 +873,6 @@ export function buildHajjMashairScenes(
     const femaleFlatRInst = track(new THREE.InstancedMesh(crowdGeos.cFemaleFlatGeo, crowdShoeBaseMat, count));
 
     const allInst = [
-      shadowInst,
       headInst,
       scleraInst,
       detailInst,
@@ -986,7 +955,7 @@ export function buildHajjMashairScenes(
       legRLowInst,
     ];
 
-    const hiOnlyInst = allInst.filter((im) => im !== shadowInst);
+    const hiOnlyInst = allInst;
     allInst.forEach((im) => {
       im.userData.noCameraOcclusion = true;
       im.frustumCulled = false;
@@ -1156,69 +1125,269 @@ export function buildHajjMashairScenes(
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
     });
 
+    const _zeroEl = _zeroMat.elements;
     const zeroScale = (im: THREE.InstancedMesh, i: number) => {
-      im.setMatrixAt(i, _zeroMat);
+      (im.instanceMatrix.array as Float32Array).set(_zeroEl, i * 16);
     };
     const clearList = (list: THREE.InstancedMesh[], i: number) => {
+      const base = i * 16;
       for (let k = 0; k < list.length; k++) {
-        list[k].setMatrixAt(i, _zeroMat);
+        (list[k].instanceMatrix.array as Float32Array).set(_zeroEl, base);
       }
     };
     const lodState = new Uint8Array(count).fill(255);
+    const activeBucket = new Uint8Array(count);
+    let hiCount = 0;
+    let lowCount = 0;
+    let hiDirty = false;
+    let lowDirty = false;
     let crowdFrameCount = 0;
+    const _crowdSphere = new THREE.Sphere(new THREE.Vector3(), 2.4);
+
+    let _pIdx = 0;
+    let _pWx = 0;
+    let _pWy = 0;
+    let _pWz = 0;
+    let _pCosY = 1;
+    let _pSinY = 0;
+    let _pYaw = 0;
+    let _pIsLow = false;
+    let _pUsesShirtTorso = false;
+    let _pUsesSuitJacket = false;
+    let _pActiveHead: THREE.InstancedMesh = headInst;
+    let _pActiveTorso: THREE.InstancedMesh = torsoInst;
+    let _pActiveTraits: ResolvedCrowdTraits = traits[0];
+
+    const place = (
+      im: THREE.InstancedMesh,
+      lx: number,
+      ly: number,
+      lz: number,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+      sx = 1,
+      sy = 1,
+      sz = 1
+    ) => {
+      const te = im.instanceMatrix.array as Float32Array;
+      const o = _pIdx * 16;
+      if (sx <= 0.001 || sy <= 0.001 || sz <= 0.001) {
+        te.set(_zeroEl, o);
+        return;
+      }
+      const c = ry === 0 ? _pCosY : Math.cos(_pYaw + ry);
+      const d = ry === 0 ? _pSinY : Math.sin(_pYaw + ry);
+
+      if (rx === 0 && rz === 0) {
+        te[o] = c * sx;
+        te[o + 1] = 0;
+        te[o + 2] = -d * sx;
+        te[o + 3] = 0;
+
+        te[o + 4] = 0;
+        te[o + 5] = sy;
+        te[o + 6] = 0;
+        te[o + 7] = 0;
+
+        te[o + 8] = d * sz;
+        te[o + 9] = 0;
+        te[o + 10] = c * sz;
+        te[o + 11] = 0;
+      } else {
+        const a = rx === 0 ? 1 : Math.cos(rx);
+        const b = rx === 0 ? 0 : Math.sin(rx);
+        const e = rz === 0 ? 1 : Math.cos(rz);
+        const f = rz === 0 ? 0 : Math.sin(rz);
+        const ce = c * e;
+        const cf = c * f;
+        const de = d * e;
+        const df = d * f;
+
+        te[o] = (ce + df * b) * sx;
+        te[o + 1] = a * f * sx;
+        te[o + 2] = (cf * b - de) * sx;
+        te[o + 3] = 0;
+
+        te[o + 4] = (de * b - cf) * sy;
+        te[o + 5] = a * e * sy;
+        te[o + 6] = (df + ce * b) * sy;
+        te[o + 7] = 0;
+
+        te[o + 8] = a * d * sz;
+        te[o + 9] = -b * sz;
+        te[o + 10] = a * c * sz;
+        te[o + 11] = 0;
+      }
+
+      te[o + 12] = _pWx + lx * _pCosY + lz * _pSinY;
+      te[o + 13] = _pWy + ly;
+      te[o + 14] = _pWz - lx * _pSinY + lz * _pCosY;
+      te[o + 15] = 1;
+    };
+
+    const placeTorso = (ty: number, tz: number, trx: number) => {
+      if (_pIsLow) {
+        place(_pActiveTorso, 0, ty, tz, trx, 0, 0);
+        return;
+      }
+      if (_pUsesShirtTorso) {
+        zeroScale(torsoInst, _pIdx);
+        place(shirtTorsoInst, 0, ty, tz, trx, 0, 0);
+        zeroScale(suitJacketInst, _pIdx);
+      } else if (_pUsesSuitJacket) {
+        place(torsoInst, 0, ty, tz, trx, 0, 0);
+        zeroScale(shirtTorsoInst, _pIdx);
+        place(suitJacketInst, 0, ty, tz, trx, 0, 0);
+      } else {
+        place(torsoInst, 0, ty, tz, trx, 0, 0);
+        zeroScale(shirtTorsoInst, _pIdx);
+        zeroScale(suitJacketInst, _pIdx);
+      }
+    };
+
+    const placeHeadBlock = (hx: number, hy: number, hz: number, rx = 0, ry = 0, rz = 0) => {
+      place(_pActiveHead, hx, hy, hz, rx, ry, rz);
+      if (_pIsLow) return;
+      place(scleraInst, hx, hy, hz, rx, ry, rz);
+      place(detailInst, hx, hy, hz, rx, ry, rz);
+      place(glintInst, hx, hy, hz, rx, ry, rz);
+      place(lipsInst, hx, hy, hz, rx, ry, rz);
+    };
+
+    const placeFootwear = (lzBase: number, legRx: number, lSwing: number, visible = true) => {
+      if (_pIsLow) return;
+      const snkS = visible && _pActiveTraits.footwear === 'sneaker' ? 1 : 0;
+      const sndS = visible && _pActiveTraits.footwear === 'sandal' ? 1 : 0;
+      const drsS = visible && _pActiveTraits.footwear === 'dress_shoe' ? 1 : 0;
+      const fltS = visible && _pActiveTraits.footwear === 'female_flat' ? 0.92 : 0;
+      const rxL = legRx !== 0 ? legRx : lSwing;
+      const rxR = legRx !== 0 ? legRx : -lSwing;
+      const legX = _pActiveTraits.isFemale ? 0.072 : 0.092;
+      place(sandalLInst, legX, 0.80, lzBase, rxL, 0, 0, sndS, sndS, sndS);
+      place(sandalRInst, -legX, 0.80, lzBase, rxR, 0, 0, sndS, sndS, sndS);
+      place(sneakerLInst, legX, 0.80, lzBase, rxL, 0, 0, snkS, snkS, snkS);
+      place(sneakerRInst, -legX, 0.80, lzBase, rxR, 0, 0, snkS, snkS, snkS);
+      place(dressShoeLInst, legX, 0.80, lzBase, rxL, 0, 0, drsS, drsS, drsS);
+      place(dressShoeRInst, -legX, 0.80, lzBase, rxR, 0, 0, drsS, drsS, drsS);
+      place(femaleFlatLInst, legX, 0.80, lzBase, rxL, 0, 0, fltS, fltS, fltS);
+      place(femaleFlatRInst, -legX, 0.80, lzBase, rxR, 0, 0, fltS, fltS, fltS);
+    };
 
     const writeAll = (
       t: number,
       cameraPos?: THREE.Vector3,
-      qualityState?: AdaptiveQualityState
+      qualityState?: AdaptiveQualityState,
+      frustum?: THREE.Frustum
     ) => {
       const q = qualityState ?? DEFAULT_QUALITY_STATE;
-      const densityLimit = Math.round(q.crowdDensityRatio * 100);
       const hasCam = cameraPos !== undefined;
+      const hasFrustum = frustum !== undefined;
       const camX = hasCam ? cameraPos.x : 0;
       const camY = hasCam ? cameraPos.y : 0;
       const camZ = hasCam ? cameraPos.z : 0;
       const midDistSq = q.lodMidDist * q.lodMidDist;
+      const densityPct = Math.round(THREE.MathUtils.clamp(q.crowdDensityRatio ?? 1, 0.25, 1) * 100);
       const curFrame = crowdFrameCount++;
+      const _mashairSalahPose = evaluateSalahCycle(0);
 
       for (let i = 0; i < count; i++) {
         const s = seeds[i];
         const tr = traits[i];
+        const prevLod = lodState[i];
+        const prevBucket = activeBucket[i];
+
+        if (densityPct < 100 && ((i * 37 + 13) % 100) >= densityPct) {
+          if (prevBucket === 1) {
+            clearList(hiOnlyInst, i);
+            hiCount--;
+            hiDirty = true;
+          } else if (prevBucket === 2) {
+            clearList(lowInstList, i);
+            lowCount--;
+            lowDirty = true;
+          } else if (prevLod !== 2) {
+            clearList(hiOnlyInst, i);
+            clearList(lowInstList, i);
+            hiDirty = true;
+            lowDirty = true;
+          }
+          activeBucket[i] = 0;
+          lodState[i] = 2;
+          continue;
+        }
+
         const walkR = s.praying ? 0 : (s.walkRadius ?? 0);
-        const ang = t * (s.speed ?? 0.3) + s.phase;
+        const isAnimated = walkR > 0 || Boolean(s.praying) || Boolean(s.raisingHands);
+        const ang = walkR > 0 ? t * (s.speed ?? 0.3) + s.phase : 0;
         const wx = walkR > 0 ? s.x + Math.cos(ang) * walkR : s.x;
         const wz = walkR > 0 ? s.z + Math.sin(ang) * walkR : s.z;
         const wy = s.y;
 
-        const thinned =
-          densityLimit < 100 &&
-          i >= 12 &&
-          ((i * 2654435761) >>> 0) % 100 >= densityLimit;
-        if (thinned) {
-          if (lodState[i] !== 2) {
-            clearList(allInst, i);
-            clearList(lowInstList, i);
-            lodState[i] = 2;
+        let lodMode: 0 | 1 | 2 = 0;
+        if (hasFrustum) {
+          _crowdSphere.center.set(wx, wy + 0.9, wz);
+          if (!frustum.intersectsSphere(_crowdSphere)) {
+            lodMode = 2;
           }
+        }
+        if (lodMode !== 2 && hasCam) {
+          const dSq =
+            (wx - camX) * (wx - camX) + (wy - camY) * (wy - camY) + (wz - camZ) * (wz - camZ);
+          if (dSq >= midDistSq) {
+            lodMode = 1;
+          }
+        }
+
+        if (lodMode === 2) {
+          if (prevBucket === 1) {
+            clearList(hiOnlyInst, i);
+            hiCount--;
+            hiDirty = true;
+          } else if (prevBucket === 2) {
+            clearList(lowInstList, i);
+            lowCount--;
+            lowDirty = true;
+          } else if (prevLod !== 2) {
+            clearList(hiOnlyInst, i);
+            clearList(lowInstList, i);
+            hiDirty = true;
+            lowDirty = true;
+          }
+          activeBucket[i] = 0;
+          lodState[i] = 2;
           continue;
         }
 
-        const dSq = hasCam
-          ? (wx - camX) * (wx - camX) + (wy - camY) * (wy - camY) + (wz - camZ) * (wz - camZ)
-          : 0;
-        const lodMode: 0 | 1 = hasCam && dSq >= midDistSq ? 1 : 0;
         const isLow = lodMode === 1;
-        const prevLod = lodState[i];
-        if (isLow && prevLod === 1 && (i + curFrame) % q.remoteAnimStride !== 0) {
+        if (prevLod === lodMode && (!isAnimated || (isLow && (i + curFrame) % q.remoteAnimStride !== 0))) {
           continue;
         }
-        if (prevLod !== lodMode) {
-          if (isLow) {
+
+        if (isLow) {
+          if (prevBucket === 1) {
             clearList(hiOnlyInst, i);
-          } else {
-            clearList(lowInstList, i);
+            hiCount--;
+            hiDirty = true;
           }
-          lodState[i] = lodMode;
+          if (prevBucket !== 2) {
+            lowCount++;
+            activeBucket[i] = 2;
+          }
+          lodState[i] = 1;
+          lowDirty = true;
+        } else {
+          if (prevBucket === 2) {
+            clearList(lowInstList, i);
+            lowCount--;
+            lowDirty = true;
+          }
+          if (prevBucket !== 1) {
+            hiCount++;
+            activeBucket[i] = 1;
+          }
+          lodState[i] = 0;
+          hiDirty = true;
         }
 
         const activeHead = isLow ? headLowInst : headInst;
@@ -1244,30 +1413,6 @@ export function buildHajjMashairScenes(
         const sinY = Math.sin(yaw);
         const swing = walkR > 0 ? Math.sin(t * 4.5 + s.phase) * 0.25 : 0;
 
-        const place = (
-          im: THREE.InstancedMesh,
-          lx: number,
-          ly: number,
-          lz: number,
-          rx = 0,
-          ry = 0,
-          rz = 0,
-          sx = 1,
-          sy = 1,
-          sz = 1
-        ) => {
-          if (sx <= 0.001 || sy <= 0.001 || sz <= 0.001) {
-            im.setMatrixAt(i, _zeroMat);
-            return;
-          }
-          dummy.position.set(wx + lx * cosY + lz * sinY, wy + ly, wz - lx * sinY + lz * cosY);
-          dummy.rotation.order = 'YXZ';
-          dummy.rotation.set(rx, yaw + ry, rz);
-          dummy.scale.set(sx, sy, sz);
-          dummy.updateMatrix();
-          im.setMatrixAt(i, dummy.matrix);
-        };
-
         const usesShirtTorso = !tr.isFemale && tr.maleOutfit === 'shirt_trousers';
         const usesSuitJacket = !tr.isFemale && tr.maleOutfit === 'formal_suit';
         const usesTrousers =
@@ -1289,55 +1434,19 @@ export function buildHajjMashairScenes(
         const armX = tr.isFemale ? 0.164 : 0.19;
         const ss = !tr.isFemale && tr.shortSleeves ? 1 : 0;
 
-        const placeTorso = (ty: number, tz: number, trx: number) => {
-          if (isLow) {
-            place(activeTorso, 0, ty, tz, trx, 0, 0);
-            return;
-          }
-          if (usesShirtTorso) {
-            zeroScale(torsoInst, i);
-            place(shirtTorsoInst, 0, ty, tz, trx, 0, 0);
-            zeroScale(suitJacketInst, i);
-          } else if (usesSuitJacket) {
-            place(torsoInst, 0, ty, tz, trx, 0, 0);
-            zeroScale(shirtTorsoInst, i);
-            place(suitJacketInst, 0, ty, tz, trx, 0, 0);
-          } else {
-            place(torsoInst, 0, ty, tz, trx, 0, 0);
-            zeroScale(shirtTorsoInst, i);
-            zeroScale(suitJacketInst, i);
-          }
-        };
-
-        const placeHeadBlock = (hx: number, hy: number, hz: number, rx = 0, ry = 0, rz = 0) => {
-          place(activeHead, hx, hy, hz, rx, ry, rz);
-          if (isLow) return;
-          place(scleraInst, hx, hy, hz, rx, ry, rz);
-          place(detailInst, hx, hy, hz, rx, ry, rz);
-          place(glintInst, hx, hy, hz, rx, ry, rz);
-          place(lipsInst, hx, hy, hz, rx, ry, rz);
-        };
-
-        const placeFootwear = (lzBase: number, legRx: number, lSwing: number, visible = true) => {
-          if (isLow) return;
-          const snkS = visible && tr.footwear === 'sneaker' ? 1 : 0;
-          const sndS = visible && tr.footwear === 'sandal' ? 1 : 0;
-          const drsS = visible && tr.footwear === 'dress_shoe' ? 1 : 0;
-          const fltS = visible && tr.footwear === 'female_flat' ? 0.92 : 0;
-          const rxL = legRx !== 0 ? legRx : lSwing;
-          const rxR = legRx !== 0 ? legRx : -lSwing;
-          const legX = tr.isFemale ? 0.072 : 0.092;
-          place(sandalLInst, legX, 0.80, lzBase, rxL, 0, 0, sndS, sndS, sndS);
-          place(sandalRInst, -legX, 0.80, lzBase, rxR, 0, 0, sndS, sndS, sndS);
-          place(sneakerLInst, legX, 0.80, lzBase, rxL, 0, 0, snkS, snkS, snkS);
-          place(sneakerRInst, -legX, 0.80, lzBase, rxR, 0, 0, snkS, snkS, snkS);
-          place(dressShoeLInst, legX, 0.80, lzBase, rxL, 0, 0, drsS, drsS, drsS);
-          place(dressShoeRInst, -legX, 0.80, lzBase, rxR, 0, 0, drsS, drsS, drsS);
-          place(femaleFlatLInst, legX, 0.80, lzBase, rxL, 0, 0, fltS, fltS, fltS);
-          place(femaleFlatRInst, -legX, 0.80, lzBase, rxR, 0, 0, fltS, fltS, fltS);
-        };
-
-        place(shadowInst, 0, 0.015, 0);
+        _pIdx = i;
+        _pWx = wx;
+        _pWy = wy;
+        _pWz = wz;
+        _pCosY = cosY;
+        _pSinY = sinY;
+        _pYaw = yaw;
+        _pIsLow = isLow;
+        _pUsesShirtTorso = usesShirtTorso;
+        _pUsesSuitJacket = usesSuitJacket;
+        _pActiveHead = activeHead;
+        _pActiveTorso = activeTorso;
+        _pActiveTraits = tr;
 
         if (s.praying) {
           const cyc = ((t + s.phase * 26) % 26) / 26;
@@ -1348,7 +1457,7 @@ export function buildHajjMashairScenes(
             kneelAmt,
             sujoodAmt,
             tasleemYaw,
-          } = evaluateSalahCycle(cyc);
+          } = evaluateSalahCycle(cyc, _mashairSalahPose);
 
           if (kneelAmt < 0.45) {
             zeroScale(activeSeatedLower, i);
@@ -1692,16 +1801,24 @@ export function buildHajjMashairScenes(
           place(activeHandR, -0.19, 1.38, 0, armRxR, 0, -0.06);
         }
       }
+      const hasHi = hiCount > 0;
+      const hasLow = lowCount > 0;
       for (let k = 0; k < allInst.length; k++) {
         const im = allInst[k];
-        im.instanceMatrix.needsUpdate = true;
+        const wasVis = im.visible;
+        im.visible = hasHi;
+        if (hiDirty && (hasHi || wasVis)) im.instanceMatrix.needsUpdate = true;
         if (curFrame === 0) im.computeBoundingSphere();
       }
       for (let k = 0; k < lowInstList.length; k++) {
         const im = lowInstList[k];
-        im.instanceMatrix.needsUpdate = true;
+        const wasVis = im.visible;
+        im.visible = hasLow;
+        if (lowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
         if (curFrame === 0) im.computeBoundingSphere();
       }
+      hiDirty = false;
+      lowDirty = false;
     };
 
     writeAll(0);
@@ -1766,10 +1883,10 @@ export function buildHajjMashairScenes(
   let mhLight: THREE.PointLight | null = null;
   let pebbleRing: THREE.Mesh | null = null;
   let flyingPebble: THREE.Mesh | null = null;
-  let minaCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
-  let arafatCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
-  let muzCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
-  let jamaratCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState) => void } | null = null;
+  let minaCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState, frustum?: THREE.Frustum) => void } | null = null;
+  let arafatCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState, frustum?: THREE.Frustum) => void } | null = null;
+  let muzCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState, frustum?: THREE.Frustum) => void } | null = null;
+  let jamaratCrowd: { updateCrowd: (t: number, cameraPos?: THREE.Vector3, qualityState?: AdaptiveQualityState, frustum?: THREE.Frustum) => void } | null = null;
   const _tDummy = new THREE.Object3D();
 
   // =========================================================================
@@ -1778,7 +1895,6 @@ export function buildHajjMashairScenes(
   const buildMinaSite = () => {
     const minaFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
     minaFloor.rotation.x = -Math.PI / 2;
-    minaFloor.receiveShadow = !isSoftwareGl;
     minaFloor.userData.noCameraOcclusion = true;
     minaGroup.add(minaFloor);
 
@@ -1807,7 +1923,6 @@ export function buildHajjMashairScenes(
 
     const mergedMinaRoadsGeo = track(minaRoadAcc.build());
     const mergedMinaRoads = new THREE.Mesh(mergedMinaRoadsGeo, asphaltRoadMat);
-    mergedMinaRoads.receiveShadow = !isSoftwareGl;
     mergedMinaRoads.userData.noCameraOcclusion = true;
     const mergedMinaCurbsGeo = track(minaCurbAcc.build());
     const mergedMinaCurbs = new THREE.Mesh(mergedMinaCurbsGeo, curbStoneMat);
@@ -1854,8 +1969,6 @@ export function buildHajjMashairScenes(
   [tentBaseInst, tentRoofInst, tentTrimInst, tentDoorInst].forEach((im) => {
     im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere();
-    im.castShadow = !isSoftwareGl;
-    im.receiveShadow = !isSoftwareGl;
     minaGroup.add(im);
   });
 
@@ -2123,7 +2236,6 @@ export function buildHajjMashairScenes(
   const buildArafatSite = () => {
   const arafatFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
   arafatFloor.rotation.x = -Math.PI / 2;
-  arafatFloor.receiveShadow = !isSoftwareGl;
   arafatFloor.userData.noCameraOcclusion = true;
   arafatGroup.add(arafatFloor);
 
@@ -2416,7 +2528,6 @@ export function buildHajjMashairScenes(
   const buildMuzdalifahSite = () => {
   const muzFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), muzdalifahFloorMat);
   muzFloor.rotation.x = -Math.PI / 2;
-  muzFloor.receiveShadow = !isSoftwareGl;
   muzFloor.userData.noCameraOcclusion = true;
   muzdalifahGroup.add(muzFloor);
 
@@ -2619,7 +2730,6 @@ export function buildHajjMashairScenes(
   // Main Jamarat Bridge Platform (188m long along Z, 64m wide along X)
   const bridgeFloor = new THREE.Mesh(track(new THREE.BoxGeometry(64, 1.6, 188)), jamaratDeckMat);
   bridgeFloor.position.y = -0.8;
-  bridgeFloor.receiveShadow = !isSoftwareGl;
   bridgeFloor.userData.noCameraOcclusion = true;
   jamaratGroup.add(bridgeFloor);
 
@@ -2907,9 +3017,17 @@ export function buildHajjMashairScenes(
     muzdalifah: [],
     jamarat: [],
   };
+  const siteOccluderBoxes: Record<MashairOutsideId, THREE.Box3[]> = {
+    mina: [],
+    arafat: [],
+    muzdalifah: [],
+    jamarat: [],
+  };
   const collectSiteOccluders = (siteKey: MashairOutsideId) => {
     const list = siteOccluders[siteKey];
+    const boxes = siteOccluderBoxes[siteKey];
     list.length = 0;
+    boxes.length = 0;
     siteGroups[siteKey].updateMatrixWorld(true);
     siteGroups[siteKey].traverse((obj) => {
       if (obj === heroRig.root || heroRig.root.getObjectById(obj.id)) return;
@@ -2918,7 +3036,11 @@ export function buildHajjMashairScenes(
       if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
         const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
         if (mat && (mat as THREE.Material).visible === false) return;
-        list.push(obj);
+        const b = new THREE.Box3().setFromObject(obj);
+        if (!b.isEmpty()) {
+          list.push(obj);
+          boxes.push(b);
+        }
       }
     });
   };
@@ -2930,6 +3052,7 @@ export function buildHajjMashairScenes(
     g.clear();
     disposeTrackedItems(siteDisposables[siteKey]);
     siteOccluders[siteKey].length = 0;
+    siteOccluderBoxes[siteKey].length = 0;
     siteBuilt[siteKey] = false;
     if (siteKey === 'mina') {
       minaWarmLight = null;
@@ -3047,6 +3170,20 @@ export function buildHajjMashairScenes(
     return 0.0;
   };
 
+  const _mashairHeroAppearanceOpts: {
+    barefoot: boolean;
+    maleOutfit: 'ihram' | 'thobe' | 'shirt_trousers' | 'tshirt_jeans' | 'formal_suit' | 'tracksuit';
+    maleHeadgear: 'none' | 'taqiyah' | 'shemagh';
+    facialHair: 'full_beard' | 'light_beard' | 'mustache' | 'none';
+    femaleStyle?: 'abaya_hijab' | 'abaya_niqab' | 'female_ihram' | 'female_ihram_niqab';
+  } = {
+    barefoot: false,
+    maleOutfit: 'ihram',
+    maleHeadgear: 'none',
+    facialHair: 'full_beard',
+    femaleStyle: undefined,
+  };
+
   const setHeroConfig = (cfg: MashairHeroConfig) => {
     currentHeroCfg = cfg;
     const def = getDefaultHeroSpot(cfg.site, cfg.activePillar || 'aqabah');
@@ -3059,24 +3196,36 @@ export function buildHajjMashairScenes(
     const ringProbeR = 0.78;
     const diagR = ringProbeR * 0.7071;
     let ringMaxY = surfaceY;
-    const probes: Array<[number, number]> = [
-      [hx + ringProbeR, hz],
-      [hx - ringProbeR, hz],
-      [hx, hz + ringProbeR],
-      [hx, hz - ringProbeR],
-      [hx + diagR, hz + diagR],
-      [hx - diagR, hz + diagR],
-      [hx + diagR, hz - diagR],
-      [hx - diagR, hz - diagR],
-    ];
-    for (let i = 0; i < probes.length; i++) {
-      const py = getMashairGroundHeightAt(cfg.site, probes[i][0], probes[i][1]);
-      if (py > ringMaxY) ringMaxY = py;
-    }
+    let py = getMashairGroundHeightAt(cfg.site, hx + ringProbeR, hz);
+    if (py > ringMaxY) ringMaxY = py;
+    py = getMashairGroundHeightAt(cfg.site, hx - ringProbeR, hz);
+    if (py > ringMaxY) ringMaxY = py;
+    py = getMashairGroundHeightAt(cfg.site, hx, hz + ringProbeR);
+    if (py > ringMaxY) ringMaxY = py;
+    py = getMashairGroundHeightAt(cfg.site, hx, hz - ringProbeR);
+    if (py > ringMaxY) ringMaxY = py;
+    py = getMashairGroundHeightAt(cfg.site, hx + diagR, hz + diagR);
+    if (py > ringMaxY) ringMaxY = py;
+    py = getMashairGroundHeightAt(cfg.site, hx - diagR, hz + diagR);
+    if (py > ringMaxY) ringMaxY = py;
+    py = getMashairGroundHeightAt(cfg.site, hx + diagR, hz - diagR);
+    if (py > ringMaxY) ringMaxY = py;
+    py = getMashairGroundHeightAt(cfg.site, hx - diagR, hz - diagR);
+    if (py > ringMaxY) ringMaxY = py;
+
     heroRig.halo.rotation.set(-Math.PI / 2, 0, 0);
     heroRig.halo.position.y = Math.max(0.038, (ringMaxY - hy) + 0.038);
 
     heroRig.halo.visible = false;
+
+    _mashairHeroAppearanceOpts.maleOutfit = cfg.wearingRegularClothes
+      ? (cfg.maleOutfit ?? 'thobe')
+      : 'ihram';
+    _mashairHeroAppearanceOpts.maleHeadgear = cfg.wearingRegularClothes
+      ? (cfg.maleHeadgear ?? 'taqiyah')
+      : 'none';
+    _mashairHeroAppearanceOpts.facialHair = cfg.facialHair ?? 'full_beard';
+    _mashairHeroAppearanceOpts.femaleStyle = cfg.femaleStyle;
 
     heroRig.setAppearance(
       cfg.characterType,
@@ -3085,19 +3234,12 @@ export function buildHajjMashairScenes(
         cfg.characterType !== 'woman' &&
         cfg.characterType !== 'child_f',
       cfg.wearingRegularClothes,
-      {
-        barefoot: false, // Outdoor Mashair (Mina, Arafat, Muzdalifah, Jamarat): footwear always worn
-        maleOutfit: cfg.wearingRegularClothes ? (cfg.maleOutfit ?? 'thobe') : 'ihram',
-        maleHeadgear: cfg.wearingRegularClothes ? (cfg.maleHeadgear ?? 'taqiyah') : 'none',
-        facialHair: cfg.facialHair ?? 'full_beard',
-        femaleStyle: cfg.femaleStyle,
-      }
+      _mashairHeroAppearanceOpts
     );
 
-    (Object.keys(activeBasinHighlightRings) as JamaratPillarId[]).forEach((pid) => {
-      const ring = activeBasinHighlightRings[pid];
-      if (ring) ring.visible = false;
-    });
+    if (activeBasinHighlightRings.sughra) activeBasinHighlightRings.sughra.visible = false;
+    if (activeBasinHighlightRings.wusta) activeBasinHighlightRings.wusta.visible = false;
+    if (activeBasinHighlightRings.aqabah) activeBasinHighlightRings.aqabah.visible = false;
   };
 
   let pendingLanding: { pillar: JamaratPillarId; idx: number } | null = null;
@@ -3152,6 +3294,7 @@ export function buildHajjMashairScenes(
     pickPebblesTimer = 0.001;
   };
 
+  const _mashairSkyColor = new THREE.Color();
   const applyLighting = (
     preset: LightingPreset,
     scene: THREE.Scene,
@@ -3159,8 +3302,11 @@ export function buildHajjMashairScenes(
   ) => {
     const effectivePreset = activeSite === 'muzdalifah' && preset === 'day' ? 'night' : preset;
     if (effectivePreset === 'day') {
-      scene.background = new THREE.Color(0xdbeafe);
+      _mashairSkyColor.setHex(0xdbeafe);
+      scene.background = _mashairSkyColor;
       scene.fog = new THREE.FogExp2(0xdbeafe, 0.0016);
+      ambientLight.color.setHex(0xfffdf8);
+      ambientLight.intensity = 0.42;
       hemiLight.color.setHex(0xe0f2fe);
       hemiLight.groundColor.setHex(0xcab598);
       hemiLight.intensity = 1.05;
@@ -3177,8 +3323,11 @@ export function buildHajjMashairScenes(
       moonGroup.visible = false;
       sunOrb.visible = false;
     } else if (effectivePreset === 'sunset') {
-      scene.background = new THREE.Color(0xfdba74);
+      _mashairSkyColor.setHex(0xfdba74);
+      scene.background = _mashairSkyColor;
       scene.fog = new THREE.FogExp2(0xf3a678, 0.0018);
+      ambientLight.color.setHex(0xfee2c5);
+      ambientLight.intensity = 0.38;
       hemiLight.color.setHex(0xfed7aa);
       hemiLight.groundColor.setHex(0x5b4636);
       hemiLight.intensity = 0.88;
@@ -3195,8 +3344,11 @@ export function buildHajjMashairScenes(
       moonGroup.visible = false;
       sunOrb.visible = true;
     } else {
-      scene.background = new THREE.Color(0x070e1d);
+      _mashairSkyColor.setHex(0x070e1d);
+      scene.background = _mashairSkyColor;
       scene.fog = new THREE.FogExp2(0x070e1d, 0.0015);
+      ambientLight.color.setHex(0x334155);
+      ambientLight.intensity = 0.45;
       hemiLight.color.setHex(0x334155);
       hemiLight.groundColor.setHex(0x1e293b);
       hemiLight.intensity = 0.96;
@@ -3261,9 +3413,14 @@ export function buildHajjMashairScenes(
   const _occPerp = new THREE.Vector3();
   const _occProbeStart = new THREE.Vector3();
   const _occProbeEnd = new THREE.Vector3();
-  const _occYawOffsets = [0, 0.35, -0.35, 0.72, -0.72, 1.15, -1.15, 1.55, -1.55];
-  const _occYOffsets = [0, 1.4, 3.0, -0.4];
-  const _occDistScales = [1.0, 0.78, 0.58];
+  const _occSegBox = new THREE.Box3();
+  const _occRayTest = new THREE.Ray();
+  const _occSegA = new THREE.Vector3();
+  const _occSegB = new THREE.Vector3();
+  const _occBroadphase: THREE.Object3D[] = [];
+  const _occYawOffsets = [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.65, -1.65];
+  const _occYOffsets = [0, 1.4, 2.8];
+  const _occDistScales = [1.0, 0.72];
 
   const isMashairCameraZoneUnsafe = (site: MashairOutsideId, pt: THREE.Vector3): boolean => {
     if (site === 'mina' && pt.z < -47.2) {
@@ -3278,6 +3435,41 @@ export function buildHajjMashairScenes(
       }
     }
     return false;
+  };
+
+  const raycastMashairSeg = (
+    site: MashairOutsideId,
+    startPt: THREE.Vector3,
+    dir: THREE.Vector3,
+    nearDist: number,
+    farDist: number
+  ): number => {
+    const list = siteOccluders[site];
+    const boxes = siteOccluderBoxes[site];
+    if (!list || list.length === 0) return Infinity;
+    _occBroadphase.length = 0;
+    _occSegA.copy(startPt).addScaledVector(dir, nearDist);
+    _occSegB.copy(startPt).addScaledVector(dir, farDist);
+    _occSegBox.makeEmpty();
+    _occSegBox.expandByPoint(_occSegA);
+    _occSegBox.expandByPoint(_occSegB);
+    _occSegBox.expandByScalar(0.15);
+    _occRayTest.set(startPt, dir);
+
+    for (let i = 0; i < list.length; i++) {
+      const box = boxes[i];
+      if (!box.intersectsBox(_occSegBox) || !_occRayTest.intersectsBox(box)) continue;
+      _occBroadphase.push(list[i]);
+    }
+    if (_occBroadphase.length === 0) return Infinity;
+    _occRaycaster.set(startPt, dir);
+    _occRaycaster.near = nearDist;
+    _occRaycaster.far = farDist;
+    const hits = _occRaycaster.intersectObjects(_occBroadphase, false);
+    for (let i = 0; i < hits.length; i++) {
+      if (Number.isFinite(hits[i].distance)) return hits[i].distance;
+    }
+    return Infinity;
   };
 
   const measureMashairLineBlock = (
@@ -3299,14 +3491,9 @@ export function buildHajjMashairScenes(
     }
     const dist = fromPt.distanceTo(toPt);
     if (!Number.isFinite(dist) || dist < 0.5) return Infinity;
-    _occDir.subVectors(toPt, fromPt).normalize();
-    _occRaycaster.set(fromPt, _occDir);
-    _occRaycaster.near = 0.25;
-    _occRaycaster.far = dist - 0.2;
-    const hits = _occRaycaster.intersectObjects(list, false);
-    for (let i = 0; i < hits.length; i++) {
-      if (Number.isFinite(hits[i].distance)) return hits[i].distance;
-    }
+    _occDir.subVectors(toPt, fromPt).divideScalar(dist);
+    const centerHit = raycastMashairSeg(site, fromPt, _occDir, 0.25, dist - 0.2);
+    if (centerHit < Infinity) return centerHit;
 
     // Sideways thickness guard so signposts/pillars cannot clip camera frustum edges
     _occPerp.set(-_occDir.z, 0, _occDir.x);
@@ -3317,14 +3504,9 @@ export function buildHajjMashairScenes(
         _occProbeEnd.copy(toPt).addScaledVector(_occPerp, s);
         const pDist = _occProbeStart.distanceTo(_occProbeEnd);
         if (!Number.isFinite(pDist) || pDist < 0.5) continue;
-        _occDir.subVectors(_occProbeEnd, _occProbeStart).normalize();
-        _occRaycaster.set(_occProbeStart, _occDir);
-        _occRaycaster.near = 0.25;
-        _occRaycaster.far = pDist - 0.15;
-        const sideHits = _occRaycaster.intersectObjects(list, false);
-        for (let i = 0; i < sideHits.length; i++) {
-          if (Number.isFinite(sideHits[i].distance)) return sideHits[i].distance;
-        }
+        _occDir.subVectors(_occProbeEnd, _occProbeStart).divideScalar(pDist);
+        const sideHit = raycastMashairSeg(site, _occProbeStart, _occDir, 0.25, pDist - 0.15);
+        if (sideHit < Infinity) return sideHit;
       }
     }
     return Infinity;
@@ -3395,14 +3577,21 @@ export function buildHajjMashairScenes(
       const scaleF = candDist / baseDist;
       const horizR = Math.max(2.6, baseHorizR * scaleF);
       const distPenalty = (1 - scaleF) * 8.0;
-      if (foundClear && dIdx > 0 && bestScore < distPenalty) break;
+      if (foundClear && dIdx > 0 && bestScore <= distPenalty) break;
+      if (foundClear && bestScore < 2.0) break;
 
       for (let yIdx = 0; yIdx < _occYOffsets.length; yIdx++) {
         const yOff = _occYOffsets[yIdx];
         const candY = Math.max(minY, focusPoint.y + baseDy * ds + yOff);
+        const yPenalty = Math.abs(yOff) * 1.4;
+        if (foundClear && distPenalty + yPenalty >= bestScore) continue;
+
         for (let aIdx = 0; aIdx < _occYawOffsets.length; aIdx++) {
           if (dIdx === 0 && yIdx === 0 && aIdx === 0) continue;
           const yawOff = _occYawOffsets[aIdx];
+          const minPossibleScore = distPenalty + yPenalty + Math.abs(yawOff) * 3.5;
+          if (foundClear && minPossibleScore >= bestScore) continue;
+
           const az = baseAzimuth + yawOff;
           _occCand.set(
             focusPoint.x + Math.sin(az) * horizR,
@@ -3411,14 +3600,16 @@ export function buildHajjMashairScenes(
           );
           if (!isMashairCameraZoneUnsafe(site, _occCand) && measureMashairLineBlock(site, focusPoint, _occCand) === Infinity) {
             const prefCost = validPref ? _occCand.distanceTo(validPref) * 0.45 : 0;
-            const score = distPenalty + Math.abs(yOff) * 1.4 + Math.abs(yawOff) * 3.5 + prefCost;
+            const score = minPossibleScore + prefCost;
             if (!foundClear || score < bestScore) {
               foundClear = true;
               bestScore = score;
               _occBest.copy(_occCand);
+              if (bestScore < 2.0) break;
             }
           }
         }
+        if (foundClear && bestScore < 2.0) break;
       }
     }
 
@@ -3432,13 +3623,38 @@ export function buildHajjMashairScenes(
     );
   };
 
+  const _mashairHeroAnimInput: HeroCharacterAnimationInput = {
+    visible: true,
+    walking: false,
+    praying: false,
+    prayPhase: 0,
+    raisingHands: false,
+    crouching: false,
+    harwalah: false,
+    throwingPhase: 0,
+    hairShort: false,
+    trimmingHair: false,
+    wearingRegularClothes: false,
+    characterType: 'man',
+    facialHair: 'full_beard',
+  };
+
+  let _lastCamX = NaN;
+  let _lastCamY = NaN;
+  let _lastCamZ = NaN;
+  let _lastMidDist = -1;
+  let _lastDensityRatio = -1;
+  let _lastCrowdSite: MashairOutsideId | null = null;
+  let _lastP0c = NaN;
+
   const update = (
     delta: number,
     elapsed: number,
     playing: boolean,
     speed: number,
     cameraPos?: THREE.Vector3,
-    qualityState?: AdaptiveQualityState
+    qualityState?: AdaptiveQualityState,
+    frustum?: THREE.Frustum
   ) => {
     if (!currentSite) return;
 
@@ -3479,40 +3695,56 @@ export function buildHajjMashairScenes(
       }
     }
 
-    heroRig.updateAnimation(
-      {
-        visible: true,
-        walking: Boolean(currentHeroCfg.walking && playing),
-        praying: currentHeroCfg.praying,
-        prayPhase: currentHeroCfg.prayPhase,
-        raisingHands: currentHeroCfg.raisingHands,
-        crouching,
-        harwalah: currentHeroCfg.harwalah,
-        throwingPhase,
-        hairShort:
-          Boolean(currentHeroCfg.hairShort) &&
-          currentHeroCfg.characterType !== 'woman' &&
-          currentHeroCfg.characterType !== 'child_f',
-        trimmingHair: currentHeroCfg.trimmingHair,
-        wearingRegularClothes: currentHeroCfg.wearingRegularClothes,
-        characterType: currentHeroCfg.characterType,
-        facialHair: currentHeroCfg.facialHair ?? 'full_beard',
-      },
-      elapsed,
-      false
-    );
+    _mashairHeroAnimInput.walking = Boolean(currentHeroCfg.walking && playing);
+    _mashairHeroAnimInput.praying = currentHeroCfg.praying;
+    _mashairHeroAnimInput.prayPhase = currentHeroCfg.prayPhase;
+    _mashairHeroAnimInput.raisingHands = currentHeroCfg.raisingHands;
+    _mashairHeroAnimInput.crouching = crouching;
+    _mashairHeroAnimInput.harwalah = currentHeroCfg.harwalah;
+    _mashairHeroAnimInput.throwingPhase = throwingPhase;
+    _mashairHeroAnimInput.hairShort =
+      Boolean(currentHeroCfg.hairShort) &&
+      currentHeroCfg.characterType !== 'woman' &&
+      currentHeroCfg.characterType !== 'child_f';
+    _mashairHeroAnimInput.trimmingHair = currentHeroCfg.trimmingHair;
+    _mashairHeroAnimInput.wearingRegularClothes = currentHeroCfg.wearingRegularClothes;
+    _mashairHeroAnimInput.characterType = currentHeroCfg.characterType;
+    _mashairHeroAnimInput.facialHair = currentHeroCfg.facialHair ?? 'full_beard';
+    heroRig.updateAnimation(_mashairHeroAnimInput, elapsed, false);
 
     if (currentSite === 'muzdalifah' && pebbleRing?.visible) {
       const pulse = 1 + Math.sin(elapsed * 3.5) * 0.08;
       pebbleRing.scale.set(pulse, pulse, 1);
     }
 
-    if (playing) {
-      const crowdT = elapsed * speed;
-      if (currentSite === 'mina' && minaCrowd) minaCrowd.updateCrowd(crowdT, cameraPos, qualityState);
-      if (currentSite === 'arafat' && arafatCrowd) arafatCrowd.updateCrowd(crowdT, cameraPos, qualityState);
-      if (currentSite === 'muzdalifah' && muzCrowd) muzCrowd.updateCrowd(crowdT, cameraPos, qualityState);
-      if (currentSite === 'jamarat' && jamaratCrowd) jamaratCrowd.updateCrowd(crowdT, cameraPos, qualityState);
+    const q = qualityState ?? DEFAULT_QUALITY_STATE;
+    const cx = cameraPos ? cameraPos.x : NaN;
+    const cy = cameraPos ? cameraPos.y : NaN;
+    const cz = cameraPos ? cameraPos.z : NaN;
+    const p0c = frustum ? frustum.planes[0].constant : NaN;
+    const camOrStateChanged =
+      currentSite !== _lastCrowdSite ||
+      q.lodMidDist !== _lastMidDist ||
+      q.crowdDensityRatio !== _lastDensityRatio ||
+      (cameraPos !== undefined &&
+        (Math.abs(cx - _lastCamX) > 0.25 ||
+          Math.abs(cy - _lastCamY) > 0.25 ||
+          Math.abs(cz - _lastCamZ) > 0.25)) ||
+      (frustum !== undefined && Math.abs(p0c - _lastP0c) > 0.2);
+
+    if (playing || camOrStateChanged) {
+      const crowdT = playing ? elapsed * speed : 0;
+      if (currentSite === 'mina' && minaCrowd) minaCrowd.updateCrowd(crowdT, cameraPos, qualityState, frustum);
+      if (currentSite === 'arafat' && arafatCrowd) arafatCrowd.updateCrowd(crowdT, cameraPos, qualityState, frustum);
+      if (currentSite === 'muzdalifah' && muzCrowd) muzCrowd.updateCrowd(crowdT, cameraPos, qualityState, frustum);
+      if (currentSite === 'jamarat' && jamaratCrowd) jamaratCrowd.updateCrowd(crowdT, cameraPos, qualityState, frustum);
+      _lastCrowdSite = currentSite;
+      _lastCamX = cx;
+      _lastCamY = cy;
+      _lastCamZ = cz;
+      _lastMidDist = q.lodMidDist;
+      _lastDensityRatio = q.crowdDensityRatio;
+      _lastP0c = p0c;
     }
   };
 

@@ -35,7 +35,7 @@ const PrayerTimesDateSearch: React.FC<PrayerTimesDateSearchProps> = ({
     onOpenCalculationSettings
 }) => {
     const { language, isRTL, dir } = useLanguage();
-    const { themeKey, homeThemeVariant, isNightMode } = useTheme();
+    const { theme, themeKey, homeThemeVariant, isNightMode } = useTheme();
     const isEn = language === 'en';
 
     const [suggestions, setSuggestions] = useState<LocationSearchSuggestion[]>([]);
@@ -53,14 +53,23 @@ const PrayerTimesDateSearch: React.FC<PrayerTimesDateSearchProps> = ({
     const isGoldenTheme = !isNightMode && (
         homeThemeVariant === 'gold' ||
         themeKey === 'shiny_gold' ||
-        themeKey === 'gold'
+        themeKey === 'gold' ||
+        theme.name === 'الذهبي اللامع' ||
+        theme.name === 'الذهبي' ||
+        theme.cardBg === '#FDE047'
     );
 
+    const goldTopBarColor = theme.topBarBg || '#FDE047';
+    const actionBtnBgColor = isGoldenTheme ? goldTopBarColor : primaryColor;
     const actionBtnBgImage = isBlackTheme
         ? 'linear-gradient(180deg, rgba(255,255,255,1) 0%, rgba(228,228,231,1) 100%)'
+        : isGoldenTheme
+        ? 'none'
         : 'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(0,0,0,0.08) 100%)';
     const actionBtnShadow = isBlackTheme
         ? '0 4.5px 0 #52525b, 0 8px 16px -2px rgba(0,0,0,0.55), inset 0 1.5px 1px rgba(255,255,255,0.9)'
+        : isGoldenTheme
+        ? '0 4.5px 0 rgba(161, 98, 7, 0.36), 0 8px 16px -3px rgba(234, 179, 8, 0.35), inset 0 1.5px 1px rgba(255, 255, 255, 0.72)'
         : `0 4.5px 0 rgba(0,0,0,0.26), 0 8px 16px -3px ${primaryColor}55, inset 0 1.5px 1px rgba(255,255,255,0.4)`;
 
     const runOnlineSearch = useCallback(async (query: string, localInitial: LocationSearchSuggestion[]) => {
@@ -311,7 +320,7 @@ const PrayerTimesDateSearch: React.FC<PrayerTimesDateSearchProps> = ({
                     onClick={handleTriggerSearch}
                     className="unified-3d-btn text-xs sm:text-sm font-bold px-3.5 sm:px-4 py-3 rounded-2xl cursor-pointer shrink-0 border-0"
                     style={{
-                        backgroundColor: primaryColor,
+                        backgroundColor: actionBtnBgColor,
                         backgroundImage: actionBtnBgImage,
                         color: isBlackTheme ? '#000000' : (isGoldenTheme ? '#000000' : '#FFFFFF'),
                         borderRadius: '16px',
@@ -328,7 +337,7 @@ const PrayerTimesDateSearch: React.FC<PrayerTimesDateSearchProps> = ({
                         onClick={onOpenCalculationSettings}
                         className="unified-3d-btn text-xs sm:text-sm font-bold px-3.5 sm:px-4 py-3 rounded-2xl cursor-pointer shrink-0 border-0"
                         style={{
-                            backgroundColor: primaryColor,
+                            backgroundColor: actionBtnBgColor,
                             backgroundImage: actionBtnBgImage,
                             color: isBlackTheme ? '#000000' : (isGoldenTheme ? '#000000' : '#FFFFFF'),
                             borderRadius: '16px',

@@ -43,7 +43,7 @@ export const resolveReaderSettingsWithTheme = (
     modeKey: string = 'mushaf',
     isLandscapeFlag: boolean = false
 ) => {
-    const merged = { ...DEFAULT_SETTINGS, ...(baseSettings || {}) };
+    const merged = { ...DEFAULT_SETTINGS, ...(modeKey === 'madinah' ? { fontSize: 1.6 } : {}), ...(baseSettings || {}) };
     merged.fontFamily = normalizeQuranFontId(merged.fontFamily, modeKey);
     if (isDarkQuranTheme(themeObj)) {
         const orient = isLandscapeFlag ? 'h' : 'v';

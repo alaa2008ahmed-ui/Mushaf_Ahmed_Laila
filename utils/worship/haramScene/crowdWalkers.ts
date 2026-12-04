@@ -539,52 +539,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     walkingSeeds.push(childSeed);
   }
 
-  // 3b) Populate Al-Mas'a Upper Floor walkers evenly per lane
-  const masaUpperWalkersTarget = 35;
-  const masaUpperPerLaneCounts = new Array(7).fill(0);
-  const masaUpperTotalAdults = masaUpperWalkersTarget - 4;
-  for (let i = 0; i < masaUpperTotalAdults; i++) {
-    masaUpperPerLaneCounts[masaLaneSlots[i % 7]]++;
-  }
-  const masaUpperLaneCursor = new Array(7).fill(0);
-  const masaUpperParentCandidates: number[] = [];
-  for (let i = 0; i < masaUpperTotalAdults; i++) {
-    const lap = masaLaneSlots[i % 7];
-    const slotIdx = masaUpperLaneCursor[lap]++;
-    const totalInLane = Math.max(1, masaUpperPerLaneCounts[lap]);
-    const halfPhase = (slotIdx / totalInLane + lap * 0.23) % 1;
-    const roundTripPhase = lap % 2 === 0 ? halfPhase * 0.5 : 0.5 + halfPhase * 0.5;
-    const speed = 0.0152 - lap * 0.00015;
-    const arch: CrowdArchetype = masaOuterPattern[i % masaOuterPattern.length];
-    const seedIdx = walkingSeeds.length;
-    const seed = makeSeed('masa_upper', arch, lap, roundTripPhase, speed, 400 + i);
-    const [sx, sz] = pickMasaSummitSpot(i + 2, i, false);
-    const [mx, mz] = pickMasaSummitSpot(i + 7, i, true);
-    seed.evenLap = lap % 2 === 0 ? lap : (lap + 1) % 7;
-    seed.oddLap = lap % 2 === 1 ? lap : Math.min(5, lap + 1);
-    seed.safaStandX = sx;
-    seed.safaStandZ = sz;
-    seed.marwahStandX = mx;
-    seed.marwahStandZ = mz;
-    walkingSeeds.push(seed);
-    if (arch === 'man' || arch === 'woman') {
-      masaUpperParentCandidates.push(seedIdx);
-    }
-  }
-  const masaUpperChildCount = masaUpperWalkersTarget - masaUpperTotalAdults;
-  for (let c = 0; c < masaUpperChildCount; c++) {
-    const pIdx = masaUpperParentCandidates[(c * 2) % Math.max(1, masaUpperParentCandidates.length)] ?? walkingSeeds.length - 1;
-    const parent = walkingSeeds[pIdx];
-    const childArch: CrowdArchetype = c % 2 === 0 ? 'child_m' : 'child_f';
-    const childSeed = makeSeed('masa_upper', childArch, parent.lap, parent.phase, parent.speed, 500 + c, pIdx, 0.45);
-    childSeed.evenLap = parent.evenLap;
-    childSeed.oddLap = parent.oddLap;
-    childSeed.safaStandX = parent.safaStandX;
-    childSeed.safaStandZ = parent.safaStandZ;
-    childSeed.marwahStandX = parent.marwahStandX;
-    childSeed.marwahStandZ = parent.marwahStandZ;
-    walkingSeeds.push(childSeed);
-  }
+  // Ground-floor Al-Mas'a walkers populated above; 2nd-floor mosque characters removed.
 
   // 4) Dense Animated Mu'tamirin Cluster Around the Black Stone + All 4 Kaaba Walls
   const bsCornerX = kw / 2 + 0.04;
@@ -959,73 +914,40 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   ctx.crowd.totalWalkers = totalWalkers;
 
   const crowdSkinBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: charTextures.skinColorMap,
-      roughnessMap: charTextures.skinRoughnessMap,
-      roughness: 0.64,
-      metalness: 0.02,
     })
   );
   const crowdClothBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: charTextures.abayaColorMap,
       bumpMap: charTextures.abayaBumpMap,
       bumpScale: 0.017,
-      roughnessMap: charTextures.abayaRoughnessMap,
-      roughness: 0.80,
-      metalness: 0.02,
     })
   );
   const crowdIhramBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: charTextures.ihramColorMap,
       bumpMap: charTextures.ihramBumpMap,
       bumpScale: 0.018,
-      roughnessMap: charTextures.ihramRoughnessMap,
-      roughness: 0.86,
-      metalness: 0.02,
     })
   );
   const crowdHairBaseMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xffffff,
       bumpMap: charTextures.hairBumpMap,
-      bumpScale: 0.010,
-      roughness: 0.84,
-      metalness: 0.04,
+      bumpScale: 0.01,
     })
   );
-  const crowdFaceFeatureMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x1a120f, roughness: 0.36, metalness: 0.06 })
-  );
-  const crowdFaceScleraMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.34, metalness: 0.02 })
-  );
-  const crowdFaceGlintMat = track(
-    new THREE.MeshBasicMaterial({ color: 0xffffff })
-  );
-  const crowdFaceLipMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xb26c60, roughness: 0.56, metalness: 0.02 })
-  );
-  const crowdSandalMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.78, metalness: 0.06 })
-  );
-  const crowdContactShadowMat = track(
-    new THREE.MeshBasicMaterial({
-      map: charTextures.contactShadowMap,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.78,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-    })
-  );
-  const caneMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.52, metalness: 0.18 })
-  );
+  const crowdFaceFeatureMat = track(new THREE.MeshLambertMaterial({ color: 0x1a120f }));
+  const crowdFaceScleraMat = track(new THREE.MeshLambertMaterial({ color: 0xfafaf8 }));
+  const crowdFaceGlintMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const crowdFaceLipMat = track(new THREE.MeshLambertMaterial({ color: 0xb26c60 }));
+  const crowdSandalMat = track(new THREE.MeshLambertMaterial({ color: 0x5c3a21 }));
+  const caneMat = track(new THREE.MeshLambertMaterial({ color: 0x6b4423 }));
 
   const crowdGeos = ctx.crowd.geos;
   const crowdLowGeos = ctx.crowd.lowGeos;
@@ -1063,7 +985,6 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     cTaqiyahGeo,
     cShemaghGeo,
     cAgalGeo,
-    cContactShadowGeo,
   } = crowdGeos;
 
   const {
@@ -1082,15 +1003,9 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
 
   const cCaneGeo = track(new THREE.CylinderGeometry(0.016, 0.013, 0.86, 6));
   const cCupGeo = track(new THREE.CylinderGeometry(0.038, 0.025, 0.095, 8));
-  const zamzamCupMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.04 })
-  );
-  const crowdAgalMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.65, metalness: 0.08 })
-  );
-  const crowdShoeBaseMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.56, metalness: 0.08 })
-  );
+  const zamzamCupMat = track(new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+  const crowdAgalMat = track(new THREE.MeshLambertMaterial({ color: 0x111116 }));
+  const crowdShoeBaseMat = track(new THREE.MeshLambertMaterial({ color: 0xffffff }));
 
   ctx.crowd.skinBaseMat = crowdSkinBaseMat;
   ctx.crowd.clothBaseMat = crowdClothBaseMat;
@@ -1145,9 +1060,6 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   const crowdDressShoeRInst = track(new THREE.InstancedMesh(cDressShoeGeo, crowdShoeBaseMat, totalWalkers));
   const crowdFemaleFlatLInst = track(new THREE.InstancedMesh(cFemaleFlatGeo, crowdShoeBaseMat, totalWalkers));
   const crowdFemaleFlatRInst = track(new THREE.InstancedMesh(cFemaleFlatGeo, crowdShoeBaseMat, totalWalkers));
-  const crowdContactShadowInst = track(
-    new THREE.InstancedMesh(cContactShadowGeo, crowdContactShadowMat, totalWalkers)
-  );
   const crowdCaneInst = track(new THREE.InstancedMesh(cCaneGeo, caneMat, totalWalkers));
   const crowdCupInst = track(new THREE.InstancedMesh(cCupGeo, zamzamCupMat, totalWalkers));
 
@@ -1210,7 +1122,6 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdDressShoeRInst,
     crowdFemaleFlatLInst,
     crowdFemaleFlatRInst,
-    crowdContactShadowInst,
     crowdCaneInst,
     crowdCupInst,
   ];
@@ -1429,7 +1340,6 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdDressShoeRInst,
     crowdFemaleFlatLInst,
     crowdFemaleFlatRInst,
-    crowdContactShadowInst,
     crowdCaneInst,
     crowdCupInst,
     crowdInstList,

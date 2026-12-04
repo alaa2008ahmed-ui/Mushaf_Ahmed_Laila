@@ -1,5 +1,5 @@
 import React from 'react';
-import { toArabic, SURAH_NAMES_EN } from './constants';
+import { toArabic, SURAH_NAMES_EN, isDarkQuranTheme } from './constants';
 import { Menu, Bookmark } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { getMadinahThemePalette } from './MadinahFrameSVG';
@@ -8,6 +8,7 @@ import {
     MadinahHeaderCircleSVG,
     MadinahHeaderBadgeSVG,
     MadinahHeaderSurahFrameSVG,
+    MadinahToolbarTrimSVG,
 } from './madinahFrameDesigns';
 
 interface QuranHeaderProps {
@@ -164,18 +165,22 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
     const isEn = language === 'en';
     const enSurahName = SURAH_NAMES_EN[currentAyah.s - 1] || surahName;
     const madinahPalette = getMadinahThemePalette(currentTheme);
+    const isDarkBar = isDarkQuranTheme(currentTheme);
+    const barPalette = isDarkBar
+        ? madinahPalette
+        : { ...madinahPalette, frameBg: '#ffffff', cartoucheFill: '#ffffff' };
     const resolvedFrameDesign = normalizeMadinahFrameDesign(madinahFrameDesign);
 
     const renderMadinahCircleFrame = () => (
-        <MadinahHeaderCircleSVG design={resolvedFrameDesign} palette={madinahPalette} />
+        <MadinahHeaderCircleSVG design={resolvedFrameDesign} palette={barPalette} />
     );
 
     const renderMadinahPageFrame = () => (
-        <MadinahHeaderBadgeSVG design={resolvedFrameDesign} palette={madinahPalette} />
+        <MadinahHeaderBadgeSVG design={resolvedFrameDesign} palette={barPalette} />
     );
 
     const renderMadinahSurahBannerFrame = () => (
-        <MadinahHeaderSurahFrameSVG design={resolvedFrameDesign} palette={madinahPalette} />
+        <MadinahHeaderSurahFrameSVG design={resolvedFrameDesign} palette={barPalette} />
     );
 
     const pageElement = isPageInputActive ? (
@@ -207,10 +212,9 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
             id="header"
             className={`header-default quran-reader-header flex-none z-50 flex items-center justify-between madinah-flat-header w-full gap-1 border-0 ${isAnyMenuOpen ? 'pointer-events-none opacity-50' : ''}`}
             style={{
-                backgroundColor: madinahPalette.frameBg,
+                backgroundColor: isDarkBar ? madinahPalette.frameBg : '#ffffff',
                 color: madinahPalette.bannerText,
                 boxShadow: 'none',
-                borderBottom: `1.5px solid ${madinahPalette.primary}`,
             }}
         >
             <div className="flex items-center">
@@ -318,6 +322,7 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
                     </div>
                 )}
             </div>
+            <MadinahToolbarTrimSVG design={resolvedFrameDesign} palette={barPalette} edge="bottom" />
         </header>
     );
 });

@@ -22,8 +22,8 @@ const SurahPatternContent: React.FC<{
     const strokeMain = isRichBand ? palette.gold : palette.primary;
     const fillMain = isRichBand ? palette.cartoucheFill : palette.secondary;
     const dotColor = palette.gold;
-    const strokeOpacity = isRichBand ? 0.34 : 0.22;
-    const fillOpacity = isRichBand ? 0.14 : 0.16;
+    const strokeOpacity = isRichBand ? 0.42 : 0.36;
+    const fillOpacity = isRichBand ? 0.22 : 0.30;
 
     switch (design) {
         case 2: // Andalusian Scalloped Arch Lattice
@@ -631,9 +631,9 @@ export const IslamicSurahHeaderView: React.FC<IslamicSurahHeaderViewProps> = ({
     const uid = useId().replace(/:/g, '');
     const patId = `surah-islamic-pat-${design}-${uid}`;
     const isRichBand = design === 19;
-    const outerBg = isRichBand ? (isDark ? palette.deep : palette.primary) : palette.frameBg;
+    const outerBg = isDark ? (isRichBand ? palette.deep : palette.frameBg) : '#ffffff';
     const outerBorder = isRichBand ? palette.gold : palette.primary;
-    const innerHairline = isRichBand ? palette.cartoucheFill : palette.gold;
+    const innerHairline = isDark && isRichBand ? palette.cartoucheFill : palette.gold;
 
     const sidePlaqueSizeClass = compact
         ? isEnglishDisplay

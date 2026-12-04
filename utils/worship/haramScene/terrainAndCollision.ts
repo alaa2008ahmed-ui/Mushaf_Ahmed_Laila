@@ -185,14 +185,81 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     gatesGroup,
     landmarksGroup,
   ];
-  const cameraOccluderRoots: THREE.Object3D[] = [
-    ...labelOccluderRoots,
+  const instancedOccluderMeshes: THREE.InstancedMesh[] = [
     umbBaseInst,
     umbMastInst,
     umbCanopyInst,
     umbCapInst,
     lampPoleInst,
   ];
+
+  interface OccluderEntry {
+    obj: THREE.Object3D;
+    box: THREE.Box3;
+    instBoxes?: THREE.Box3[];
+  }
+
+  const labelOccluders: OccluderEntry[] = [];
+  const cameraOccluders: OccluderEntry[] = [];
+  const _tmpInstMat = new THREE.Matrix4();
+  const _tmpWorldMat = new THREE.Matrix4();
+
+  const buildInstancedEntry = (im: THREE.InstancedMesh): OccluderEntry | null => {
+    if (!im || im.userData?.ignoreCameraOcclusion) return null;
+    im.updateMatrixWorld(true);
+    if (!im.geometry.boundingBox) im.geometry.computeBoundingBox();
+    const baseBox = im.geometry.boundingBox;
+    if (!baseBox) return null;
+    const totalBox = new THREE.Box3();
+    const instBoxes: THREE.Box3[] = [];
+    for (let k = 0; k < im.count; k++) {
+      im.getMatrixAt(k, _tmpInstMat);
+      _tmpWorldMat.multiplyMatrices(im.matrixWorld, _tmpInstMat);
+      const b = baseBox.clone().applyMatrix4(_tmpWorldMat);
+      if (!b.isEmpty()) {
+        instBoxes.push(b);
+        totalBox.union(b);
+      }
+    }
+    if (totalBox.isEmpty()) return null;
+    return { obj: im, box: totalBox, instBoxes };
+  };
+
+  const seenOccluderObjs = new Set<THREE.Object3D>();
+  for (let r = 0; r < labelOccluderRoots.length; r++) {
+    const root = labelOccluderRoots[r];
+    if (!root) continue;
+    root.updateMatrixWorld(true);
+    root.traverse((child) => {
+      if (seenOccluderObjs.has(child)) return;
+      if (child.userData && child.userData.ignoreCameraOcclusion) return;
+      if ((child as THREE.InstancedMesh).isInstancedMesh) {
+        const entry = buildInstancedEntry(child as THREE.InstancedMesh);
+        if (entry) {
+          seenOccluderObjs.add(child);
+          labelOccluders.push(entry);
+          cameraOccluders.push(entry);
+        }
+      } else if ((child as THREE.Mesh).isMesh) {
+        const b = new THREE.Box3().setFromObject(child);
+        if (!b.isEmpty()) {
+          seenOccluderObjs.add(child);
+          const entry: OccluderEntry = { obj: child, box: b };
+          labelOccluders.push(entry);
+          cameraOccluders.push(entry);
+        }
+      }
+    });
+  }
+  for (let i = 0; i < instancedOccluderMeshes.length; i++) {
+    const im = instancedOccluderMeshes[i];
+    if (!im || seenOccluderObjs.has(im)) continue;
+    const entry = buildInstancedEntry(im);
+    if (entry) {
+      seenOccluderObjs.add(im);
+      cameraOccluders.push(entry);
+    }
+  }
 
   const isObjectHierarchyVisible = (obj: THREE.Object3D | null): boolean => {
     let cur: THREE.Object3D | null = obj;
@@ -212,6 +279,51 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     if (m.transparent && (m.opacity ?? 1) < 0.75) return false;
     return true;
   };
+
+  const _raySegBox = new THREE.Box3();
+  const _rayTest = new THREE.Ray();
+  const _raySegPtA = new THREE.Vector3();
+  const _raySegPtB = new THREE.Vector3();
+  const _broadphaseObjs: THREE.Object3D[] = [];
+
+  const collectBroadphaseHits = (
+    occluders: OccluderEntry[],
+    startPt: THREE.Vector3,
+    dir: THREE.Vector3,
+    nearDist: number,
+    farDist: number
+  ): THREE.Object3D[] => {
+    _broadphaseObjs.length = 0;
+    _raySegPtA.copy(startPt).addScaledVector(dir, nearDist);
+    _raySegPtB.copy(startPt).addScaledVector(dir, farDist);
+    _raySegBox.makeEmpty();
+    _raySegBox.expandByPoint(_raySegPtA);
+    _raySegBox.expandByPoint(_raySegPtB);
+    _raySegBox.expandByScalar(0.15);
+    _rayTest.set(startPt, dir);
+
+    for (let i = 0; i < occluders.length; i++) {
+      const entry = occluders[i];
+      if (!entry.box.intersectsBox(_raySegBox)) continue;
+      if (!isValidOccluderMesh(entry.obj)) continue;
+      if (entry.instBoxes) {
+        let hitAnyInst = false;
+        const boxes = entry.instBoxes;
+        for (let k = 0; k < boxes.length; k++) {
+          if (boxes[k].intersectsBox(_raySegBox) && _rayTest.intersectsBox(boxes[k])) {
+            hitAnyInst = true;
+            break;
+          }
+        }
+        if (!hitAnyInst) continue;
+      } else if (!_rayTest.intersectsBox(entry.box)) {
+        continue;
+      }
+      _broadphaseObjs.push(entry.obj);
+    }
+    return _broadphaseObjs;
+  };
+
   const isWorldPointVisible = (
     cameraPos: THREE.Vector3,
     targetPoint: THREE.Vector3,
@@ -219,12 +331,15 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   ): boolean => {
     _visDir.subVectors(targetPoint, cameraPos);
     const dist = _visDir.length();
-    if (dist <= Math.max(0.25, clearanceMargin + 0.1)) return true;
+    const farDist = dist - clearanceMargin;
+    if (farDist <= 0.25) return true;
     _visDir.divideScalar(dist);
+    const candidates = collectBroadphaseHits(labelOccluders, cameraPos, _visDir, 0.25, farDist);
+    if (candidates.length === 0) return true;
     _visRaycaster.set(cameraPos, _visDir);
     _visRaycaster.near = 0.25;
-    _visRaycaster.far = dist - clearanceMargin;
-    const hits = _visRaycaster.intersectObjects(labelOccluderRoots, true);
+    _visRaycaster.far = farDist;
+    const hits = _visRaycaster.intersectObjects(candidates, false);
     for (let i = 0; i < hits.length; i++) {
       if (!isValidOccluderMesh(hits[i].object)) {
         continue;
@@ -243,11 +358,10 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   const _occHitPos = new THREE.Vector3();
   const _occWorldUp = new THREE.Vector3(0, 1, 0);
   const _occYawOffsets = [
-    0, 0.24, -0.24, 0.48, -0.48, 0.76, -0.76, 1.08, -1.08, 1.45, -1.45, 1.9, -1.9, 2.4, -2.4,
-    Math.PI,
+    0, 0.28, -0.28, 0.62, -0.62, 1.05, -1.05, 1.6, -1.6, 2.35, -2.35, Math.PI,
   ];
-  const _occYOffsets = [0, 0.85, -0.45, 1.75];
-  const _occDistScales = [1.0, 0.78, 0.58];
+  const _occYOffsets = [0, 0.9, 1.85, -0.45];
+  const _occDistScales = [1.0, 0.72];
 
   const measureOcclusionAlongRay = (
     startPt: THREE.Vector3,
@@ -257,12 +371,15 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   ): number => {
     _occDir.subVectors(endPt, startPt);
     const dist = _occDir.length();
-    if (dist <= nearSkip + endSkip + 0.1) return Infinity;
+    const farDist = dist - endSkip;
+    if (farDist <= nearSkip + 0.1) return Infinity;
     _occDir.divideScalar(dist);
+    const candidates = collectBroadphaseHits(cameraOccluders, startPt, _occDir, nearSkip, farDist);
+    if (candidates.length === 0) return Infinity;
     _visRaycaster.set(startPt, _occDir);
     _visRaycaster.near = nearSkip;
-    _visRaycaster.far = dist - endSkip;
-    const hits = _visRaycaster.intersectObjects(cameraOccluderRoots, true);
+    _visRaycaster.far = farDist;
+    const hits = _visRaycaster.intersectObjects(candidates, false);
     for (let i = 0; i < hits.length; i++) {
       if (!isValidOccluderMesh(hits[i].object)) continue;
       return hits[i].distance;
@@ -291,9 +408,8 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
       _occTestStart.copy(focusPt).addScaledVector(_occRight, s * 0.36);
       _occTestEnd.copy(camPt).addScaledVector(_occRight, s * 0.72);
       const sideHit = measureOcclusionAlongRay(_occTestStart, _occTestEnd, 0.3, 0.12);
-      if (sideHit < minHitDist) minHitDist = sideHit;
+      if (sideHit < minHitDist) return sideHit;
     }
-    if (minHitDist < Infinity) return minHitDist;
 
     _occTestStart.set(focusPt.x, focusPt.y + 0.38, focusPt.z);
     _occTestEnd.set(camPt.x, camPt.y + 0.35, camPt.z);
@@ -360,17 +476,23 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
       const horizR = Math.max(2.6, baseHorizR * scaleFactor);
       const distPenalty = (1 - scaleFactor) * 8.0;
 
-      if (foundClear && dIdx > 0 && bestScore < distPenalty) break;
+      if (foundClear && dIdx > 0 && bestScore <= distPenalty) break;
+      if (foundClear && bestScore < 2.2) break;
 
       for (let yIdx = 0; yIdx < _occYOffsets.length; yIdx++) {
         const yOff = _occYOffsets[yIdx];
         const candY = Math.max(minGroundFloorY, focusPoint.y + baseDy * distScale + yOff);
         if (candY > maxCandY) continue;
         const yPenalty = Math.abs(yOff) * 1.4;
+        if (foundClear && distPenalty + yPenalty >= bestScore) continue;
 
         for (let aIdx = 0; aIdx < _occYawOffsets.length; aIdx++) {
           const yawOff = _occYawOffsets[aIdx];
           if (dIdx === 0 && yIdx === 0 && aIdx === 0) continue;
+          const flipPenalty = preferredCamPos && Math.abs(yawOff) > 1.6 ? 4.0 : 0;
+          const minPossibleScore = distPenalty + yPenalty + Math.abs(yawOff) * 3.8 + flipPenalty;
+          if (foundClear && minPossibleScore >= bestScore) continue;
+
           const az = baseAzimuth + yawOff;
           _occCandPos.set(
             focusPoint.x + Math.sin(az) * horizR,
@@ -380,15 +502,16 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
 
           if (measureCameraFrustumClearance(focusPoint, _occCandPos) === Infinity) {
             const prefCost = preferredCamPos ? _occCandPos.distanceTo(preferredCamPos) * 0.55 : 0;
-            const flipPenalty = preferredCamPos && Math.abs(yawOff) > 1.6 ? 4.0 : 0;
-            const score = distPenalty + yPenalty + Math.abs(yawOff) * 3.8 + prefCost + flipPenalty;
+            const score = minPossibleScore + prefCost;
             if (!foundClear || score < bestScore) {
               foundClear = true;
               bestScore = score;
               _occBestPos.copy(_occCandPos);
+              if (bestScore < 2.2) break;
             }
           }
         }
+        if (foundClear && bestScore < 2.2) break;
       }
     }
 

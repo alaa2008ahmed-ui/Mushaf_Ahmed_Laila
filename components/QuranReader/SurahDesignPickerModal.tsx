@@ -141,7 +141,7 @@ const SurahDesignPickerModal: FC<SurahDesignPickerModalProps> = ({
                                     style={{
                                         border: 'none',
                                         outline: 'none',
-                                        backgroundColor: isSelected ? p.headerBg : p.cardBg,
+                                        backgroundColor: p.cardBg,
                                         ...(isSelected ? { '--tw-ring-color': p.headerAccent } as React.CSSProperties : {}),
                                     }}
                                     title={isEn ? designMeta.nameEn : designMeta.nameAr}

@@ -130,25 +130,24 @@ const PrayerCard: React.FC<PrayerCardProps> = ({
         return <CloudSun className={iconClass} style={style} />;
     };
 
-    // Dynamic Next Prayer Card styling adapted to the active theme
+    // Dynamic Next Prayer Card styling adapted to the active theme (slightly softened intensity)
     const resolvedAccent = primaryColor || '#059669';
     const isLightNextBg = Boolean(
-        isBlackTheme || (!isDefaultTheme && !isGoldenTheme && getHexLuminance(resolvedAccent) > 0.62)
+        isBlackTheme || isGoldenTheme || (!isDefaultTheme && getHexLuminance(resolvedAccent) > 0.62)
     );
 
     const nextPrayerDynamicBg = (() => {
-        if (isGoldenTheme) {
-            return resolvedAccent;
-        }
         if (isBlackTheme) {
             return 'linear-gradient(145deg, #FFFFFF 0%, #F4F4F5 65%, #E4E4E7 100%)';
         }
-        if (isDefaultTheme) {
-            return 'linear-gradient(145deg, #10B981 0%, #059669 60%, #047857 100%)';
+        if (isGoldenTheme) {
+            return '#FDE047';
         }
-        const lightStop = mixHex(resolvedAccent, '#FFFFFF', 0.18);
-        const darkStop = mixHex(resolvedAccent, '#000000', 0.18);
-        return `linear-gradient(145deg, ${lightStop} 0%, ${resolvedAccent} 60%, ${darkStop} 100%)`;
+        const softBase = isDefaultTheme && !primaryColor ? '#059669' : resolvedAccent;
+        const startStop = mixHex(softBase, '#FFFFFF', 0.26);
+        const midStop = mixHex(softBase, '#FFFFFF', 0.18);
+        const endStop = mixHex(softBase, '#FFFFFF', 0.10);
+        return `linear-gradient(145deg, ${startStop} 0%, ${midStop} 60%, ${endStop} 100%)`;
     })();
 
     const nextTextColor = isLightNextBg ? '#000000' : '#FFFFFF';
@@ -160,7 +159,7 @@ const PrayerCard: React.FC<PrayerCardProps> = ({
     const inlineBtnSurfaceStyle: React.CSSProperties = isNextPrayer
         ? (isLightNextBg
             ? {
-                backgroundColor: isBlackTheme ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.52)',
+                backgroundColor: isBlackTheme ? 'rgba(0, 0, 0, 0.08)' : (isGoldenTheme ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 255, 255, 0.52)'),
                 boxShadow: '0 2.5px 0 rgba(0, 0, 0, 0.14), 0 4px 8px rgba(0, 0, 0, 0.1), inset 0 1px 1px rgba(255, 255, 255, 0.85), inset 0 -1px 1.5px rgba(0, 0, 0, 0.08)',
             }
             : {

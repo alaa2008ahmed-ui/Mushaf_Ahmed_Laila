@@ -1,9 +1,11 @@
 import React from 'react';
 import { Bookmark, ChevronDown, Pause, Home, Share2 } from 'lucide-react';
+import { isDarkQuranTheme } from './constants';
 import { getMadinahThemePalette } from './MadinahFrameSVG';
 import {
     normalizeMadinahFrameDesign,
     MadinahHeaderCircleSVG,
+    MadinahToolbarTrimSVG,
 } from './madinahFrameDesigns';
 
 interface QuranFooterProps {
@@ -52,10 +54,14 @@ const QuranFooter: React.FC<QuranFooterProps> = React.memo(({
     isCurrentBookmarked = false
 }) => {
     const madinahPalette = getMadinahThemePalette(currentTheme);
+    const isDarkBar = isDarkQuranTheme(currentTheme);
+    const barPalette = isDarkBar
+        ? madinahPalette
+        : { ...madinahPalette, frameBg: '#ffffff', cartoucheFill: '#ffffff' };
     const resolvedFrameDesign = normalizeMadinahFrameDesign(madinahFrameDesign);
 
     const renderCircleFrame = () => (
-        <MadinahHeaderCircleSVG design={resolvedFrameDesign} palette={madinahPalette} />
+        <MadinahHeaderCircleSVG design={resolvedFrameDesign} palette={barPalette} />
     );
 
     return (
@@ -63,12 +69,12 @@ const QuranFooter: React.FC<QuranFooterProps> = React.memo(({
             id="bottom-bar"
             className={`footer-default flex-none border-0 quran-flat-footer madinah-flat-footer z-50 flex justify-evenly items-center w-full gap-1 ${isAnyMenuOpen ? 'pointer-events-none opacity-50' : ''}`}
             style={{
-                backgroundColor: madinahPalette.frameBg,
+                backgroundColor: isDarkBar ? madinahPalette.frameBg : '#ffffff',
                 color: madinahPalette.bannerText,
                 boxShadow: 'none',
-                borderTop: `1.5px solid ${madinahPalette.primary}`,
             }}
         >
+            <MadinahToolbarTrimSVG design={resolvedFrameDesign} palette={barPalette} edge="top" />
             {!hideShareButton && (
                 <button 
                     id="btn-share" 

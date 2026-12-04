@@ -64,6 +64,7 @@ import {
 import {
   AdaptiveQualityController,
   applyDirectionalShadowQuality,
+  detectLowEndDevice,
   disposeSceneResources,
   getAdaptiveTextureScale,
   getCappedPixelRatio,
@@ -324,6 +325,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
   const controlsRef = useRef<OrbitControls | null>(null);
   const takbirBadgeRef = useRef<HTMLDivElement | null>(null);
   const heroDuaRef = useRef<HTMLDivElement | null>(null);
+  const progressBarFillRef = useRef<HTMLDivElement | null>(null);
+  const prewarmShadersRef = useRef<(() => void) | null>(null);
 
   const stepRef = useRef<HajjTourStep>(currentStep);
   const stepIdxRef = useRef<number>(stepIdx);
@@ -606,6 +609,9 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         const outsideSite = step.site as MashairOutsideId;
         mashair.setActiveSite(outsideSite);
         mashair.applyLighting(lightPreset, scene, outsideSite);
+        if (siteChanged) {
+          prewarmShadersRef.current?.();
+        }
       }
     },
     []
@@ -862,35 +868,43 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
     [advancedSai, clearTransitionTimers]
   );
 
-  // Initialize Single WebGL Renderer + Haram Scene + Mashair Scenes immediately on open
+  // Initialize Single WebGL Renderer + Haram Scene + Mashair Scenes in staged RAF for zero mount jank
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = detectSoftwareWebGL();
-    const initialPreset = qualityPresetRef.current;
-    setTextureResolutionScale(getAdaptiveTextureScale(initialPreset));
-    const qualityCtrl = new AdaptiveQualityController(isSoftwareGl, initialPreset);
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
-      });
-    } catch {
-      setWebglError(true);
-      return;
-    }
+    let outerDisposed = false;
+    let initRaf = 0;
+    let compileTimer = 0;
+    let cleanupScene: (() => void) | null = null;
+
+    const initScene = () => {
+      if (outerDisposed) return;
+
+      const isSoftwareGl = detectSoftwareWebGL();
+      const isHighDpi = (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1) > 1.25;
+      const initialPreset = qualityPresetRef.current;
+      setTextureResolutionScale(getAdaptiveTextureScale(initialPreset));
+      const qualityCtrl = new AdaptiveQualityController(isSoftwareGl, initialPreset);
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl && !isHighDpi && !detectLowEndDevice(),
+          powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
+        });
+      } catch {
+        setWebglError(true);
+        return;
+      }
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     renderer.setPixelRatio(getCappedPixelRatio(qualityCtrl.state.maxPixelRatio, isSoftwareGl));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = qualityCtrl.getPreset() === 'eco' ? 1.12 : 1.06;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = false;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -899,8 +913,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment =
-      isSoftwareGl || qualityCtrl.state.enableEnvMap ? envRT.texture : null;
+    scene.environment = envRT.texture;
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(48, width / height, 0.4, 1200);
@@ -940,8 +953,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         qualityCtrl.state.shadowMode,
         isSoftwareGl
       );
-      scene.environment =
-        isSoftwareGl || qualityCtrl.state.enableEnvMap ? envRT.texture : null;
+      renderer.toneMappingExposure = qualityCtrl.getPreset() === 'eco' ? 1.12 : 1.06;
+      scene.environment = envRT.texture;
     };
     try {
       haram = buildMasjidHaramScene(renderer, isSoftwareGl);
@@ -1072,6 +1085,9 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         // First tap anywhere on the 3D scene while playing -> pause tour & show all instructional cards
         playingRef.current = false;
         setPlaying(false);
+        setStepProgress(
+          THREE.MathUtils.clamp(stepElapsedRef.current / Math.max(1, stepRef.current.durationSec), 0, 1)
+        );
         hudVisibleRef.current = true;
         setHudVisible(true);
         setDockExpanded(true);
@@ -1118,6 +1134,44 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
     let markedReady = false;
     let pendingDelta = 0;
     let lastDrawMs = 0;
+    const _projScreenMatrix = new THREE.Matrix4();
+    const _frustum = new THREE.Frustum();
+    const _haramHeroState = {
+      visible: true,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      walking: false,
+      praying: false,
+      prayPhase: 0,
+      raisingHands: false,
+      pointingRightHand: false,
+      drinking: false,
+      harwalah: false,
+      idtiba: false,
+      hairShort: false,
+      trimmingHair: false,
+      wearingRegularClothes: false,
+      characterType: heroCharRef.current as HeroCharacterType,
+      walkSpeedScale: 1,
+    };
+    const _mashairHeroPos: [number, number, number] = [0, 0, 0];
+    const _mashairHeroCfg = {
+      site: 'mina' as MashairOutsideId,
+      characterType: heroCharRef.current as HeroCharacterType,
+      hairShort: false,
+      trimmingHair: false,
+      wearingRegularClothes: false,
+      praying: false,
+      prayPhase: 0,
+      raisingHands: false,
+      crouching: false,
+      walking: false,
+      activePillar: 'aqabah' as JamaratPillarId,
+      pos: _mashairHeroPos,
+      yaw: 0,
+    };
 
     const tick = () => {
       if (disposed) return;
@@ -1179,6 +1233,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             stepElapsedRef.current = step.durationSec;
             playingRef.current = false;
             setPlaying(false);
+            setStepProgress(1);
             setTourCompleted(true);
             setShowCompletionCard(true);
             hudVisibleRef.current = true;
@@ -1192,7 +1247,10 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
 
       if (nowMs - lastUiSyncRef.current > 85) {
         lastUiSyncRef.current = nowMs;
-        setStepProgress(frac);
+        if (progressBarFillRef.current) {
+          const pct = ((stepIdxRef.current + frac) / Math.max(1, stepsLenRef.current)) * 100;
+          progressBarFillRef.current.style.width = `${Math.min(100, Math.max(1, pct))}%`;
+        }
       }
 
       // ---------------------------------------------------------------------
@@ -1820,26 +1878,29 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           activeTawafLap,
           activeSaiLap
         );
-        haram.setTourHeroState({
-          visible: true,
-          x: _heroPos.x,
-          y: _heroPos.y,
-          z: _heroPos.z,
-          yaw: heroYaw,
-          walking: heroWalking,
-          praying: heroPraying,
-          prayPhase: heroPrayPhase,
-          raisingHands: heroHands,
-          pointingRightHand: heroPointingRight,
-          drinking: heroDrinking,
-          harwalah: heroHarwalah,
-          idtiba: curIdtiba,
-          hairShort: curHairShort,
-          trimmingHair: curTrimming,
-          wearingRegularClothes: curRegularClothes,
-          characterType: charType,
-          walkSpeedScale: walkScale,
-        });
+        _haramHeroState.visible = true;
+        _haramHeroState.x = _heroPos.x;
+        _haramHeroState.y = _heroPos.y;
+        _haramHeroState.z = _heroPos.z;
+        _haramHeroState.yaw = heroYaw;
+        _haramHeroState.walking = heroWalking;
+        _haramHeroState.praying = heroPraying;
+        _haramHeroState.prayPhase = heroPrayPhase;
+        _haramHeroState.raisingHands = heroHands;
+        _haramHeroState.pointingRightHand = heroPointingRight;
+        _haramHeroState.drinking = heroDrinking;
+        _haramHeroState.harwalah = heroHarwalah;
+        _haramHeroState.idtiba = curIdtiba;
+        _haramHeroState.hairShort = curHairShort;
+        _haramHeroState.trimmingHair = curTrimming;
+        _haramHeroState.wearingRegularClothes = curRegularClothes;
+        _haramHeroState.characterType = charType;
+        _haramHeroState.walkSpeedScale = walkScale;
+        haram.setTourHeroState(_haramHeroState);
+
+        camera.updateMatrixWorld();
+        _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        _frustum.setFromProjectionMatrix(_projScreenMatrix);
 
         haram.update(
           elapsed,
@@ -1850,7 +1911,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           isOverhead,
           frac,
           camera.position,
-          qualityCtrl.state
+          qualityCtrl.state,
+          _frustum
         );
         haram.getTourHeroPosition(_heroFocusVec);
         _heroFocusVec.y += 1.35;
@@ -1859,9 +1921,6 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           if (step.ritualKind.includes('tawaf') && frac < activeTawafEnd) {
             _camGoalPos.x += _heroFocusVec.x - _heroPos.x;
             _camGoalPos.z += _heroFocusVec.z - _heroPos.z;
-          }
-          if (!camDetachedRef.current) {
-            haram.resolveTourCameraOcclusion(_heroFocusVec, _camGoalPos, _camGoalPos, 3.5, camera.position);
           }
         }
         _camGoalTarget.copy(_heroFocusVec);
@@ -2189,21 +2248,22 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           }
         }
 
-        mashair.setHeroConfig({
-          site: outsideSite,
-          characterType: heroCharRef.current,
-          hairShort: hHairShort,
-          trimmingHair: hTrimming,
-          wearingRegularClothes: hRegular,
-          praying: hPraying,
-          prayPhase: hPrayPhase,
-          raisingHands: hHands,
-          crouching: hCrouch,
-          walking: hWalking,
-          activePillar: curPillar,
-          pos: [hx, hy, hz],
-          yaw: hYaw,
-        });
+        _mashairHeroPos[0] = hx;
+        _mashairHeroPos[1] = hy;
+        _mashairHeroPos[2] = hz;
+        _mashairHeroCfg.site = outsideSite;
+        _mashairHeroCfg.characterType = heroCharRef.current;
+        _mashairHeroCfg.hairShort = hHairShort;
+        _mashairHeroCfg.trimmingHair = hTrimming;
+        _mashairHeroCfg.wearingRegularClothes = hRegular;
+        _mashairHeroCfg.praying = hPraying;
+        _mashairHeroCfg.prayPhase = hPrayPhase;
+        _mashairHeroCfg.raisingHands = hHands;
+        _mashairHeroCfg.crouching = hCrouch;
+        _mashairHeroCfg.walking = hWalking;
+        _mashairHeroCfg.activePillar = curPillar;
+        _mashairHeroCfg.yaw = hYaw;
+        mashair.setHeroConfig(_mashairHeroCfg);
 
         // Trigger Jamarat pebble throws right after hero position is synced for the active Jamrah
         if (outsideSite === 'jamarat' && isPlaying) {
@@ -2234,19 +2294,21 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           }
         }
 
+        camera.updateMatrixWorld();
+        _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        _frustum.setFromProjectionMatrix(_projScreenMatrix);
+
         mashair.update(
           isPlaying ? rawDt * spd : rawDt * 0.25,
           elapsed,
           isPlaying,
           spd,
           camera.position,
-          qualityCtrl.state
+          qualityCtrl.state,
+          _frustum
         );
         _heroFocusVec.set(hx, hy + 1.35, hz);
         _camGoalTarget.copy(_heroFocusVec);
-        if (!isOverhead && !camDetachedRef.current) {
-          mashair.resolveTourCameraOcclusion(_heroFocusVec, _camGoalPos, _camGoalPos, 3.2, camera.position);
-        }
       }
 
       // ---------------------------------------------------------------------
@@ -2760,6 +2822,13 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
 
       if (!camDetachedRef.current) {
         if (snapCamNextFrameRef.current || !hasLockedHeroPivot || heroJumpDist > 12.0) {
+          if (!isOverhead) {
+            if (step.site === 'haram') {
+              haram.resolveTourCameraOcclusion(_heroFocusVec, _camGoalPos, _camGoalPos, 3.5, camera.position);
+            } else {
+              mashair.resolveTourCameraOcclusion(_heroFocusVec, _camGoalPos, _camGoalPos, 3.2, camera.position);
+            }
+          }
           camera.position.copy(_camGoalPos);
           controls.target.copy(_heroFocusVec);
           snapCamNextFrameRef.current = false;
@@ -2913,14 +2982,36 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       return false;
     }
 
-    rafId = requestAnimationFrame(tick);
+    const runCompileAsync = () => {
+      if (outerDisposed || disposed || isSoftwareGl) return;
+      clearTimeout(compileTimer);
+      compileTimer = window.setTimeout(() => {
+        if (outerDisposed || disposed) return;
+        try {
+          const gl = renderer.getContext();
+          const hasParallel = Boolean(gl?.getExtension('KHR_parallel_shader_compile'));
+          const compileAsync = (
+            renderer as unknown as {
+              compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<void>;
+            }
+          ).compileAsync;
+          if (hasParallel && typeof compileAsync === 'function') {
+            compileAsync.call(renderer, scene, camera).catch(() => {});
+          }
+        } catch {}
+      }, 280);
+    };
 
-    return () => {
+    prewarmShadersRef.current = runCompileAsync;
+
+    cleanupScene = () => {
       disposed = true;
       applyQualityPresetRef.current = null;
       bumpActivityRef.current = null;
+      prewarmShadersRef.current = null;
       cancelAnimationFrame(rafId);
       clearTimeout(timerId);
+      clearTimeout(compileTimer);
       if (takbeerTimerRef.current) window.clearTimeout(takbeerTimerRef.current);
       if (siteFadeTimerRef.current) window.clearTimeout(siteFadeTimerRef.current);
       window.removeEventListener('resize', onResize);
@@ -2938,6 +3029,26 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       clearTextureCanvasCache();
       renderer.dispose();
       container.innerHTML = '';
+    };
+
+    // Render Frame 1 immediately, then pre-compile visible site shaders asynchronously if supported
+    if (isSoftwareGl) {
+      timerId = window.setTimeout(() => {
+        rafId = requestAnimationFrame(tick);
+      }, 16);
+    } else {
+      tick();
+      runCompileAsync();
+    }
+    }; // end initScene
+
+    initRaf = requestAnimationFrame(initScene);
+
+    return () => {
+      outerDisposed = true;
+      cancelAnimationFrame(initRaf);
+      clearTimeout(compileTimer);
+      cleanupScene?.();
     };
   }, [syncSceneVisibilityAndLighting]);
 
@@ -3399,6 +3510,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           {/* Continuous Smooth Progress Bar */}
           <div className="h-1.5 w-full bg-white/10">
             <div
+              ref={progressBarFillRef}
               className="h-full bg-amber-400 transition-[width] duration-150 ease-linear"
               style={{ width: `${Math.min(100, Math.max(1, overallProgress))}%` }}
             />
@@ -3636,6 +3748,15 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
                         setPlaying(true);
                       } else {
                         const next = !playing;
+                        if (!next) {
+                          setStepProgress(
+                            THREE.MathUtils.clamp(
+                              stepElapsedRef.current / Math.max(1, stepRef.current.durationSec),
+                              0,
+                              1
+                            )
+                          );
+                        }
                         setPlaying(next);
                         if (next) {
                           setHudVisible(false);

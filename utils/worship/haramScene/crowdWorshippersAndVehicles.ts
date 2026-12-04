@@ -70,7 +70,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     },
   } = ctx.crowd;
 
-  const crowdContactShadowMat = walkInsts.crowdContactShadowInst.material as THREE.MeshBasicMaterial;
   const {
     cHeadGeo,
     cFaceScleraGeo,
@@ -102,7 +101,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     cTaqiyahGeo,
     cShemaghGeo,
     cAgalGeo,
-    cContactShadowGeo,
     cSeatedLowerGeo,
     wcThighGeo,
     wcSeatedCalfGeo,
@@ -353,27 +351,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     }
   });
 
-  const secondFloorRows: Array<{ r: number; count: number; allowSleep: boolean }> = [
-    { r: 46.0, count: 62, allowSleep: true },
-    { r: 49.5, count: 68, allowSleep: true },
-    { r: 53.5, count: 72, allowSleep: true },
-    { r: 58.0, count: 76, allowSleep: true },
-  ];
-  secondFloorRows.forEach(({ r, count, allowSleep }, rowIdx) => {
-    for (let i = 0; i < count; i++) {
-      const jitterAng = ((i % 3) - 1) * 0.01;
-      const ang = (i / count) * Math.PI * 2 + rowIdx * 0.05 + jitterAng;
-      const normAng = Math.atan2(Math.sin(ang), Math.cos(ang));
-      if (Math.abs(normAng) < 0.56 || Math.abs(normAng + Math.PI / 2) < 0.48) continue;
-      const rJitter = ((i + rowIdx) % 3 - 1) * 0.2;
-      const wx = Math.cos(normAng) * (r + rJitter);
-      const wz = Math.sin(normAng) * (r + rJitter);
-      const kind = pickRiwaqKind(i, rowIdx, allowSleep);
-      const qiblahYaw = Math.atan2(-wx, -wz);
-      const yaw = kind === 'sleep' ? qiblahYaw + (i % 2 === 0 ? Math.PI * 0.48 : -Math.PI * 0.48) : qiblahYaw;
-      addCarpetWorshipper(kind, wx, 6.20, wz, yaw, seatSalt++);
-    }
-  });
+  // Ground-floor Riwaq worshippers populated above; 2nd-floor mosque characters removed.
 
   const fahdColX = [-62, -71];
   const fahdColZ = [7, 16, 32, 40];
@@ -566,11 +544,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   const seatHandRInst = new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalSeated);
   const seatLegLInst = new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalSeated);
   const seatLegRInst = new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalSeated);
-  const seatContactShadowInst = new THREE.InstancedMesh(
-    cContactShadowGeo,
-    crowdContactShadowMat,
-    totalSeated
-  );
   const seatMushafCoverInst = new THREE.InstancedMesh(cMushafCoverGeo, crowdClothBaseMat, totalSeated);
   const seatMushafPagesInst = new THREE.InstancedMesh(cMushafPagesGeo, mushafPagesMat, totalSeated);
   const seatRehalInst = new THREE.InstancedMesh(cRehalGeo, caneMat, totalSeated);
@@ -611,7 +584,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatHandRInst,
     seatLegLInst,
     seatLegRInst,
-    seatContactShadowInst,
     seatMushafCoverInst,
     seatMushafPagesInst,
     seatRehalInst,
@@ -850,7 +822,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatHandRInst,
     seatLegLInst,
     seatLegRInst,
-    seatContactShadowInst,
     seatMushafCoverInst,
     seatMushafPagesInst,
     seatRehalInst,
@@ -882,12 +853,8 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   const wcMetalMat = track(
     new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 })
   );
-  const wcTireMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.05 })
-  );
-  const wcCushionMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x26303d, roughness: 0.78, metalness: 0.05 })
-  );
+  const wcTireMat = track(new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+  const wcCushionMat = track(new THREE.MeshLambertMaterial({ color: 0x26303d }));
 
   const wcSeatGeo = track(new THREE.BoxGeometry(0.52, 0.07, 0.48));
   const wcBackGeo = track(new THREE.BoxGeometry(0.50, 0.48, 0.06));
@@ -903,51 +870,47 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   const wcCasterGeo = track(new THREE.TorusGeometry(0.085, 0.022, 6, 12));
   wcCasterGeo.rotateY(Math.PI / 2);
 
-  const agentSkinPool = new Map<number, THREE.MeshStandardMaterial>();
-  const getAgentSkinMat = (skinHex: number): THREE.MeshStandardMaterial => {
+  const agentSkinPool = new Map<number, THREE.MeshLambertMaterial>();
+  const getAgentSkinMat = (skinHex: number): THREE.MeshLambertMaterial => {
     let mat = agentSkinPool.get(skinHex);
     if (!mat) {
       mat = track(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: skinHex,
           map: charTextures.skinColorMap,
-          roughnessMap: charTextures.skinRoughnessMap,
-          roughness: 0.64,
         })
       );
       agentSkinPool.set(skinHex, mat);
     }
     return mat;
   };
-  const agentGarmentPool = new Map<string, THREE.MeshStandardMaterial>();
-  const getAgentGarmentMat = (colorHex: number, isFemale: boolean, useIhramMap = false): THREE.MeshStandardMaterial => {
+  const agentGarmentPool = new Map<string, THREE.MeshLambertMaterial>();
+  const getAgentGarmentMat = (colorHex: number, isFemale: boolean, useIhramMap = false): THREE.MeshLambertMaterial => {
     const key = `${colorHex}:${isFemale ? 1 : 0}:${useIhramMap ? 1 : 0}`;
     let mat = agentGarmentPool.get(key);
     if (!mat) {
       mat = track(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: colorHex,
           map: useIhramMap ? charTextures.ihramColorMap : charTextures.abayaColorMap,
           bumpMap: isFemale ? charTextures.abayaBumpMap : charTextures.ihramBumpMap,
           bumpScale: useIhramMap ? 0.017 : 0.016,
-          roughness: useIhramMap ? 0.82 : 0.78,
         })
       );
       agentGarmentPool.set(key, mat);
     }
     return mat;
   };
-  const agentHeadwearPool = new Map<string, THREE.MeshStandardMaterial>();
-  const getAgentHeadwearMat = (colorHex: number, isFemale: boolean, roughness = 0.80): THREE.MeshStandardMaterial => {
+  const agentHeadwearPool = new Map<string, THREE.MeshLambertMaterial>();
+  const getAgentHeadwearMat = (colorHex: number, isFemale: boolean, roughness = 0.80): THREE.MeshLambertMaterial => {
     const key = `${colorHex}:${isFemale ? 1 : 0}:${roughness}`;
     let mat = agentHeadwearPool.get(key);
     if (!mat) {
       mat = track(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: colorHex,
           bumpMap: isFemale ? charTextures.abayaBumpMap : charTextures.hairBumpMap,
           bumpScale: isFemale ? 0.012 : 0.01,
-          roughness,
         })
       );
       agentHeadwearPool.set(key, mat);
@@ -1181,11 +1144,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       );
     }
 
-    const contactShadow = new THREE.Mesh(cContactShadowGeo, crowdContactShadowMat);
-    contactShadow.position.set(0, 0.016, hasAttendant ? -0.32 : 0);
-    contactShadow.scale.set(hasAttendant ? 1.15 : 0.95, 1, hasAttendant ? 1.65 : 1.05);
-    group.add(contactShadow);
-
     return {
       arena,
       lap,
@@ -1193,7 +1151,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       speed,
       hasAttendant,
       group,
-      contactShadow,
       wheelL,
       wheelR,
       attendantLegL,
@@ -1480,17 +1437,11 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     addSeatedFigure(0.20, -0.52, false, passengers[1]);
     addSeatedFigure(-0.20, -0.52, false, passengers[2]);
 
-    const contactShadow = new THREE.Mesh(cContactShadowGeo, crowdContactShadowMat);
-    contactShadow.position.set(0, 0.016, -0.04);
-    contactShadow.scale.set(1.55, 1, 3.05);
-    group.add(contactShadow);
-
     return {
       laneHalfOffset,
       phase,
       speed,
       group,
-      contactShadow,
       wheels,
       wheelAngle: 0,
     };

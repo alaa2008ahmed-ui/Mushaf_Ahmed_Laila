@@ -37,6 +37,33 @@ import { resolveQuranModalPalette } from '../components/QuranReader/modalThemeUt
 import { quranData as quranJsonData } from '../utils/quran/quranData';
 import { loadMadinahPageFont, preloadAdjacentMadinahFonts } from '../utils/quran/qpcMadinahData';
 
+const DEFAULT_FONT_145_MIGRATION_KEY = 'quran_default_font_145_migrated_v1';
+
+const migrateOldDefaultQuranFontSize = () => {
+    try {
+        if (typeof localStorage === 'undefined') return;
+        if (localStorage.getItem(DEFAULT_FONT_145_MIGRATION_KEY) === 'true') return;
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key) continue;
+            const lower = key.toLowerCase();
+            if (lower.includes('madinah')) continue;
+            if (key.startsWith('quran_settings') || (key.startsWith('quran_layout_') && key.includes('_settings'))) {
+                const raw = localStorage.getItem(key);
+                if (!raw) continue;
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object' && Number(parsed.fontSize) === 1.6) {
+                        parsed.fontSize = 1.45;
+                        localStorage.setItem(key, JSON.stringify(parsed));
+                    }
+                } catch {}
+            }
+        }
+        localStorage.setItem(DEFAULT_FONT_145_MIGRATION_KEY, 'true');
+    } catch {}
+};
+
 interface UseQuranThemeAndSettingsParams {
     readingMode: ReadingMode;
     readingModeRef: React.MutableRefObject<ReadingMode>;
@@ -151,6 +178,7 @@ export const useQuranThemeAndSettings = ({
     clearJumpTimersRef,
 }: UseQuranThemeAndSettingsParams) => {
     const [settings, setSettings] = useState(() => {
+        migrateOldDefaultQuranFontSize();
         const mode = getScopedSuffix(readingMode, initialLandscape);
         sanitizeRemovedThemeInStorage(mode);
         const layout = getCurrentLayoutContext(navParams);
@@ -169,7 +197,7 @@ export const useQuranThemeAndSettings = ({
         const base = clusterSettings || (saved ? JSON.parse(saved) : {});
         const validatedReader = getValidReaderForMode(readingMode, base.reader);
         const isEnglishTranslationOrBilingual = language === 'en' && (readingMode === 'translation' || readingMode === 'bilingual');
-        const effectiveFontSize = base.fontSize !== undefined ? base.fontSize : (isEnglishTranslationOrBilingual ? 1.2 : 1.6);
+        const effectiveFontSize = base.fontSize !== undefined ? base.fontSize : (isMadinahInit ? 1.6 : (isEnglishTranslationOrBilingual ? 1.2 : 1.45));
         const defaultBg = !isDarkQuranTheme(defaultTheme) ? '#ffffff' : (defaultTheme.bg || '#000000');
         return resolveReaderSettingsWithTheme(
             {
@@ -209,8 +237,23 @@ export const useQuranThemeAndSettings = ({
 
     useEffect(() => {
         const isDarkTheme = isDarkQuranTheme(currentTheme);
-        syncSystemStatusBar(isDarkTheme, currentTheme?.bg || '#FFFFFF', `quran:${currentTheme?.id || ''}`);
-    }, [currentTheme]);
+        const isMushafFramed = readingMode === 'mushaf' && settings.showMushafFrame !== false;
+        const palette = getMadinahThemePalette(currentTheme);
+        const resolvedPageBg =
+            settings.bgColor && settings.bgColor !== 'transparent' && settings.bgColor !== 'rgba(0, 0, 0, 0)'
+                ? settings.bgColor
+                : (isDarkTheme ? (currentTheme?.bg || '#000000') : '#FFFFFF');
+        const barColor =
+            readingMode !== 'madinah' && !isMushafFramed && isTransparentMode
+                ? resolvedPageBg
+                : (isDarkTheme ? palette.frameBg : '#FFFFFF');
+        syncSystemStatusBar(
+            isDarkTheme,
+            barColor,
+            `quran:${currentTheme?.id || ''}:${readingMode}:${isMushafFramed ? 'framed' : 'plain'}:${isTransparentMode ? 'trans' : 'solid'}:${barColor}`,
+            barColor
+        );
+    }, [currentTheme, readingMode, settings.showMushafFrame, settings.bgColor, isTransparentMode]);
 
     // Keep screen awake logic
     useEffect(() => {
@@ -375,7 +418,7 @@ export const useQuranThemeAndSettings = ({
         const baseSettings = clusterSettings || (savedSettings ? JSON.parse(savedSettings) : {});
         const validatedReader = getValidReaderForMode(localIsMemorizationMode ? 'mushaf' : readingMode, baseSettings.reader);
         const isEnglishTranslationOrBilingual = language === 'en' && (readingMode === 'translation' || readingMode === 'bilingual');
-        const defaultFontSize = isEnglishTranslationOrBilingual ? 1.2 : 1.6;
+        const defaultFontSize = isMadinah ? 1.6 : (isEnglishTranslationOrBilingual ? 1.2 : 1.45);
         let effectiveFontSize = baseSettings.fontSize !== undefined ? baseSettings.fontSize : defaultFontSize;
 
         const themeId = getQuranThemeForLayout(layout, mode, readingMode);
@@ -790,6 +833,8 @@ export const useQuranThemeAndSettings = ({
             : ((t as any).highlightText || t.accent || (t as any).palette?.[0]);
 
         root.style.setProperty('--qr-bg', resolvedBgVar);
+        root.style.setProperty('background-color', resolvedBgVar, 'important');
+        document.body.style.setProperty('background-color', resolvedBgVar, 'important');
         root.style.setProperty('--qr-text', resolvedTextVar);
         root.style.setProperty('--qr-fontFamily', settings.fontFamily || t.font);
         root.style.setProperty('--qr-bar-bg', t.barBg);
@@ -948,6 +993,7 @@ export const useQuranThemeAndSettings = ({
             '--qr-flat-border-strong': flatBorderStrong,
             '--qr-flat-bar-border': flatBarBorder,
             '--qr-flat-surface': modalPalette.cardBg,
+            '--qr-toolbar-bg': isDark ? modalPalette.modalBg : '#ffffff',
             '--qr-flat-icon-text': isDeepBlack && flatAccent === '#e4e4e7' ? '#09090b' : modalPalette.selectedText,
             '--madinah-menu-bg': modalPalette.modalBg,
             '--madinah-topbar-bg': modalPalette.modalBg,
@@ -968,6 +1014,7 @@ export const useQuranThemeAndSettings = ({
         const palette = getMadinahThemePalette(currentTheme);
         return {
             ...baseFlatVars,
+            '--qr-toolbar-bg': isDark ? palette.frameBg : '#ffffff',
             '--madinah-shell-bg': palette.frameBg,
             '--madinah-menu-gold': palette.gold,
         } as React.CSSProperties;

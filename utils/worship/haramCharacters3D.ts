@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import {
   createAbayaClothTextures,
-  createContactShadowTexture,
   createHairStrandTexture,
   createIhramClothTextures,
   createSkinPbrTextures,
@@ -46,7 +45,6 @@ export interface CharacterTextureBundle {
   skinColorMap: THREE.CanvasTexture;
   skinRoughnessMap: THREE.CanvasTexture;
   hairBumpMap: THREE.CanvasTexture;
-  contactShadowMap: THREE.CanvasTexture;
 }
 
 export interface SalahCyclePose {
@@ -64,7 +62,7 @@ export interface SalahCyclePose {
  * Rak'ah 1: Stand + Raise Hands (Takbir) -> Clasp Hands on Chest (Qiyam) -> Ruku -> Stand -> Descend & Sujood 1 -> Jalsa -> Sujood 2 -> Rise
  * Rak'ah 2: Stand + Clasp Hands on Chest (Qiyam) -> Ruku -> Stand -> Descend & Sujood 1 -> Jalsa -> Sujood 2 -> Sit (Tashahhud) -> Single Tasleem (Right then Left) -> Stand Up
  */
-export function evaluateSalahCycle(rawPhase: number): SalahCyclePose {
+export function evaluateSalahCycle(rawPhase: number, out?: SalahCyclePose): SalahCyclePose {
   const p = THREE.MathUtils.clamp(rawPhase, 0, 1);
   const ease = (a: number, b: number) => THREE.MathUtils.smoothstep(p, a, b);
 
@@ -94,6 +92,17 @@ export function evaluateSalahCycle(rawPhase: number): SalahCyclePose {
   const julusSitAmt = Math.max(0, kneelAmt * (1 - sujoodAmt));
   const tasleemYaw = -0.88 * lookRight + 0.88 * lookLeft;
 
+  if (out) {
+    out.takbirRaise = takbirRaise;
+    out.qiyamFold = qiyamFold;
+    out.rukuAmt = rukuAmt;
+    out.kneelAmt = kneelAmt;
+    out.sujoodAmt = sujoodAmt;
+    out.julusSitAmt = julusSitAmt;
+    out.tasleemYaw = tasleemYaw;
+    return out;
+  }
+
   return {
     takbirRaise,
     qiyamFold,
@@ -104,6 +113,19 @@ export function evaluateSalahCycle(rawPhase: number): SalahCyclePose {
     tasleemYaw,
   };
 }
+
+const _heroSalahPose: SalahCyclePose = {
+  takbirRaise: 0,
+  qiyamFold: 0,
+  rukuAmt: 0,
+  kneelAmt: 0,
+  sujoodAmt: 0,
+  julusSitAmt: 0,
+  tasleemYaw: 0,
+};
+
+const dampVal = (cur: number, target: number, lambda: number, dt: number, snap: boolean): number =>
+  snap ? target : THREE.MathUtils.damp(cur, target, lambda, dt);
 
 export interface HeroCharacterAnimationInput {
   visible: boolean;
@@ -132,7 +154,6 @@ export interface HeroCharacterAnimationInput {
 export interface HeroCharacterRig {
   root: THREE.Group;
   bodyPivot: THREE.Group;
-  contactShadow: THREE.Mesh;
   beacon: THREE.Mesh;
   halo: THREE.Mesh;
   setAppearance: (
@@ -201,7 +222,6 @@ export interface CrowdCharacterGeometries {
   cTaqiyahGeo: THREE.BufferGeometry;
   cShemaghGeo: THREE.BufferGeometry;
   cAgalGeo: THREE.BufferGeometry;
-  cContactShadowGeo: THREE.BufferGeometry;
   cSeatedLowerGeo: THREE.BufferGeometry;
   wcThighGeo: THREE.BufferGeometry;
   wcSeatedCalfGeo: THREE.BufferGeometry;
@@ -496,8 +516,8 @@ function createSculptedNoseGeometry(scale = 1, highDetail = true): THREE.BufferG
  * Creates sculpted 3D human head mesh (cranium, seamless nose & nostrils, helix ears, contoured neck-to-trapezius base).
  */
 function createSculptedHeadGeometry(scale = 1, highDetail = true, isChild = false): THREE.BufferGeometry {
-  const wSeg = highDetail ? 24 : 15;
-  const hSeg = highDetail ? 18 : 13;
+  const wSeg = highDetail ? 24 : 10;
+  const hSeg = highDetail ? 18 : 8;
 
   const parts: THREE.BufferGeometry[] = [];
   parts.push(sculptAnatomicalCranium(0.118 * scale, wSeg, hSeg, isChild));
@@ -534,7 +554,7 @@ function createSculptedHeadGeometry(scale = 1, highDetail = true, isChild = fals
     new THREE.Vector2(0.052 * scale, -0.075 * scale),
     new THREE.Vector2(0.0, -0.064 * scale),
   ];
-  const neck = new THREE.LatheGeometry(neckProfile, highDetail ? 16 : 10);
+  const neck = new THREE.LatheGeometry(neckProfile, highDetail ? 16 : 8);
   neck.scale(0.98, 1, 1.04);
   neck.translate(0, 0, -0.005 * scale);
   parts.push(neck);
@@ -638,8 +658,8 @@ function createSculptedHairGeometry(
 
   const crown = new THREE.SphereGeometry(
     0.123 * scale,
-    highDetail ? 18 : 13,
-    highDetail ? 12 : 9,
+    highDetail ? 18 : 10,
+    highDetail ? 12 : 7,
     0,
     Math.PI * 2,
     0,
@@ -670,7 +690,7 @@ function createSculptedHairGeometry(
       0.114 * scale,
       0.122 * scale,
       0.125 * scale,
-      highDetail ? 14 : 10,
+      highDetail ? 14 : 8,
       2,
       false,
       Math.PI * 0.54,
@@ -709,7 +729,7 @@ function createFacialHairGeometry(
       (isLight ? 0.079 : 0.084) * scale,
       (isLight ? 0.066 : 0.071) * scale,
       (isLight ? 0.056 : 0.074) * scale,
-      highDetail ? 14 : 10,
+      highDetail ? 14 : 8,
       2,
       false,
       -Math.PI * 0.43,
@@ -759,7 +779,7 @@ function createAnatomicalTorsoGeometry(
   isChild = false,
   highDetail = true
 ): THREE.BufferGeometry {
-  const segR = highDetail ? 20 : 14;
+  const segR = highDetail ? 20 : 10;
   const rings: Array<{ y: number; rx: number; rz: number; zOff: number }> = isFemale
     ? [
         { y: -0.245, rx: 0.155, rz: 0.122, zOff: -0.005 },
@@ -981,7 +1001,7 @@ function createSculptedFootParts(
  * rolled waist tuck, and overlapping front cotton fold panel).
  */
 function createSculptedIzarGeometry(scaleY = 1, highDetail = true): THREE.BufferGeometry {
-  const seg = highDetail ? 22 : 16;
+  const seg = highDetail ? 22 : 10;
   const profile = [
     new THREE.Vector2(0.0, 0.34 * scaleY),
     new THREE.Vector2(0.205, 0.35 * scaleY),
@@ -1022,8 +1042,8 @@ function createSculptedIzarGeometry(scaleY = 1, highDetail = true): THREE.Buffer
  * - Includes a fitted left-shoulder cap draping onto the upper left deltoid + soft back tail.
  */
 function createSculptedIdtibaRidaGeometry(highDetail = true): THREE.BufferGeometry {
-  const seg = highDetail ? 36 : 26;
-  const rows = highDetail ? 10 : 7;
+  const seg = highDetail ? 36 : 12;
+  const rows = highDetail ? 10 : 6;
   const parts: THREE.BufferGeometry[] = [];
 
   // Torso cross-section envelope matching createAnatomicalTorsoGeometry + cloth thickness
@@ -1106,7 +1126,7 @@ function createSculptedIdtibaRidaGeometry(highDetail = true): THREE.BufferGeomet
   parts.push(wrapShell);
 
   // Fitted Left-Shoulder (+X) Rida' drape cap hugging smoothly over the left collarbone & top deltoid
-  const capSeg = highDetail ? 14 : 10;
+  const capSeg = highDetail ? 14 : 8;
   const capGeo = new THREE.SphereGeometry(0.086, capSeg, 9, 0, Math.PI * 2, 0, Math.PI * 0.58);
   capGeo.scale(1.06, 0.72, 1.34);
   applyClothFolds(capGeo, 7, 0.0035, 10, -0.05, 0.06);
@@ -1151,8 +1171,8 @@ function createUpperRobeShellGeometry(highDetail = true): THREE.BufferGeometry {
  * - Organic shoulder drape caps + draped back fold matching the wrapped Ihram aesthetic.
  */
 function createCoveredRidaGeometry(highDetail = true): THREE.BufferGeometry {
-  const seg = highDetail ? 34 : 24;
-  const rows = highDetail ? 10 : 7;
+  const seg = highDetail ? 34 : 12;
+  const rows = highDetail ? 10 : 6;
   const parts: THREE.BufferGeometry[] = [];
 
   const sampleTorsoEnvelope = (y: number): { rx: number; rz: number; zOff: number } => {
@@ -1232,7 +1252,7 @@ function createCoveredRidaGeometry(highDetail = true): THREE.BufferGeometry {
   parts.push(wrapShell);
 
   // Diagonal folded Rida' cloth lapel sweeping from Left shoulder (+X) down across front chest to Right waist (-X)
-  const lapelSeg = highDetail ? 26 : 18;
+  const lapelSeg = highDetail ? 26 : 10;
   const lapelRows = 6;
   const lPos: number[] = [];
   const lUvs: number[] = [];
@@ -1282,7 +1302,7 @@ function createCoveredRidaGeometry(highDetail = true): THREE.BufferGeometry {
   parts.push(diagLapel);
 
   // Draped shoulder caps hugging collarbone & top deltoid cleanly on both shoulders (no sleeve cuffs)
-  const capSeg = highDetail ? 14 : 10;
+  const capSeg = highDetail ? 14 : 8;
   [-1, 1].forEach((side) => {
     const capGeo = new THREE.SphereGeometry(0.084, capSeg, 9, 0, Math.PI * 2, 0, Math.PI * 0.56);
     capGeo.scale(1.04, 0.66, 1.32);
@@ -1308,8 +1328,8 @@ function createCoveredRidaGeometry(highDetail = true): THREE.BufferGeometry {
  * recessed underside cone sealing the bottom cavity around the ankles.
  */
 function createFlowingAbayaGeometry(highDetail = true): THREE.BufferGeometry {
-  const seg = highDetail ? 28 : 20;
-  const rows = highDetail ? 26 : 18;
+  const seg = highDetail ? 28 : 10;
+  const rows = highDetail ? 26 : 12;
   const parts: THREE.BufferGeometry[] = [];
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -1421,7 +1441,7 @@ function createFlowingAbayaGeometry(highDetail = true): THREE.BufferGeometry {
   abayaUnderside.computeVertexNormals();
   parts.push(abayaUnderside);
 
-  const neckRim = new THREE.TorusGeometry(0.090, 0.010, 6, highDetail ? 18 : 12);
+  const neckRim = new THREE.TorusGeometry(0.090, 0.010, 6, highDetail ? 18 : 10);
   neckRim.rotateX(Math.PI / 2);
   neckRim.scale(1.0, 1.0, 0.92);
   neckRim.translate(0, 1.425, 0.002);
@@ -1434,7 +1454,7 @@ function createFlowingAbayaGeometry(highDetail = true): THREE.BufferGeometry {
  * Tailored modest Saudi Thobe / Qamis worn by men & boys (ankle-length straight-cut robe + collar + front placket).
  */
 function createSaudiThobeGeometry(highDetail = true): THREE.BufferGeometry {
-  const seg = highDetail ? 22 : 16;
+  const seg = highDetail ? 22 : 10;
   const parts: THREE.BufferGeometry[] = [];
   const profile = [
     new THREE.Vector2(0.0, 0.065),
@@ -1470,7 +1490,7 @@ function createSaudiThobeGeometry(highDetail = true): THREE.BufferGeometry {
       new THREE.Vector2(0.092, 1.468),
       new THREE.Vector2(0.0, 1.470),
     ],
-    highDetail ? 16 : 12
+    highDetail ? 16 : 10
   );
   collar.scale(0.98, 1, 1.02);
   collar.translate(0, 0, 0.004);
@@ -1492,8 +1512,8 @@ function createSaudiThobeGeometry(highDetail = true): THREE.BufferGeometry {
  * so the torso bends cleanly in Ruku while the skirt stays coaxially aligned with hips.
  */
 function createLowerAbayaSkirtGeometry(): THREE.BufferGeometry {
-  const seg = 20;
-  const rows = 12;
+  const seg = 10;
+  const rows = 8;
   const stride = seg + 1;
   const parts: THREE.BufferGeometry[] = [];
   const pos: number[] = [];
@@ -1578,7 +1598,7 @@ function createLowerThobeSkirtGeometry(): THREE.BufferGeometry {
     new THREE.Vector2(0.194, 0.94),
     new THREE.Vector2(0.0, 0.964),
   ];
-  const lower = new THREE.LatheGeometry(profile, 16);
+  const lower = new THREE.LatheGeometry(profile, 10);
   applyClothFolds(lower, 8, 0.006, 4.5, 0.08, 0.94);
   lower.scale(1.06, 1, 0.85);
   return lower;
@@ -1596,8 +1616,8 @@ function createSculptedHijabAndKhimar(
   hijabGeo: THREE.BufferGeometry;
   khimarGeo: THREE.BufferGeometry;
 } {
-  const seg = highDetail ? 28 : 22;
-  const hSeg = highDetail ? 20 : 16;
+  const seg = highDetail ? 28 : 10;
+  const hSeg = highDetail ? 20 : 8;
 
   // 1) Smooth sculpted Shayla hood in head-local space with tight oval framing eyes, nose, cheeks & lips only
   const hood = new THREE.SphereGeometry(0.138 * headScale, seg, hSeg);
@@ -1674,7 +1694,7 @@ function createSculptedHijabAndKhimar(
   const hijabGeo = mergeSculptedParts([hood, neckWimple, backShayla]);
 
   // 4) Smooth continuous shoulder-drape Khimar capelet bridging neck/hijab seamlessly over shoulders & chest/back
-  const kRows = highDetail ? 14 : 9;
+  const kRows = highDetail ? 14 : 7;
   const kCols = seg;
   const kPos: number[] = [];
   const kUvs: number[] = [];
@@ -1744,8 +1764,8 @@ function createSculptedHijabAndKhimar(
  */
 function createSculptedNiqabGeometry(headScale = 1, highDetail = true): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const cols = highDetail ? 22 : 16;
-  const rows = highDetail ? 12 : 8;
+  const cols = highDetail ? 22 : 10;
+  const rows = highDetail ? 12 : 6;
 
   // 1) Upper forehead tie-band (bottom edge +0.0445 clears eyebrow peaks at +0.0426; top tucks deeply into hood)
   const bandPos: number[] = [];
@@ -1831,8 +1851,8 @@ function createSculptedShemaghParts(
   headScale = 1,
   highDetail = true
 ): { shemaghGeo: THREE.BufferGeometry; agalGeo: THREE.BufferGeometry } {
-  const seg = highDetail ? 26 : 18;
-  const hSeg = highDetail ? 16 : 12;
+  const seg = highDetail ? 26 : 12;
+  const hSeg = highDetail ? 16 : 8;
 
   // Crown hood framed cleanly above brows & cheekbones
   const hood = new THREE.SphereGeometry(0.132 * headScale, seg, hSeg);
@@ -1884,7 +1904,7 @@ function createSculptedShemaghParts(
   // Black double-cord Agal ring seated snugly atop the Shemagh crown
   const agalParts: THREE.BufferGeometry[] = [];
   [0.064, 0.084].forEach((yRing) => {
-    const cord = new THREE.TorusGeometry(0.126 * headScale, 0.0115 * headScale, 7, highDetail ? 22 : 14);
+    const cord = new THREE.TorusGeometry(0.126 * headScale, 0.0115 * headScale, 7, highDetail ? 22 : 10);
     cord.rotateX(Math.PI / 2 - 0.18);
     cord.scale(0.99, 1.0, 1.04);
     cord.translate(0, yRing * headScale, -0.008 * headScale);
@@ -1906,7 +1926,7 @@ function createCollaredShirtTorsoGeometry(highDetail = true): THREE.BufferGeomet
   parts.push(base);
 
   // Folded shirt collar + contoured collar points + curved placket + chest pocket
-  const collarRing = new THREE.TorusGeometry(0.088, 0.016, 7, highDetail ? 18 : 12);
+  const collarRing = new THREE.TorusGeometry(0.088, 0.016, 7, highDetail ? 18 : 10);
   collarRing.rotateX(Math.PI / 2 + 0.12);
   collarRing.scale(0.96, 1.0, 1.05);
   collarRing.translate(0, 0.252, 0.004);
@@ -1947,7 +1967,7 @@ function createCollaredShirtTorsoGeometry(highDetail = true): THREE.BufferGeomet
  * Tailored formal/semi-formal suit blazer (notched lapels, back collar, structured shoulders, pocket flaps) over dress shirt.
  */
 function createSuitJacketGeometry(highDetail = true): THREE.BufferGeometry {
-  const seg = highDetail ? 20 : 14;
+  const seg = highDetail ? 20 : 10;
   const parts: THREE.BufferGeometry[] = [];
 
   // Jacket shell covering shoulders down to upper thigh (-0.34..+0.25) with open front V-notch at chest
@@ -2099,7 +2119,7 @@ function createBarberApronGeometry(highDetail = true): THREE.BufferGeometry {
  * Tailored trouser pelvis/waist brief bridging upper legs seamlessly (character ground space y = 0.72..0.98).
  */
 function createTrouserPelvisGeometry(highDetail = true): THREE.BufferGeometry {
-  const seg = highDetail ? 18 : 13;
+  const seg = highDetail ? 18 : 10;
   const parts: THREE.BufferGeometry[] = [];
   const profile = [
     new THREE.Vector2(0.0, 0.72),
@@ -2438,27 +2458,11 @@ export function createHeroCharacterRig(
       metalness: 0.08,
     })
   );
-  const contactShadowMat = track(
-    new THREE.MeshBasicMaterial({
-      map: tex.contactShadowMap,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.85,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-    })
-  );
-
   const root = new THREE.Group();
   root.visible = false;
 
-  const contactShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(0.95, 0.95)), contactShadowMat);
-  contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = 0.008;
-  contactShadow.renderOrder = 2;
-
   const bodyPivot = new THREE.Group();
-  root.add(contactShadow, bodyPivot);
+  root.add(bodyPivot);
 
   // 7-Bone Skeleton driving SkinnedMesh garments (Abaya, Thobe, Izar, Trouser Pelvis)
   const rootBone = new THREE.Bone();
@@ -3075,11 +3079,11 @@ export function createHeroCharacterRig(
 
   root.add(heroHalo, heroBeacon);
 
-  // Lightweight Contact Shadow underneath feet replaces heavy dynamic per-joint shadow-map rendering
+  // Disable dynamic shadow-map casting/receiving on every character part for peak mobile performance
   bodyPivot.traverse((obj) => {
-    if (obj instanceof THREE.Mesh && obj !== scleraMesh && obj !== eyeGlintMesh) {
+    if (obj instanceof THREE.Mesh) {
       obj.castShadow = false;
-      obj.receiveShadow = true;
+      obj.receiveShadow = false;
     }
   });
 
@@ -3127,7 +3131,6 @@ export function createHeroCharacterRig(
     armR_ey: 0,
     armR_ez: 0,
     tailRx: 0,
-    shadowScale: 1.0,
   };
 
   const applyHeroFootwear = (footwear: FootwearStyle, isFemale: boolean) => {
@@ -3147,6 +3150,19 @@ export function createHeroCharacterRig(
     });
   };
 
+  let lastAppInitialized = false;
+  let lastAppType: HeroCharacterType = 'man';
+  let lastAppIdtiba = false;
+  let lastAppHairShort = false;
+  let lastAppRegularClothes = false;
+  let lastAppBarefoot = true;
+  let lastAppMaleOutfit: MaleOutfitStyle | undefined = undefined;
+  let lastAppMaleHeadgear: MaleHeadgearStyle | undefined = undefined;
+  let lastAppFemaleStyle: FemaleOutfitStyle | undefined = undefined;
+  let lastAppFacialHair: MaleFacialHairStyle = defaultFacialHair;
+  let lastAppShowApron: boolean | undefined = undefined;
+  let lastAppShortSleeves = false;
+
   const setAppearance = (
     type: HeroCharacterType,
     idtiba: boolean,
@@ -3154,10 +3170,47 @@ export function createHeroCharacterRig(
     regularClothes = false,
     appearanceOpts?: HeroCharacterAppearanceOptions
   ) => {
+    const isBarefoot = appearanceOpts?.barefoot ?? !regularClothes;
+    const resolvedFacialHair = appearanceOpts?.facialHair ?? defaultFacialHair;
+    const resolvedMaleOutfit = appearanceOpts?.maleOutfit;
+    const resolvedMaleHeadgear = appearanceOpts?.maleHeadgear;
+    const resolvedFemaleStyle = appearanceOpts?.femaleStyle;
+    const resolvedShowApron = appearanceOpts?.showApron;
+    const resolvedShortSleeves = Boolean(appearanceOpts?.shortSleeves);
+
+    if (
+      lastAppInitialized &&
+      lastAppType === type &&
+      lastAppIdtiba === idtiba &&
+      lastAppHairShort === hairShort &&
+      lastAppRegularClothes === regularClothes &&
+      lastAppBarefoot === isBarefoot &&
+      lastAppMaleOutfit === resolvedMaleOutfit &&
+      lastAppMaleHeadgear === resolvedMaleHeadgear &&
+      lastAppFemaleStyle === resolvedFemaleStyle &&
+      lastAppFacialHair === resolvedFacialHair &&
+      lastAppShowApron === resolvedShowApron &&
+      lastAppShortSleeves === resolvedShortSleeves
+    ) {
+      return;
+    }
+
+    lastAppInitialized = true;
+    lastAppType = type;
+    lastAppIdtiba = idtiba;
+    lastAppHairShort = hairShort;
+    lastAppRegularClothes = regularClothes;
+    lastAppBarefoot = isBarefoot;
+    lastAppMaleOutfit = resolvedMaleOutfit;
+    lastAppMaleHeadgear = resolvedMaleHeadgear;
+    lastAppFemaleStyle = resolvedFemaleStyle;
+    lastAppFacialHair = resolvedFacialHair;
+    lastAppShowApron = resolvedShowApron;
+    lastAppShortSleeves = resolvedShortSleeves;
+
     currentCharType = type;
     const isFemale = type === 'woman' || type === 'child_f';
     const isChild = type === 'child_m' || type === 'child_f';
-    const isBarefoot = appearanceOpts?.barefoot ?? !regularClothes;
     if (appearanceOpts?.facialHair !== undefined) {
       defaultFacialHair = appearanceOpts.facialHair;
     }
@@ -3506,10 +3559,10 @@ export function createHeroCharacterRig(
     if (isFemale) {
       const showFemaleCalves = !input.praying;
       const isHeroBarefoot = heroLegL.foot.visible && !heroLegL.sandal.visible;
-      [heroLegL, heroLegR].forEach((leg) => {
-        leg.calf.visible = showFemaleCalves && isHeroBarefoot;
-        leg.trouserCalf.visible = showFemaleCalves && !isHeroBarefoot;
-      });
+      heroLegL.calf.visible = showFemaleCalves && isHeroBarefoot;
+      heroLegL.trouserCalf.visible = showFemaleCalves && !isHeroBarefoot;
+      heroLegR.calf.visible = showFemaleCalves && isHeroBarefoot;
+      heroLegR.trouserCalf.visible = showFemaleCalves && !isHeroBarefoot;
     }
 
     // Target skeleton pose channels (smoothed smoothly via damped IK/FK below)
@@ -3543,7 +3596,6 @@ export function createHeroCharacterRig(
     let tArmR_ey = 0;
     let tArmR_ez = 0;
     let tTailRx = 0;
-    let tShadowScale = 1.0;
 
     if (input.praying) {
       const rawP = input.prayPhase !== undefined ? input.prayPhase : (elapsed % 26) / 26;
@@ -3555,15 +3607,15 @@ export function createHeroCharacterRig(
         sujoodAmt,
         julusSitAmt,
         tasleemYaw,
-      } = evaluateSalahCycle(rawP);
+      } = evaluateSalahCycle(rawP, _heroSalahPose);
 
       if (isFemale) {
         const showStandingCalves = kneelAmt <= 0.25;
         const isHeroBarefoot = heroLegL.foot.visible && !heroLegL.sandal.visible;
-        [heroLegL, heroLegR].forEach((leg) => {
-          leg.calf.visible = showStandingCalves && isHeroBarefoot;
-          leg.trouserCalf.visible = showStandingCalves && !isHeroBarefoot;
-        });
+        heroLegL.calf.visible = showStandingCalves && isHeroBarefoot;
+        heroLegL.trouserCalf.visible = showStandingCalves && !isHeroBarefoot;
+        heroLegR.calf.visible = showStandingCalves && isHeroBarefoot;
+        heroLegR.trouserCalf.visible = showStandingCalves && !isHeroBarefoot;
       }
 
       // Trig-grounded Salah kinematics: knees rest flush at y ~ +0.054 (Jalsa) / +0.063 (Sujood), never underground
@@ -3639,8 +3691,6 @@ export function createHeroCharacterRig(
 
       tArmL_ez = -1.05 * qiyamFold - 0.06 * rukuAmt - 0.26 * julusSitAmt - 0.78 * sujoodAmt;
       tArmR_ez = 0.96 * qiyamFold + 0.06 * rukuAmt + 0.26 * julusSitAmt + 0.78 * sujoodAmt;
-
-      tShadowScale = 1.0 + 0.22 * rukuAmt + 0.38 * kneelAmt + 0.18 * sujoodAmt;
     } else if (showCup) {
       const sipWave = 0.5 + 0.5 * Math.sin(elapsed * 2.8);
       tSpineRx = -0.02 + breathe * 0.4;
@@ -3686,7 +3736,6 @@ export function createHeroCharacterRig(
       tArmR_sx = -1.18 - reach * 0.28;
       tArmR_sz = -0.06;
       tArmR_ex = -0.20;
-      tShadowScale = 1.18;
     } else if (input.throwingPhase && input.throwingPhase > 0) {
       const p = THREE.MathUtils.clamp(input.throwingPhase, 0, 1);
       const windup = Math.sin(p * Math.PI);
@@ -3704,7 +3753,6 @@ export function createHeroCharacterRig(
       tArmR_sy = 0.10;
       tArmR_sz = -0.12;
       tArmR_ex = -0.75 + p * 0.55;
-      tShadowScale = 1.04;
     } else if (input.pointingRightHand) {
       tArmL_sz = 0.06;
       tArmL_ex = -0.18;
@@ -3758,51 +3806,43 @@ export function createHeroCharacterRig(
       const elbowBend = input.harwalah ? -0.96 : -0.38;
       tArmL_ex = elbowBend + Math.max(0, swing) * 0.18;
       tArmR_ex = elbowBend + Math.max(0, -swing) * 0.18;
-
-      tShadowScale = 1.0 + bob * 1.4;
     }
 
     // Smooth IK/FK transition damping across every joint channel (snaps cleanly on time-scrubs)
-    const dampPosture = (cur: number, target: number) =>
-      snap ? target : THREE.MathUtils.damp(cur, target, 12, dt);
-    const dampGait = (cur: number, target: number) =>
-      snap ? target : THREE.MathUtils.damp(cur, target, 22, dt);
+    smooth.bodyY = dampVal(smooth.bodyY, tBodyY, 22, dt, snap);
+    smooth.bodyZ = dampVal(smooth.bodyZ, tBodyZ, 12, dt, snap);
+    smooth.bodyRx = dampVal(smooth.bodyRx, tBodyRx, 12, dt, snap);
+    smooth.pelvisRy = dampVal(smooth.pelvisRy, tPelvisRy, 22, dt, snap);
+    smooth.spinePy = dampVal(smooth.spinePy, tSpinePy, 12, dt, snap);
+    smooth.spinePz = dampVal(smooth.spinePz, tSpinePz, 12, dt, snap);
+    smooth.spineRx = dampVal(smooth.spineRx, tSpineRx, 12, dt, snap);
+    smooth.spineRy = dampVal(smooth.spineRy, tSpineRy, 12, dt, snap);
+    smooth.spineRz = dampVal(smooth.spineRz, tSpineRz, 22, dt, snap);
+    smooth.headRx = dampVal(smooth.headRx, tHeadRx, 12, dt, snap);
+    smooth.headRy = dampVal(smooth.headRy, tHeadRy, 12, dt, snap);
 
-    smooth.bodyY = dampGait(smooth.bodyY, tBodyY);
-    smooth.bodyZ = dampPosture(smooth.bodyZ, tBodyZ);
-    smooth.bodyRx = dampPosture(smooth.bodyRx, tBodyRx);
-    smooth.pelvisRy = dampGait(smooth.pelvisRy, tPelvisRy);
-    smooth.spinePy = dampPosture(smooth.spinePy, tSpinePy);
-    smooth.spinePz = dampPosture(smooth.spinePz, tSpinePz);
-    smooth.spineRx = dampPosture(smooth.spineRx, tSpineRx);
-    smooth.spineRy = dampPosture(smooth.spineRy, tSpineRy);
-    smooth.spineRz = dampGait(smooth.spineRz, tSpineRz);
-    smooth.headRx = dampPosture(smooth.headRx, tHeadRx);
-    smooth.headRy = dampPosture(smooth.headRy, tHeadRy);
+    smooth.legL_hx = dampVal(smooth.legL_hx, tLegL_hx, 22, dt, snap);
+    smooth.legR_hx = dampVal(smooth.legR_hx, tLegR_hx, 22, dt, snap);
+    smooth.legL_cx = dampVal(smooth.legL_cx, tLegL_cx, 22, dt, snap);
+    smooth.legR_cx = dampVal(smooth.legR_cx, tLegR_cx, 22, dt, snap);
+    smooth.legL_fx = dampVal(smooth.legL_fx, tLegL_fx, 22, dt, snap);
+    smooth.legR_fx = dampVal(smooth.legR_fx, tLegR_fx, 22, dt, snap);
 
-    smooth.legL_hx = dampGait(smooth.legL_hx, tLegL_hx);
-    smooth.legR_hx = dampGait(smooth.legR_hx, tLegR_hx);
-    smooth.legL_cx = dampGait(smooth.legL_cx, tLegL_cx);
-    smooth.legR_cx = dampGait(smooth.legR_cx, tLegR_cx);
-    smooth.legL_fx = dampGait(smooth.legL_fx, tLegL_fx);
-    smooth.legR_fx = dampGait(smooth.legR_fx, tLegR_fx);
+    smooth.armL_sx = dampVal(smooth.armL_sx, tArmL_sx, 22, dt, snap);
+    smooth.armL_sy = dampVal(smooth.armL_sy, tArmL_sy, 12, dt, snap);
+    smooth.armL_sz = dampVal(smooth.armL_sz, tArmL_sz, 12, dt, snap);
+    smooth.armL_ex = dampVal(smooth.armL_ex, tArmL_ex, 22, dt, snap);
+    smooth.armL_ey = dampVal(smooth.armL_ey, tArmL_ey, 12, dt, snap);
+    smooth.armL_ez = dampVal(smooth.armL_ez, tArmL_ez, 12, dt, snap);
 
-    smooth.armL_sx = dampGait(smooth.armL_sx, tArmL_sx);
-    smooth.armL_sy = dampPosture(smooth.armL_sy, tArmL_sy);
-    smooth.armL_sz = dampPosture(smooth.armL_sz, tArmL_sz);
-    smooth.armL_ex = dampGait(smooth.armL_ex, tArmL_ex);
-    smooth.armL_ey = dampPosture(smooth.armL_ey, tArmL_ey);
-    smooth.armL_ez = dampPosture(smooth.armL_ez, tArmL_ez);
+    smooth.armR_sx = dampVal(smooth.armR_sx, tArmR_sx, 22, dt, snap);
+    smooth.armR_sy = dampVal(smooth.armR_sy, tArmR_sy, 12, dt, snap);
+    smooth.armR_sz = dampVal(smooth.armR_sz, tArmR_sz, 12, dt, snap);
+    smooth.armR_ex = dampVal(smooth.armR_ex, tArmR_ex, 22, dt, snap);
+    smooth.armR_ey = dampVal(smooth.armR_ey, tArmR_ey, 12, dt, snap);
+    smooth.armR_ez = dampVal(smooth.armR_ez, tArmR_ez, 12, dt, snap);
 
-    smooth.armR_sx = dampGait(smooth.armR_sx, tArmR_sx);
-    smooth.armR_sy = dampPosture(smooth.armR_sy, tArmR_sy);
-    smooth.armR_sz = dampPosture(smooth.armR_sz, tArmR_sz);
-    smooth.armR_ex = dampGait(smooth.armR_ex, tArmR_ex);
-    smooth.armR_ey = dampPosture(smooth.armR_ey, tArmR_ey);
-    smooth.armR_ez = dampPosture(smooth.armR_ez, tArmR_ez);
-
-    smooth.tailRx = dampGait(smooth.tailRx, tTailRx);
-    smooth.shadowScale = dampPosture(smooth.shadowScale, tShadowScale);
+    smooth.tailRx = dampVal(smooth.tailRx, tTailRx, 22, dt, snap);
 
     bodyPivot.position.set(0, smooth.bodyY, smooth.bodyZ);
     bodyPivot.rotation.set(smooth.bodyRx, 0, 0);
@@ -3836,7 +3876,6 @@ export function createHeroCharacterRig(
     heroArmR.shoulderPivot.rotation.set(smooth.armR_sx, smooth.armR_sy, smooth.armR_sz);
     heroArmL.elbowPivot.rotation.set(smooth.armL_ex, smooth.armL_ey, smooth.armL_ez);
     heroArmR.elbowPivot.rotation.set(smooth.armR_ex, smooth.armR_ey, smooth.armR_ez);
-    contactShadow.scale.setScalar(smooth.shadowScale);
 
     if (showIndicators) {
       const waistDrop = Math.max(0, 0.92 - spineGroup.position.y);
@@ -3855,7 +3894,6 @@ export function createHeroCharacterRig(
   return {
     root,
     bodyPivot,
-    contactShadow,
     beacon: heroBeacon,
     halo: heroHalo,
     setAppearance,
@@ -4004,15 +4042,6 @@ export function createCrowdCharacterGeometries(
   const cShemaghGeo = track(crowdShemagh);
   const cAgalGeo = track(crowdAgal);
 
-  // Soft Ground Contact Shadow disc (for batched crowd InstancedMesh)
-  const cContactShadowGeo = track(
-    (() => {
-      const g = new THREE.PlaneGeometry(0.82, 0.82);
-      g.rotateX(-Math.PI / 2);
-      return g;
-    })()
-  );
-
   // Sculpted Folded Lower Cushion for seated / praying / Quran-reading worshippers
   const cSeatedLowerProfile = [
     new THREE.Vector2(0.0, 0.0),
@@ -4023,7 +4052,7 @@ export function createCrowdCharacterGeometries(
     new THREE.Vector2(0.0, 0.375),
   ];
   const cSeatedLowerGeo = track(
-    applyClothFolds(new THREE.LatheGeometry(cSeatedLowerProfile, 16), 9, 0.011, 8, 0.02, 0.36)
+    applyClothFolds(new THREE.LatheGeometry(cSeatedLowerProfile, 12), 9, 0.011, 8, 0.02, 0.36)
   );
   cSeatedLowerGeo.scale(1.08, 1, 1.24);
 
@@ -4110,7 +4139,6 @@ export function createCrowdCharacterGeometries(
     cTaqiyahGeo,
     cShemaghGeo,
     cAgalGeo,
-    cContactShadowGeo,
     cSeatedLowerGeo,
     wcThighGeo,
     wcSeatedCalfGeo,
@@ -4386,7 +4414,6 @@ export function acquireSharedCharacterAssets(maxAniso: number): SharedCharacterA
     const abayaClothTex = createAbayaClothTextures(maxAniso);
     const skinPbrTex = createSkinPbrTextures(maxAniso);
     const hairStrandBumpTex = localTrack(createHairStrandTexture(maxAniso));
-    const contactShadowTex = localTrack(createContactShadowTexture(maxAniso));
     localTrack(ihramClothTex.colorMap);
     localTrack(ihramClothTex.bumpMap);
     localTrack(ihramClothTex.roughnessMap);
@@ -4406,7 +4433,6 @@ export function acquireSharedCharacterAssets(maxAniso: number): SharedCharacterA
       skinColorMap: skinPbrTex.colorMap,
       skinRoughnessMap: skinPbrTex.roughnessMap,
       hairBumpMap: hairStrandBumpTex,
-      contactShadowMap: contactShadowTex,
     };
 
     const crowdGeos = createCrowdCharacterGeometries(localTrack);

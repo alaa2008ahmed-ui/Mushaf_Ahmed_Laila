@@ -6,20 +6,14 @@ body.theme-shiny-gold {
     color: #000000 !important;
 }
 
-/* خلفية بيضاء ناصعة لصفحة القرآن الكريم في الوضع الذهبي */
+/* خلفية لصفحة القرآن الكريم في الوضع الذهبي تستجيب للون الخلفية المختار */
 body.theme-shiny-gold.quran-page-active,
 body.theme-shiny-gold:has(.quran-reader-container),
 body.theme-shiny-gold:has(#app-container[data-quran-theme]),
-body.theme-shiny-gold .quran-reader-container,
-html.theme-shiny-gold .quran-reader-container,
 body.theme-shiny-gold #quran-reader-wrapper,
-html.theme-shiny-gold #quran-reader-wrapper,
-body.theme-shiny-gold .mushaf-page,
-html.theme-shiny-gold .mushaf-page,
-body.theme-shiny-gold .vertical-reading-view,
-html.theme-shiny-gold .vertical-reading-view {
-    background-color: #ffffff !important;
-    background: #ffffff !important;
+html.theme-shiny-gold #quran-reader-wrapper {
+    background-color: var(--qr-bg, #ffffff) !important;
+    background: var(--qr-bg, #ffffff) !important;
 }
 
 body.theme-shiny-gold #app-title {
@@ -171,15 +165,15 @@ html.theme-sky:has(body.hide-top-bars):not(:has(body.quran-context)):not(:has(bo
     color: #000000 !important;
 }
 
-/* خلفية بيضاء ناصعة لصفحة القرآن الكريم في الوضع السماوي */
+/* خلفية لصفحة القرآن الكريم في الوضع السماوي تستجيب للون الخلفية المختار */
 body.theme-sky.quran-page-active,
 body.theme-sky:has(.quran-reader-container),
 body.theme-sky:has(#app-container[data-quran-theme]),
 html.theme-sky:has(.quran-reader-container),
 body.theme-sky #quran-reader-wrapper,
 html.theme-sky #quran-reader-wrapper {
-    background-color: #ffffff !important;
-    background: #ffffff !important;
+    background-color: var(--qr-bg, #ffffff) !important;
+    background: var(--qr-bg, #ffffff) !important;
 }
 
 body.theme-sky #app-title {
@@ -442,15 +436,15 @@ html.theme-emerald:has(body.hide-top-bars):not(:has(body.quran-context)):not(:ha
     color: #000000 !important;
 }
 
-/* خلفية بيضاء ناصعة لصفحة القرآن الكريم في الوضع الزمردي */
+/* خلفية لصفحة القرآن الكريم في الوضع الزمردي تستجيب للون الخلفية المختار */
 body.theme-emerald.quran-page-active,
 body.theme-emerald:has(.quran-reader-container),
 body.theme-emerald:has(#app-container[data-quran-theme]),
 html.theme-emerald:has(.quran-reader-container),
 body.theme-emerald #quran-reader-wrapper,
 html.theme-emerald #quran-reader-wrapper {
-    background-color: #ffffff !important;
-    background: #ffffff !important;
+    background-color: var(--qr-bg, #ffffff) !important;
+    background: var(--qr-bg, #ffffff) !important;
 }
 
 body.theme-emerald #app-title {
@@ -736,15 +730,15 @@ html.theme-burgundy:has(body.hide-top-bars):not(:has(body.quran-context)):not(:h
     color: #000000 !important;
 }
 
-/* خلفية بيضاء ناصعة لصفحة القرآن الكريم في الوضع العنابي */
+/* خلفية لصفحة القرآن الكريم في الوضع العنابي تستجيب للون الخلفية المختار */
 body.theme-burgundy.quran-page-active,
 body.theme-burgundy:has(.quran-reader-container),
 body.theme-burgundy:has(#app-container[data-quran-theme]),
 html.theme-burgundy:has(.quran-reader-container),
 body.theme-burgundy #quran-reader-wrapper,
 html.theme-burgundy #quran-reader-wrapper {
-    background-color: #ffffff !important;
-    background: #ffffff !important;
+    background-color: var(--qr-bg, #ffffff) !important;
+    background: var(--qr-bg, #ffffff) !important;
 }
 
 body.theme-burgundy #app-title {

@@ -24,6 +24,7 @@ export {
     MadinahHeaderCircleSVG,
     MadinahHeaderBadgeSVG,
     MadinahHeaderSurahFrameSVG,
+    MadinahToolbarTrimSVG,
 } from './madinahFrames/madinahHeaderBarParts';
 
 export { MadinahFrameMiniPreview } from './madinahFrames/MadinahFrameMiniPreview';

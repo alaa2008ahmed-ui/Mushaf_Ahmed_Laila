@@ -16,7 +16,7 @@ export interface AdaptiveQualityState {
   frameCount: number;
 }
 
-const QUALITY_STORAGE_KEY = 'noor_3d_quality_preset_v2';
+const QUALITY_STORAGE_KEY = 'noor_3d_quality_preset_v3';
 
 export function getStoredQualityPreset(): GraphicsQualityPreset {
   try {
@@ -27,7 +27,7 @@ export function getStoredQualityPreset(): GraphicsQualityPreset {
   } catch {
     // Ignore storage access failures in private browsing
   }
-  return 'auto';
+  return 'eco';
 }
 
 export function setStoredQualityPreset(preset: GraphicsQualityPreset): void {
@@ -57,14 +57,14 @@ export function getAdaptiveTextureScale(
   if (preset === 'eco') return 0.5;
   if (preset === 'balanced') return 0.75;
   if (preset === 'high') return 1;
-  return isLowEnd ? 0.65 : 1;
+  return isLowEnd ? 0.55 : 1;
 }
 
 const TIER_PRESETS: Record<0 | 1 | 2 | 3, Omit<AdaptiveQualityState, 'frameCount'>> = {
   0: {
     tier: 0,
-    maxPixelRatio: 2,
-    shadowMode: 'high',
+    maxPixelRatio: 1.5,
+    shadowMode: 'off',
     enableEnvMap: true,
     targetFpsCap: 60,
     crowdDensityRatio: 1,
@@ -74,36 +74,36 @@ const TIER_PRESETS: Record<0 | 1 | 2 | 3, Omit<AdaptiveQualityState, 'frameCount
   },
   1: {
     tier: 1,
-    maxPixelRatio: 1.55,
-    shadowMode: 'medium',
+    maxPixelRatio: 1.3,
+    shadowMode: 'off',
     enableEnvMap: true,
     targetFpsCap: 60,
-    crowdDensityRatio: 0.88,
-    lodNearDist: 30,
-    lodMidDist: 38,
+    crowdDensityRatio: 0.78,
+    lodNearDist: 28,
+    lodMidDist: 35,
     remoteAnimStride: 3,
   },
   2: {
     tier: 2,
-    maxPixelRatio: 1.3,
-    shadowMode: 'low',
-    enableEnvMap: false,
+    maxPixelRatio: 1.1,
+    shadowMode: 'off',
+    enableEnvMap: true,
     targetFpsCap: 45,
-    crowdDensityRatio: 0.7,
-    lodNearDist: 22,
-    lodMidDist: 28,
+    crowdDensityRatio: 0.56,
+    lodNearDist: 20,
+    lodMidDist: 26,
     remoteAnimStride: 4,
   },
   3: {
     tier: 3,
-    maxPixelRatio: 1.05,
+    maxPixelRatio: 1.0,
     shadowMode: 'off',
-    enableEnvMap: false,
-    targetFpsCap: 30,
-    crowdDensityRatio: 0.5,
+    enableEnvMap: true,
+    targetFpsCap: 35,
+    crowdDensityRatio: 0.42,
     lodNearDist: 16,
-    lodMidDist: 21,
-    remoteAnimStride: 5,
+    lodMidDist: 22,
+    remoteAnimStride: 6,
   },
 };
 
@@ -113,7 +113,7 @@ export const DEFAULT_QUALITY_STATE: AdaptiveQualityState = {
 };
 
 /**
- * Silent background FPS & thermal monitor that adapts pixel ratio, shadow resolution,
+ * Silent background FPS & thermal monitor that adapts pixel ratio,
  * environment reflections, frame rate cap, crowd density, and LOD cutoffs smoothly.
  */
 export class AdaptiveQualityController {
@@ -128,7 +128,7 @@ export class AdaptiveQualityController {
   private highFpsStreak = 0;
   private cooldownSec = 0;
 
-  constructor(isSoftwareGl: boolean, preset: GraphicsQualityPreset = 'auto') {
+  constructor(isSoftwareGl: boolean, preset: GraphicsQualityPreset = 'eco') {
     this.isSoftwareGl = isSoftwareGl;
     this.isLowEnd = detectLowEndDevice();
     this.preset = preset;
@@ -153,7 +153,7 @@ export class AdaptiveQualityController {
     } else if (preset === 'eco') {
       Object.assign(this.state, { ...TIER_PRESETS[3], maxPixelRatio: 1 });
     } else {
-      const startTier = this.isLowEnd ? 1 : 0;
+      const startTier = this.isLowEnd ? 2 : 0;
       Object.assign(this.state, TIER_PRESETS[startTier]);
     }
   }
@@ -212,7 +212,7 @@ export class AdaptiveQualityController {
     } else if (avgFps >= 54) {
       this.lowFpsStreak = 0;
       this.highFpsStreak++;
-      const minAutoTier = this.isLowEnd ? 1 : 0;
+      const minAutoTier = this.isLowEnd ? 2 : 0;
       if (this.cooldownSec <= 0 && this.highFpsStreak >= 6 && this.state.tier > minAutoTier) {
         const nextTier = Math.max(minAutoTier, this.state.tier - 1) as 0 | 1 | 2 | 3;
         Object.assign(this.state, TIER_PRESETS[nextTier]);
@@ -243,33 +243,21 @@ export function disposeTrackedItems(disposables: Array<{ dispose: () => void }>)
 export function getCappedPixelRatio(maxPixelRatio: number, isSoftwareGl: boolean): number {
   if (isSoftwareGl) return 1;
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  return Math.min(dpr, maxPixelRatio, 2);
+  return Math.min(dpr, maxPixelRatio, 1.5);
 }
 
 export function applyDirectionalShadowQuality(
   renderer: THREE.WebGLRenderer,
   lights: ReadonlyArray<THREE.DirectionalLight | null | undefined>,
-  mode: ShadowQualityMode,
-  isSoftwareGl: boolean
+  _mode: ShadowQualityMode,
+  _isSoftwareGl: boolean
 ): void {
-  const enableShadows = !isSoftwareGl && mode !== 'off';
-  renderer.shadowMap.enabled = enableShadows;
-  const targetSize = mode === 'high' ? 2048 : mode === 'medium' ? 1024 : 512;
-
+  renderer.shadowMap.enabled = false;
   for (let i = 0; i < lights.length; i++) {
     const light = lights[i];
     if (!light) continue;
-    light.castShadow = enableShadows;
-    if (enableShadows && (light.shadow.mapSize.x !== targetSize || light.shadow.mapSize.y !== targetSize)) {
-      light.shadow.mapSize.set(targetSize, targetSize);
-      if (light.shadow.map) {
-        light.shadow.map.dispose();
-        light.shadow.map = null;
-      }
-      light.shadow.needsUpdate = true;
-    }
+    light.castShadow = false;
   }
-  renderer.shadowMap.needsUpdate = true;
 }
 
 /**
@@ -467,8 +455,8 @@ export class StaticMergeAccumulator {
       if (bucket.geos.length === 0) return;
       const mergedGeo = track(mergeGeometriesNormalized(bucket.geos, true));
       const mesh = new THREE.Mesh(mergedGeo, bucket.material);
-      mesh.castShadow = bucket.castShadow;
-      mesh.receiveShadow = bucket.receiveShadow;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
       if (options?.ignoreCameraOcclusion) {
         mesh.userData.ignoreCameraOcclusion = true;
       }
@@ -497,8 +485,8 @@ export class StaticMergeAccumulator {
       entries.push({
         material: bucket.material,
         geo,
-        castShadow: bucket.castShadow,
-        receiveShadow: bucket.receiveShadow,
+        castShadow: false,
+        receiveShadow: false,
       });
     });
     this.buckets.clear();

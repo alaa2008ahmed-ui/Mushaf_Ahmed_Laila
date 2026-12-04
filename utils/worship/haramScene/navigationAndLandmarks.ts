@@ -344,10 +344,7 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
     return track(geo);
   };
 
-  const setTowerShadow = (obj: THREE.Object3D) => {
-    obj.castShadow = !isSoftwareGl;
-    obj.receiveShadow = !isSoftwareGl;
-  };
+  const setTowerShadow = (_obj: THREE.Object3D) => {};
 
   type TowerCrownStyle = 'pyramid' | 'stepped-arch' | 'lantern' | 'octagonal';
   const buildMakkahTower = (

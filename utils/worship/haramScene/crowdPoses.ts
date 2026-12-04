@@ -6,6 +6,7 @@ import type { HaramSceneContext } from './materialsAndContext';
 export function initCrowdPoses(ctx: HaramSceneContext): void {
   const { dummy: _dummy } = ctx;
   const { isInsideHaramInterior } = ctx.terrain;
+  const _salahPose = evaluateSalahCycle(0);
   const {
     crowdHeadInst,
     crowdFaceScleraInst,
@@ -49,7 +50,6 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     crowdDressShoeRInst,
     crowdFemaleFlatLInst,
     crowdFemaleFlatRInst,
-    crowdContactShadowInst,
     crowdCaneInst,
     crowdCupInst,
     crowdInstList,
@@ -106,7 +106,6 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     seatHandRInst,
     seatLegLInst,
     seatLegRInst,
-    seatContactShadowInst,
     seatMushafCoverInst,
     seatMushafPagesInst,
     seatRehalInst,
@@ -131,9 +130,33 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     seatedLowInstList,
   } = ctx.crowd.seatInsts;
 
-  const { walkerLodState, seatLodState } = ctx.crowd;
-  const walkerHiOnlyList = crowdInstList.filter((m) => m !== crowdContactShadowInst);
-  const seatedHiOnlyList = seatedInstList.filter((m) => m !== seatContactShadowInst);
+  const { walkerLodState, seatLodState, totalWalkers, totalSeated } = ctx.crowd;
+
+  const walkerActiveBucket = new Uint8Array(totalWalkers);
+  const walkerFaceActive = new Uint8Array(totalWalkers);
+  const walkerCupActive = new Uint8Array(totalWalkers);
+  const walkerCaneActive = new Uint8Array(totalWalkers);
+  let walkHighCount = 0;
+  let walkLowCount = 0;
+  let walkFaceCount = 0;
+  let walkCupCount = 0;
+  let walkCaneCount = 0;
+  let walkHighDirty = false;
+  let walkFaceDirty = false;
+  let walkLowDirty = false;
+
+  const seatActiveBucket = new Uint8Array(totalSeated);
+  const seatFaceActive = new Uint8Array(totalSeated);
+  const seatMushafActive = new Uint8Array(totalSeated);
+  const seatRehalActive = new Uint8Array(totalSeated);
+  let seatHighCount = 0;
+  let seatLowCount = 0;
+  let seatFaceCount = 0;
+  let seatMushafCount = 0;
+  let seatRehalCount = 0;
+  let seatHighDirty = false;
+  let seatFaceDirty = false;
+  let seatLowDirty = false;
 
   _dummy.position.set(0, -100, 0);
   _dummy.rotation.set(0, 0, 0);
@@ -141,10 +164,120 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
   _dummy.updateMatrix();
   const _zeroMat = _dummy.matrix.clone();
 
+  const _zeroEl = _zeroMat.elements;
+
   const clearInstList = (list: THREE.InstancedMesh[], idx: number) => {
+    const base = idx * 16;
     for (let k = 0; k < list.length; k++) {
-      list[k].setMatrixAt(idx, _zeroMat);
+      (list[k].instanceMatrix.array as Float32Array).set(_zeroEl, base);
     }
+  };
+
+  let _pIdx = 0;
+  let _pWx = 0;
+  let _pWy = 0;
+  let _pWz = 0;
+  let _pYaw = 0;
+  let _pCosY = 1;
+  let _pSinY = 0;
+  let _pScW = 1;
+  let _pScH = 1;
+  let _pBob = 0;
+
+  const writeFastMatrix = (
+    inst: THREE.InstancedMesh,
+    idx: number,
+    px: number,
+    py: number,
+    pz: number,
+    rx: number,
+    ryOffset: number,
+    rz: number,
+    scaleX: number,
+    scaleY: number,
+    scaleZ: number
+  ) => {
+    const te = inst.instanceMatrix.array as Float32Array;
+    const o = idx * 16;
+    const c = ryOffset === 0 ? _pCosY : Math.cos(_pYaw + ryOffset);
+    const d = ryOffset === 0 ? _pSinY : Math.sin(_pYaw + ryOffset);
+
+    if (rx === 0 && rz === 0) {
+      te[o] = c * scaleX;
+      te[o + 1] = 0;
+      te[o + 2] = -d * scaleX;
+      te[o + 3] = 0;
+
+      te[o + 4] = 0;
+      te[o + 5] = scaleY;
+      te[o + 6] = 0;
+      te[o + 7] = 0;
+
+      te[o + 8] = d * scaleZ;
+      te[o + 9] = 0;
+      te[o + 10] = c * scaleZ;
+      te[o + 11] = 0;
+    } else {
+      const a = rx === 0 ? 1 : Math.cos(rx);
+      const b = rx === 0 ? 0 : Math.sin(rx);
+      const e = rz === 0 ? 1 : Math.cos(rz);
+      const f = rz === 0 ? 0 : Math.sin(rz);
+      const ce = c * e;
+      const cf = c * f;
+      const de = d * e;
+      const df = d * f;
+
+      te[o] = (ce + df * b) * scaleX;
+      te[o + 1] = a * f * scaleX;
+      te[o + 2] = (cf * b - de) * scaleX;
+      te[o + 3] = 0;
+
+      te[o + 4] = (de * b - cf) * scaleY;
+      te[o + 5] = a * e * scaleY;
+      te[o + 6] = (df + ce * b) * scaleY;
+      te[o + 7] = 0;
+
+      te[o + 8] = a * d * scaleZ;
+      te[o + 9] = -b * scaleZ;
+      te[o + 10] = a * c * scaleZ;
+      te[o + 11] = 0;
+    }
+
+    te[o + 12] = px;
+    te[o + 13] = py;
+    te[o + 14] = pz;
+    te[o + 15] = 1;
+  };
+
+  const place = (
+    inst: THREE.InstancedMesh,
+    lx: number,
+    ly: number,
+    lz: number,
+    rx: number,
+    ryOffset: number,
+    rz: number,
+    sx: number,
+    sy: number,
+    sz: number
+  ) => {
+    if (sx <= 0.001 || sy <= 0.001 || sz <= 0.001) {
+      (inst.instanceMatrix.array as Float32Array).set(_zeroEl, _pIdx * 16);
+      return;
+    }
+    writeFastMatrix(
+      inst,
+      _pIdx,
+      _pWx + (lx * _pCosY + lz * _pSinY) * _pScW,
+      _pWy + ly * _pScH + _pBob * _pScH,
+      _pWz + (-lx * _pSinY + lz * _pCosY) * _pScW,
+      rx,
+      ryOffset,
+      rz,
+      sx * _pScW,
+      sy * _pScH,
+      sz * _pScW
+    );
   };
 
   const _pose = {
@@ -173,7 +306,8 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     bob: number,
     harwalahLean: boolean,
     groundSlopeZ = 0,
-    lodMode: 0 | 1 | 2 = 0
+    lodMode: 0 | 1 | 2 = 0,
+    showFaceDetails = true
   ) => {
     const scH = seed.heightScale;
     const scW = seed.widthScale;
@@ -190,50 +324,90 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
 
     const isHiddenOffscreen = wx < -9000 || wy < -50 || lodMode === 2;
     const prevLod = walkerLodState[idx];
+    const prevBucket = walkerActiveBucket[idx];
     if (isHiddenOffscreen) {
-      if (prevLod !== 2) {
+      if (prevBucket === 1) {
+        clearInstList(crowdInstList, idx);
+        walkHighCount--;
+        walkHighDirty = true;
+        if (walkerFaceActive[idx]) {
+          walkerFaceActive[idx] = 0;
+          walkFaceCount--;
+          walkFaceDirty = true;
+        }
+        if (walkerCupActive[idx]) {
+          walkerCupActive[idx] = 0;
+          walkCupCount--;
+        }
+        if (walkerCaneActive[idx]) {
+          walkerCaneActive[idx] = 0;
+          walkCaneCount--;
+        }
+      } else if (prevBucket === 2) {
+        clearInstList(crowdLowInstList, idx);
+        walkLowCount--;
+        walkLowDirty = true;
+      } else if (prevLod !== 2) {
         clearInstList(crowdInstList, idx);
         clearInstList(crowdLowInstList, idx);
-        walkerLodState[idx] = 2;
+        walkHighDirty = true;
+        walkFaceDirty = true;
+        walkLowDirty = true;
       }
+      walkerActiveBucket[idx] = 0;
+      walkerLodState[idx] = 2;
       return;
     }
-    if (prevLod !== lodMode) {
-      if (lodMode === 1) {
-        clearInstList(walkerHiOnlyList, idx);
-      } else {
-        clearInstList(crowdLowInstList, idx);
+    if (lodMode === 1) {
+      if (prevBucket === 1) {
+        clearInstList(crowdInstList, idx);
+        walkHighCount--;
+        walkHighDirty = true;
+        if (walkerFaceActive[idx]) {
+          walkerFaceActive[idx] = 0;
+          walkFaceCount--;
+          walkFaceDirty = true;
+        }
+        if (walkerCupActive[idx]) {
+          walkerCupActive[idx] = 0;
+          walkCupCount--;
+        }
+        if (walkerCaneActive[idx]) {
+          walkerCaneActive[idx] = 0;
+          walkCaneCount--;
+        }
       }
-      walkerLodState[idx] = lodMode;
+      if (prevBucket !== 2) {
+        walkLowCount++;
+        walkerActiveBucket[idx] = 2;
+      }
+      walkerLodState[idx] = 1;
+      walkLowDirty = true;
+    } else {
+      if (prevBucket === 2) {
+        clearInstList(crowdLowInstList, idx);
+        walkLowCount--;
+        walkLowDirty = true;
+      }
+      if (prevBucket !== 1) {
+        walkHighCount++;
+        walkerActiveBucket[idx] = 1;
+      }
+      walkerLodState[idx] = 0;
+      walkHighDirty = true;
     }
 
-    const place = (
-      inst: THREE.InstancedMesh,
-      lx: number,
-      ly: number,
-      lz: number,
-      rx: number,
-      ryOffset: number,
-      rz: number,
-      sx: number,
-      sy: number,
-      sz: number
-    ) => {
-      if (sx <= 0.001 || sy <= 0.001 || sz <= 0.001) {
-        inst.setMatrixAt(idx, _zeroMat);
-        return;
-      }
-      _dummy.position.set(
-        wx + (lx * cosY + lz * sinY) * scW,
-        wy + ly * scH + bob * scH,
-        wz + (-lx * sinY + lz * cosY) * scW
-      );
-      _dummy.rotation.order = 'YXZ';
-      _dummy.rotation.set(rx, yaw + ryOffset, rz);
-      _dummy.scale.set(sx * scW, sy * scH, sz * scW);
-      _dummy.updateMatrix();
-      inst.setMatrixAt(idx, _dummy.matrix);
-    };
+    _pIdx = idx;
+    _pWx = wx;
+    _pWy = wy;
+    _pWz = wz;
+    _pYaw = yaw;
+    _pCosY = cosY;
+    _pSinY = sinY;
+    _pScW = scW;
+    _pScH = scH;
+    _pBob = bob;
+    void groundSlopeZ;
 
     const legSwing = seed.isFemale ? swing * 0.14 : swing;
     const armSwing = seed.isFemale ? swing * 0.35 : swing * 0.72;
@@ -242,13 +416,6 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     const hRx = _pose.hasCustomPose ? _pose.headRx + leanX * 0.3 : leanX * 0.4;
     const hRy = _pose.hasCustomPose ? _pose.headRy : 0;
     const hs = seed.isChild ? 1.18 : 1;
-
-    _dummy.position.set(wx, wy + 0.012 + Math.abs(groundSlopeZ) * 0.08, wz);
-    _dummy.rotation.order = 'XYZ';
-    _dummy.rotation.set(-Math.atan(groundSlopeZ), yaw, 0);
-    _dummy.scale.set(scW * (1 + bob * 1.2), 1, scW * (1 + bob * 1.2));
-    _dummy.updateMatrix();
-    crowdContactShadowInst.setMatrixAt(idx, _dummy.matrix);
 
     const usesTrousers =
       !seed.isFemale &&
@@ -311,10 +478,27 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     }
 
     place(crowdHeadInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
-    place(crowdFaceScleraInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
-    place(crowdFaceInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
-    place(crowdFaceGlintInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
-    place(crowdFaceLipsInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
+    if (showFaceDetails) {
+      place(crowdFaceScleraInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
+      place(crowdFaceInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
+      place(crowdFaceGlintInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
+      place(crowdFaceLipsInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
+      if (!walkerFaceActive[idx]) {
+        walkerFaceActive[idx] = 1;
+        walkFaceCount++;
+      }
+      walkFaceDirty = true;
+    } else if (walkerFaceActive[idx] || prevLod !== 0) {
+      crowdFaceScleraInst.setMatrixAt(idx, _zeroMat);
+      crowdFaceInst.setMatrixAt(idx, _zeroMat);
+      crowdFaceGlintInst.setMatrixAt(idx, _zeroMat);
+      crowdFaceLipsInst.setMatrixAt(idx, _zeroMat);
+      if (walkerFaceActive[idx]) {
+        walkerFaceActive[idx] = 0;
+        walkFaceCount--;
+      }
+      walkFaceDirty = true;
+    }
 
     const usesShirtTorso = !seed.isFemale && seed.maleOutfit === 'shirt_trousers';
     const usesSuitJacket = !seed.isFemale && seed.maleOutfit === 'formal_suit';
@@ -446,6 +630,10 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       place(crowdHandLInst, wArmX, wArmY, leanZ, _pose.armLRx, _pose.armLRy, _pose.armLRz, 1, 1, 1);
       place(crowdHandRInst, -wArmX, wArmY, leanZ, _pose.armRRx, _pose.armRRy, _pose.armRRz, 1, 1, 1);
       place(crowdCaneInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      if (walkerCaneActive[idx]) {
+        walkerCaneActive[idx] = 0;
+        walkCaneCount--;
+      }
       if (_pose.showCup) {
         const rx = _pose.armRRx;
         const ry = _pose.armRRy;
@@ -455,8 +643,16 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         const lyCup = wArmY + yHandArm + 0.02;
         const lzCup = leanZ + zHandArm * Math.cos(ry);
         place(crowdCupInst, lxCup, lyCup, lzCup, 0.08, 0, 0, 1, 1, 1);
+        if (!walkerCupActive[idx]) {
+          walkerCupActive[idx] = 1;
+          walkCupCount++;
+        }
       } else {
         place(crowdCupInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        if (walkerCupActive[idx]) {
+          walkerCupActive[idx] = 0;
+          walkCupCount--;
+        }
       }
     } else {
       place(crowdArmLInst, wArmX, wArmY, leanZ, -armSwing + leanX * 0.4, 0, 0.06, 1, 1, 1);
@@ -467,13 +663,25 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         place(crowdShortSleeveRInst, -wArmX, wArmY, leanZ, -0.35 + armSwing * 0.3, 0, -0.06, ss, ss, ss);
         place(crowdHandRInst, -wArmX, wArmY, leanZ, -0.35 + armSwing * 0.3, 0, -0.06, 1, 1, 1);
         place(crowdCaneInst, -0.23, 0.43, 0.19 + armSwing * 0.08, 0.08, 0, 0, 1, 1, 1);
+        if (!walkerCaneActive[idx]) {
+          walkerCaneActive[idx] = 1;
+          walkCaneCount++;
+        }
       } else {
         place(crowdArmRInst, -wArmX, wArmY, leanZ, armSwing + leanX * 0.4, 0, -0.06, 1, 1, 1);
         place(crowdShortSleeveRInst, -wArmX, wArmY, leanZ, armSwing + leanX * 0.4, 0, -0.06, ss, ss, ss);
         place(crowdHandRInst, -wArmX, wArmY, leanZ, armSwing + leanX * 0.4, 0, -0.06, 1, 1, 1);
         place(crowdCaneInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        if (walkerCaneActive[idx]) {
+          walkerCaneActive[idx] = 0;
+          walkCaneCount--;
+        }
       }
       place(crowdCupInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      if (walkerCupActive[idx]) {
+        walkerCupActive[idx] = 0;
+        walkCupCount--;
+      }
     }
 
     if (seed.isFemale) {
@@ -507,32 +715,206 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     place(crowdFemaleFlatRInst, -0.072, 0.80, 0, -legSwing, 0, 0, flatS, flatS, flatS);
   };
 
+  let _sIsLow = false;
+  let _sIsFemale = false;
+  let _sUsesShirtTorso = false;
+  let _sUsesSuitJacket = false;
+  let _sShowHair = 0;
+  let _sShowTaqiyah = 0;
+  let _sShowShemagh = 0;
+  let _sShowFullBeard = 0;
+  let _sShowLightBeard = 0;
+  let _sShowMustache = 0;
+  let _sShowHijab = 0;
+  let _sShowNiqab = 0;
+  let _sActiveHeadInst = seatHeadInst;
+  let _sActiveTorsoInst = seatTorsoInst;
+  let _sActiveHijabInst = seatHijabInst;
+
+  let _sShowFaceDetails = true;
+  let _sPrevLod = 255;
+
+  const placeSeat = (
+    inst: THREE.InstancedMesh,
+    lx: number,
+    ly: number,
+    lz: number,
+    rx: number,
+    ryOffset: number,
+    rz: number,
+    sx: number,
+    sy: number,
+    sz: number
+  ) => {
+    if (sx <= 0.001 || sy <= 0.001 || sz <= 0.001) {
+      (inst.instanceMatrix.array as Float32Array).set(_zeroEl, _pIdx * 16);
+      return;
+    }
+    writeFastMatrix(
+      inst,
+      _pIdx,
+      _pWx + (lx * _pCosY + lz * _pSinY) * _pScW,
+      _pWy + ly * _pScH,
+      _pWz + (-lx * _pSinY + lz * _pCosY) * _pScW,
+      rx,
+      ryOffset,
+      rz,
+      sx * _pScW,
+      sy * _pScH,
+      sz * _pScW
+    );
+  };
+
+  const setSeatedSparse = (idx: number, mushafOn: boolean, rehalOn: boolean) => {
+    const prevM = seatMushafActive[idx];
+    const nextM = mushafOn ? 1 : 0;
+    if (prevM !== nextM) {
+      seatMushafActive[idx] = nextM;
+      seatMushafCount += nextM - prevM;
+    }
+    const prevR = seatRehalActive[idx];
+    const nextR = rehalOn ? 1 : 0;
+    if (prevR !== nextR) {
+      seatRehalActive[idx] = nextR;
+      seatRehalCount += nextR - prevR;
+    }
+  };
+
+  const placeSeatTorso = (ly: number, lz: number, rx: number, rz: number, hideFemaleTorso = false) => {
+    if (_sIsLow) {
+      if (_sIsFemale && hideFemaleTorso) {
+        _sActiveTorsoInst.setMatrixAt(_pIdx, _zeroMat);
+      } else {
+        placeSeat(_sActiveTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
+      }
+      return;
+    }
+    if (_sIsFemale && hideFemaleTorso) {
+      placeSeat(seatTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      placeSeat(seatShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      placeSeat(seatSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    } else if (_sUsesShirtTorso) {
+      placeSeat(seatTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      placeSeat(seatShirtTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
+      placeSeat(seatSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    } else if (_sUsesSuitJacket) {
+      placeSeat(seatTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
+      placeSeat(seatShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      placeSeat(seatSuitJacketInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
+    } else {
+      placeSeat(seatTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
+      placeSeat(seatShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      placeSeat(seatSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    }
+  };
+
+  const placeSeatHeadBlock = (hy: number, hz: number, hrx: number, hry: number, hrz: number) => {
+    placeSeat(_sActiveHeadInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
+    placeSeat(_sActiveHijabInst, 0, hy, hz, hrx, hry, hrz, _sShowHijab, _sShowHijab, _sShowHijab);
+    if (_sIsLow) return;
+    if (_sShowFaceDetails) {
+      placeSeat(seatFaceScleraInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
+      placeSeat(seatFaceInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
+      placeSeat(seatFaceGlintInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
+      placeSeat(seatFaceLipsInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
+      if (!seatFaceActive[_pIdx]) {
+        seatFaceActive[_pIdx] = 1;
+        seatFaceCount++;
+      }
+      seatFaceDirty = true;
+    } else if (seatFaceActive[_pIdx] || _sPrevLod !== 0) {
+      seatFaceScleraInst.setMatrixAt(_pIdx, _zeroMat);
+      seatFaceInst.setMatrixAt(_pIdx, _zeroMat);
+      seatFaceGlintInst.setMatrixAt(_pIdx, _zeroMat);
+      seatFaceLipsInst.setMatrixAt(_pIdx, _zeroMat);
+      if (seatFaceActive[_pIdx]) {
+        seatFaceActive[_pIdx] = 0;
+        seatFaceCount--;
+      }
+      seatFaceDirty = true;
+    }
+    placeSeat(seatHairInst, 0, hy, hz, hrx, hry, hrz, _sShowHair, _sShowHair, _sShowHair);
+    placeSeat(seatTaqiyahInst, 0, hy + 0.004, hz, hrx, hry, hrz, _sShowTaqiyah, _sShowTaqiyah, _sShowTaqiyah);
+    placeSeat(seatShemaghInst, 0, hy, hz, hrx, hry, hrz, _sShowShemagh, _sShowShemagh, _sShowShemagh);
+    placeSeat(seatAgalInst, 0, hy, hz, hrx, hry, hrz, _sShowShemagh, _sShowShemagh, _sShowShemagh);
+    placeSeat(seatBeardInst, 0, hy, hz, hrx, hry, hrz, _sShowFullBeard, _sShowFullBeard, _sShowFullBeard);
+    placeSeat(seatLightBeardInst, 0, hy, hz, hrx, hry, hrz, _sShowLightBeard, _sShowLightBeard, _sShowLightBeard);
+    placeSeat(seatMustacheInst, 0, hy, hz, hrx, hry, hrz, _sShowMustache, _sShowMustache, _sShowMustache);
+    placeSeat(seatNiqabInst, 0, hy, hz, hrx, hry, hrz, _sShowNiqab, _sShowNiqab, _sShowNiqab);
+  };
+
   const writeSeatedWorshipper = (
     idx: number,
     s: CarpetWorshipperSeed,
     simTime: number,
-    lodMode: 0 | 1 | 2 = 0
+    lodMode: 0 | 1 | 2 = 0,
+    showFaceDetails = true
   ) => {
     const isSecondFloor = s.y > 5;
     const hideSecondFloor = isSecondFloor && ctx.roof.currentCutawayMode >= 2;
     const isHidden = hideSecondFloor || lodMode === 2;
     const prevLod = seatLodState[idx];
+    const prevBucket = seatActiveBucket[idx];
     if (isHidden) {
-      if (prevLod !== 2) {
+      if (prevBucket === 1) {
+        clearInstList(seatedInstList, idx);
+        seatHighCount--;
+        seatHighDirty = true;
+        if (seatFaceActive[idx]) {
+          seatFaceActive[idx] = 0;
+          seatFaceCount--;
+          seatFaceDirty = true;
+        }
+        setSeatedSparse(idx, false, false);
+      } else if (prevBucket === 2) {
+        clearInstList(seatedLowInstList, idx);
+        seatLowCount--;
+        seatLowDirty = true;
+      } else if (prevLod !== 2) {
         clearInstList(seatedInstList, idx);
         clearInstList(seatedLowInstList, idx);
-        seatLodState[idx] = 2;
+        seatHighDirty = true;
+        seatFaceDirty = true;
+        seatLowDirty = true;
       }
+      seatActiveBucket[idx] = 0;
+      seatLodState[idx] = 2;
       return;
     }
     const isLow = lodMode === 1;
-    if (prevLod !== lodMode) {
-      if (isLow) {
-        clearInstList(seatedHiOnlyList, idx);
-      } else {
-        clearInstList(seatedLowInstList, idx);
+    _sPrevLod = prevLod;
+    _sShowFaceDetails = showFaceDetails;
+    if (isLow) {
+      if (prevBucket === 1) {
+        clearInstList(seatedInstList, idx);
+        seatHighCount--;
+        seatHighDirty = true;
+        if (seatFaceActive[idx]) {
+          seatFaceActive[idx] = 0;
+          seatFaceCount--;
+          seatFaceDirty = true;
+        }
+        setSeatedSparse(idx, false, false);
       }
-      seatLodState[idx] = lodMode;
+      if (prevBucket !== 2) {
+        seatLowCount++;
+        seatActiveBucket[idx] = 2;
+      }
+      seatLodState[idx] = 1;
+      seatLowDirty = true;
+    } else {
+      if (prevBucket === 2) {
+        clearInstList(seatedLowInstList, idx);
+        seatLowCount--;
+        seatLowDirty = true;
+      }
+      if (prevBucket !== 1) {
+        seatHighCount++;
+        seatActiveBucket[idx] = 1;
+      }
+      seatLodState[idx] = 0;
+      seatHighDirty = true;
+      setSeatedSparse(idx, s.kind === 'quran', s.kind === 'quran' && Boolean(s.hasRehal));
     }
 
     const activeHeadInst = isLow ? seatHeadLowInst : seatHeadInst;
@@ -553,41 +935,16 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     const activeLegLInst = isLow ? seatLegLLowInst : seatLegLInst;
     const activeLegRInst = isLow ? seatLegRLowInst : seatLegRInst;
 
-    const scH = s.heightScale;
-    const scW = s.widthScale;
-    const cosY = Math.cos(s.yaw);
-    const sinY = Math.sin(s.yaw);
-    const wx = s.x;
-    const wy = s.y;
-    const wz = s.z;
-
-    const placeSeat = (
-      inst: THREE.InstancedMesh,
-      lx: number,
-      ly: number,
-      lz: number,
-      rx: number,
-      ryOffset: number,
-      rz: number,
-      sx: number,
-      sy: number,
-      sz: number
-    ) => {
-      if (sx <= 0.001 || sy <= 0.001 || sz <= 0.001) {
-        inst.setMatrixAt(idx, _zeroMat);
-        return;
-      }
-      _dummy.position.set(
-        wx + (lx * cosY + lz * sinY) * scW,
-        wy + ly * scH,
-        wz + (-lx * sinY + lz * cosY) * scW
-      );
-      _dummy.rotation.order = 'YXZ';
-      _dummy.rotation.set(rx, s.yaw + ryOffset, rz);
-      _dummy.scale.set(sx * scW, sy * scH, sz * scW);
-      _dummy.updateMatrix();
-      inst.setMatrixAt(idx, _dummy.matrix);
-    };
+    _pIdx = idx;
+    _pWx = s.x;
+    _pWy = s.y;
+    _pWz = s.z;
+    _pYaw = s.yaw;
+    _pCosY = Math.cos(s.yaw);
+    _pSinY = Math.sin(s.yaw);
+    _pScH = s.heightScale;
+    _pScW = s.widthScale;
+    _pBob = 0;
 
     const usesShemagh = !s.isFemale && s.maleHeadgear === 'shemagh';
     const showHair = !s.isFemale && !usesShemagh ? 1 : 0;
@@ -614,53 +971,21 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         s.maleOutfit === 'tracksuit');
     const ss = !s.isFemale && s.shortSleeves ? 1 : 0;
 
-    const placeSeatTorso = (ly: number, lz: number, rx: number, rz: number, hideFemaleTorso = false) => {
-      if (isLow) {
-        if (s.isFemale && hideFemaleTorso) {
-          activeTorsoInst.setMatrixAt(idx, _zeroMat);
-        } else {
-          placeSeat(activeTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
-        }
-        return;
-      }
-      if (s.isFemale && hideFemaleTorso) {
-        placeSeat(seatTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        placeSeat(seatShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        placeSeat(seatSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-      } else if (usesShirtTorso) {
-        placeSeat(seatTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        placeSeat(seatShirtTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
-        placeSeat(seatSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-      } else if (usesSuitJacket) {
-        placeSeat(seatTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
-        placeSeat(seatShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        placeSeat(seatSuitJacketInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
-      } else {
-        placeSeat(seatTorsoInst, 0, ly, lz, rx, 0, rz, 1, 1, 1);
-        placeSeat(seatShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        placeSeat(seatSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-      }
-    };
-
-    const placeSeatHeadBlock = (hy: number, hz: number, hrx: number, hry: number, hrz: number) => {
-      placeSeat(activeHeadInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
-      placeSeat(activeHijabInst, 0, hy, hz, hrx, hry, hrz, showHijab, showHijab, showHijab);
-      if (isLow) return;
-      placeSeat(seatFaceScleraInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
-      placeSeat(seatFaceInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
-      placeSeat(seatFaceGlintInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
-      placeSeat(seatFaceLipsInst, 0, hy, hz, hrx, hry, hrz, 1, 1, 1);
-      placeSeat(seatHairInst, 0, hy, hz, hrx, hry, hrz, showHair, showHair, showHair);
-      placeSeat(seatTaqiyahInst, 0, hy + 0.004, hz, hrx, hry, hrz, showTaqiyah, showTaqiyah, showTaqiyah);
-      placeSeat(seatShemaghInst, 0, hy, hz, hrx, hry, hrz, showShemagh, showShemagh, showShemagh);
-      placeSeat(seatAgalInst, 0, hy, hz, hrx, hry, hrz, showShemagh, showShemagh, showShemagh);
-      placeSeat(seatBeardInst, 0, hy, hz, hrx, hry, hrz, showFullBeard, showFullBeard, showFullBeard);
-      placeSeat(seatLightBeardInst, 0, hy, hz, hrx, hry, hrz, showLightBeard, showLightBeard, showLightBeard);
-      placeSeat(seatMustacheInst, 0, hy, hz, hrx, hry, hrz, showMustache, showMustache, showMustache);
-      placeSeat(seatNiqabInst, 0, hy, hz, hrx, hry, hrz, showNiqab, showNiqab, showNiqab);
-    };
-
-    placeSeat(seatContactShadowInst, 0, 0.010, 0, 0, 0, 0, 1.05, 1, 1.05);
+    _sIsLow = isLow;
+    _sIsFemale = s.isFemale;
+    _sUsesShirtTorso = usesShirtTorso;
+    _sUsesSuitJacket = usesSuitJacket;
+    _sShowHair = showHair;
+    _sShowTaqiyah = showTaqiyah;
+    _sShowShemagh = showShemagh;
+    _sShowFullBeard = showFullBeard;
+    _sShowLightBeard = showLightBeard;
+    _sShowMustache = showMustache;
+    _sShowHijab = showHijab;
+    _sShowNiqab = showNiqab;
+    _sActiveHeadInst = activeHeadInst;
+    _sActiveTorsoInst = activeTorsoInst;
+    _sActiveHijabInst = activeHijabInst;
 
     if (s.kind === 'sleep') {
       if (!isLow) {
@@ -890,7 +1215,7 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       kneelAmt,
       sujoodAmt,
       tasleemYaw,
-    } = evaluateSalahCycle(cyc);
+    } = evaluateSalahCycle(cyc, _salahPose);
 
     const standActive = kneelAmt < 0.45;
 
@@ -1019,6 +1344,92 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     }
   };
 
+  const flushWalkerUpdates = () => {
+    const hasHigh = walkHighCount > 0;
+    const hasFace = walkFaceCount > 0;
+    const hasLow = walkLowCount > 0;
+    const hasCup = walkCupCount > 0;
+    const hasCane = walkCaneCount > 0;
+    for (let k = 0; k < crowdInstList.length; k++) {
+      const im = crowdInstList[k];
+      if (
+        im === crowdFaceScleraInst ||
+        im === crowdFaceInst ||
+        im === crowdFaceGlintInst ||
+        im === crowdFaceLipsInst
+      ) {
+        const wasVis = im.visible;
+        im.visible = hasFace;
+        if (walkFaceDirty && (hasFace || wasVis)) im.instanceMatrix.needsUpdate = true;
+      } else if (im === crowdCupInst) {
+        const wasVis = im.visible;
+        im.visible = hasCup;
+        if (walkHighDirty && (hasCup || wasVis)) im.instanceMatrix.needsUpdate = true;
+      } else if (im === crowdCaneInst) {
+        const wasVis = im.visible;
+        im.visible = hasCane;
+        if (walkHighDirty && (hasCane || wasVis)) im.instanceMatrix.needsUpdate = true;
+      } else {
+        const wasVis = im.visible;
+        im.visible = hasHigh;
+        if (walkHighDirty && (hasHigh || wasVis)) im.instanceMatrix.needsUpdate = true;
+      }
+    }
+    for (let k = 0; k < crowdLowInstList.length; k++) {
+      const im = crowdLowInstList[k];
+      const wasVis = im.visible;
+      im.visible = hasLow;
+      if (walkLowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
+    }
+    walkHighDirty = false;
+    walkFaceDirty = false;
+    walkLowDirty = false;
+  };
+
+  const flushSeatedUpdates = () => {
+    const hasHigh = seatHighCount > 0;
+    const hasFace = seatFaceCount > 0;
+    const hasLow = seatLowCount > 0;
+    const hasMushaf = seatMushafCount > 0;
+    const hasRehal = seatRehalCount > 0;
+    for (let k = 0; k < seatedInstList.length; k++) {
+      const im = seatedInstList[k];
+      if (
+        im === seatFaceScleraInst ||
+        im === seatFaceInst ||
+        im === seatFaceGlintInst ||
+        im === seatFaceLipsInst
+      ) {
+        const wasVis = im.visible;
+        im.visible = hasFace;
+        if (seatFaceDirty && (hasFace || wasVis)) im.instanceMatrix.needsUpdate = true;
+      } else if (im === seatMushafCoverInst || im === seatMushafPagesInst) {
+        const wasVis = im.visible;
+        im.visible = hasMushaf;
+        if (seatHighDirty && (hasMushaf || wasVis)) im.instanceMatrix.needsUpdate = true;
+      } else if (im === seatRehalInst) {
+        const wasVis = im.visible;
+        im.visible = hasRehal;
+        if (seatHighDirty && (hasRehal || wasVis)) im.instanceMatrix.needsUpdate = true;
+      } else {
+        const wasVis = im.visible;
+        im.visible = hasHigh;
+        if (seatHighDirty && (hasHigh || wasVis)) im.instanceMatrix.needsUpdate = true;
+      }
+    }
+    for (let k = 0; k < seatedLowInstList.length; k++) {
+      const im = seatedLowInstList[k];
+      const wasVis = im.visible;
+      im.visible = hasLow;
+      if (seatLowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
+    }
+    seatHighDirty = false;
+    seatFaceDirty = false;
+    seatLowDirty = false;
+  };
+
   ctx.crowd.writeWalkerParts = writeWalkerParts;
   ctx.crowd.writeSeatedWorshipper = writeSeatedWorshipper;
+  ctx.crowd.flushWalkerUpdates = flushWalkerUpdates;
+  ctx.crowd.flushSeatedUpdates = flushSeatedUpdates;
 }

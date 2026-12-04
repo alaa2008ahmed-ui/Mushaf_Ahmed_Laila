@@ -38,6 +38,7 @@ import type {
   WalkingCrowdSeed,
   WheelchairAgent,
 } from './typesAndPaths';
+import { detectLowEndDevice } from '../threePerformanceOptimizer';
 
 export interface GateJambObb {
   cx: number;
@@ -80,9 +81,9 @@ export interface HaramSceneContext {
     matafMat: THREE.MeshStandardMaterial;
     masaFloorMat: THREE.MeshStandardMaterial;
     plazaMat: THREE.MeshStandardMaterial;
-    carpetMat: THREE.MeshStandardMaterial;
-    stoneMat: THREE.MeshStandardMaterial;
-    warmGraniteMat: THREE.MeshStandardMaterial;
+    carpetMat: THREE.MeshLambertMaterial;
+    stoneMat: THREE.MeshLambertMaterial;
+    warmGraniteMat: THREE.MeshLambertMaterial;
     darkMarbleMat: THREE.MeshStandardMaterial;
     whiteMarbleMat: THREE.MeshStandardMaterial;
     bronzeMat: THREE.MeshStandardMaterial;
@@ -99,8 +100,8 @@ export interface HaramSceneContext {
     greenMasaMat: THREE.MeshStandardMaterial;
     greenNeonMat: THREE.MeshStandardMaterial;
     domeMat: THREE.MeshStandardMaterial;
-    canopyMat: THREE.MeshStandardMaterial;
-    rockMat: THREE.MeshStandardMaterial;
+    canopyMat: THREE.MeshLambertMaterial;
+    rockMat: THREE.MeshLambertMaterial;
     abrajPodiumMat: THREE.MeshStandardMaterial;
     abrajTowerMat: THREE.MeshStandardMaterial;
     abrajCopperRoofMat: THREE.MeshStandardMaterial;
@@ -113,7 +114,7 @@ export interface HaramSceneContext {
     qushashiyahTowerMat: THREE.MeshStandardMaterial;
     emeraldDomeMat: THREE.MeshStandardMaterial;
     libraryPlaqueMat: THREE.MeshStandardMaterial;
-    jabalRockMat: THREE.MeshStandardMaterial;
+    jabalRockMat: THREE.MeshLambertMaterial;
     towerGlassMat: THREE.MeshStandardMaterial;
     clockHousingMat: THREE.MeshStandardMaterial;
     clockMashrabiyaMat: THREE.MeshStandardMaterial;
@@ -121,8 +122,8 @@ export interface HaramSceneContext {
     clockBandMat: THREE.MeshStandardMaterial;
     clockDialMat: THREE.MeshStandardMaterial;
     clockHandDarkMat: THREE.MeshStandardMaterial;
-    roofMatStandard: THREE.MeshStandardMaterial;
-    roofMatAccent: THREE.MeshStandardMaterial;
+    roofMatStandard: THREE.MeshLambertMaterial;
+    roofMatAccent: THREE.MeshLambertMaterial;
   };
 
   archCtx: HaramArchContext;
@@ -161,7 +162,7 @@ export interface HaramSceneContext {
     upperRoofMeshes: THREE.Object3D[];
     lowerRoofMeshes: THREE.Object3D[];
     roofMeshes: THREE.Mesh[];
-    roofMaterials: THREE.MeshStandardMaterial[];
+    roofMaterials: THREE.Material[];
     currentCutawayMode: number;
   };
 
@@ -318,16 +319,16 @@ export interface HaramSceneContext {
   crowd: {
     geos: CrowdCharacterGeometries;
     lowGeos: LowDetailCrowdCharacterGeometries;
-    skinBaseMat: THREE.MeshStandardMaterial;
-    clothBaseMat: THREE.MeshStandardMaterial;
-    ihramBaseMat: THREE.MeshStandardMaterial;
-    hairBaseMat: THREE.MeshStandardMaterial;
-    faceFeatureMat: THREE.MeshStandardMaterial;
-    faceScleraMat: THREE.MeshStandardMaterial;
+    skinBaseMat: THREE.MeshLambertMaterial;
+    clothBaseMat: THREE.MeshLambertMaterial;
+    ihramBaseMat: THREE.MeshLambertMaterial;
+    hairBaseMat: THREE.MeshLambertMaterial;
+    faceFeatureMat: THREE.MeshLambertMaterial;
+    faceScleraMat: THREE.MeshLambertMaterial;
     faceGlintMat: THREE.MeshBasicMaterial;
-    faceLipMat: THREE.MeshStandardMaterial;
-    crowdAgalMat: THREE.MeshStandardMaterial;
-    caneMat: THREE.MeshStandardMaterial;
+    faceLipMat: THREE.MeshLambertMaterial;
+    crowdAgalMat: THREE.MeshLambertMaterial;
+    caneMat: THREE.MeshLambertMaterial;
     walkingSeeds: WalkingCrowdSeed[];
     totalWalkers: number;
     matafOuterPattern: string[];
@@ -390,7 +391,6 @@ export interface HaramSceneContext {
       crowdDressShoeRInst: THREE.InstancedMesh;
       crowdFemaleFlatLInst: THREE.InstancedMesh;
       crowdFemaleFlatRInst: THREE.InstancedMesh;
-      crowdContactShadowInst: THREE.InstancedMesh;
       crowdCaneInst: THREE.InstancedMesh;
       crowdCupInst: THREE.InstancedMesh;
       crowdInstList: THREE.InstancedMesh[];
@@ -448,7 +448,6 @@ export interface HaramSceneContext {
       seatHandRInst: THREE.InstancedMesh;
       seatLegLInst: THREE.InstancedMesh;
       seatLegRInst: THREE.InstancedMesh;
-      seatContactShadowInst: THREE.InstancedMesh;
       seatMushafCoverInst: THREE.InstancedMesh;
       seatMushafPagesInst: THREE.InstancedMesh;
       seatRehalInst: THREE.InstancedMesh;
@@ -519,14 +518,18 @@ export interface HaramSceneContext {
       bob: number,
       harwalahLean: boolean,
       groundSlopeZ?: number,
-      lodMode?: 0 | 1 | 2
+      lodMode?: 0 | 1 | 2,
+      showFaceDetails?: boolean
     ) => void;
     writeSeatedWorshipper: (
       idx: number,
       s: CarpetWorshipperSeed,
       simTime: number,
-      lodMode?: 0 | 1 | 2
+      lodMode?: 0 | 1 | 2,
+      showFaceDetails?: boolean
     ) => void;
+    flushWalkerUpdates: () => void;
+    flushSeatedUpdates: () => void;
   };
 }
 
@@ -534,7 +537,9 @@ export function createSceneContext(
   renderer: THREE.WebGLRenderer,
   isSoftwareGl: boolean
 ): HaramSceneContext {
-  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const maxAniso = isSoftwareGl
+    ? 1
+    : Math.min(detectLowEndDevice() ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -591,11 +596,11 @@ export function createSceneContext(
     new THREE.MeshStandardMaterial({ map: masaFloorTex, color: 0xffffff, roughness: 0.12, metalness: 0.08 })
   );
   const plazaMat = track(new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.42, metalness: 0.04 }));
-  const carpetMat = track(new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.9, metalness: 0.0 }));
+  const carpetMat = track(new THREE.MeshLambertMaterial({ map: carpetTex }));
   const stoneMat = track(
-    new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xf4ede0, roughness: 0.56, metalness: 0.04 })
+    new THREE.MeshLambertMaterial({ map: stoneTex, color: 0xf4ede0 })
   );
-  const warmGraniteMat = track(new THREE.MeshStandardMaterial({ color: 0x7b6a58, roughness: 0.55, metalness: 0.08 }));
+  const warmGraniteMat = track(new THREE.MeshLambertMaterial({ color: 0x7b6a58 }));
   const darkMarbleMat = track(new THREE.MeshStandardMaterial({ color: 0x35302a, roughness: 0.34, metalness: 0.14 }));
   const whiteMarbleMat = track(new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.25, metalness: 0.06 }));
   const bronzeMat = track(new THREE.MeshStandardMaterial({ color: 0x4b3822, roughness: 0.38, metalness: 0.72 }));
@@ -661,10 +666,10 @@ export function createSceneContext(
   );
   const domeMat = track(new THREE.MeshStandardMaterial({ color: 0xf7f3eb, roughness: 0.36, metalness: 0.06 }));
   const canopyMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xf8f3e8, roughness: 0.58, metalness: 0.04, side: THREE.DoubleSide })
+    new THREE.MeshLambertMaterial({ color: 0xf8f3e8, side: THREE.DoubleSide })
   );
   const rockMat = track(
-    new THREE.MeshStandardMaterial({ map: rockTex, roughness: 0.9, metalness: 0.03, flatShading: true })
+    new THREE.MeshLambertMaterial({ map: rockTex, flatShading: true })
   );
   const abrajPodiumMat = track(new THREE.MeshStandardMaterial({ map: abrajPodiumTex, roughness: 0.52, metalness: 0.14 }));
   const abrajTowerMat = track(new THREE.MeshStandardMaterial({ map: abrajTowerTex, roughness: 0.44, metalness: 0.24 }));
@@ -688,11 +693,9 @@ export function createSceneContext(
     })
   );
   const jabalRockMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       map: rockTex,
       color: 0x877764,
-      roughness: 0.92,
-      metalness: 0.04,
       flatShading: true,
     })
   );
@@ -741,10 +744,10 @@ export function createSceneContext(
   const clockHandDarkMat = track(new THREE.MeshStandardMaterial({ color: 0x0c1a15, roughness: 0.28, metalness: 0.48 }));
 
   const roofMatStandard = track(
-    new THREE.MeshStandardMaterial({ color: 0xf0e9dc, roughness: 0.52, metalness: 0.04, transparent: true, opacity: 1 })
+    new THREE.MeshLambertMaterial({ color: 0xf0e9dc, transparent: true, opacity: 1 })
   );
   const roofMatAccent = track(
-    new THREE.MeshStandardMaterial({ color: 0xf8f4ec, roughness: 0.44, metalness: 0.06, transparent: true, opacity: 1 })
+    new THREE.MeshLambertMaterial({ color: 0xf8f4ec, transparent: true, opacity: 1 })
   );
 
   const pointedArchGeoCache = new Map<string, THREE.BufferGeometry>();
@@ -800,8 +803,6 @@ export function createSceneContext(
     const wallMesh = new THREE.Mesh(track(new THREE.BoxGeometry(totalLen, wallH, 1.45)), stoneMat);
     wallMesh.position.set((x1 + x2) / 2, wallH / 2, (z1 + z2) / 2);
     wallMesh.rotation.y = ry;
-    wallMesh.castShadow = !isSoftwareGl;
-    wallMesh.receiveShadow = !isSoftwareGl;
     parent.add(wallMesh);
 
     const dadoMesh = new THREE.Mesh(track(new THREE.BoxGeometry(totalLen + 0.1, 2.2, 1.62)), warmGraniteMat);

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { SAJDAH_LOCATIONS, toArabic, SURAH_INFO, SURAH_NAMES_AR, getEffectiveWordHighlightColor, isDarkQuranTheme } from './constants';
+import { SAJDAH_LOCATIONS, toArabic, SURAH_INFO, SURAH_NAMES_AR, getEffectiveWordHighlightColor, isDarkQuranTheme, resolveAdaptiveVerseColors } from './constants';
 import SurahHeader from './SurahHeader';
 import { getSurahHeaderDesignForFrame } from './madinahFrameDesigns';
 
@@ -136,7 +136,7 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
         : (currentTheme?.highlightText || currentTheme?.accent || (isDark ? '#f59e0b' : '#d97706'));
 
     const pageStyle = {
-        fontSize: settings ? `${settings.fontSize}rem` : '1.6rem',
+        fontSize: settings ? `${settings.fontSize}rem` : '1.45rem',
         fontWeight: settings?.isBold ? '900' : 'normal',
         WebkitTextStroke: settings?.isBold ? '0.5px currentColor' : '0px',
         fontFamily: 'var(--qr-fontFamily)',
@@ -146,38 +146,20 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
         textRendering: 'optimizeLegibility' as const
     };
 
+    const adaptiveColors = resolveAdaptiveVerseColors(resolvedPageBg, currentTheme);
+
     const headerStyle = {
-        fontSize: settings ? `${settings.fontSize * 0.94}rem` : `${(1.6 * 0.94).toFixed(2)}rem`,
+        fontSize: settings ? `${settings.fontSize * 0.94}rem` : `${(1.45 * 0.94).toFixed(2)}rem`,
         fontFamily: settings?.fontFamily || 'var(--font-amiri-quran)',
         fontWeight: settings?.isBold ? '900' : 'normal',
         WebkitTextStroke: settings?.isBold ? '0.5px currentColor' : '0px',
-        color: isDark ? '#ffffff' : (currentTheme?.accent || '#6d28d9')
+        color: adaptiveColors.bismillahColor
     };
 
     const borderColor = currentTheme?.palette?.[0] || currentTheme?.accent || '#d97706';
-    
-    // Use contrasting colors for page numbers as requested
-    // If theme is blue-ish, use purple/orange. If green, use blue/red.
-    const getContrastingColors = () => {
-        const themeId = currentTheme?.id || 'black';
-        const bracketColor = currentTheme?.verseBracket || currentTheme?.sajdah || '#9333ea';
-        const numColor = currentTheme?.accent || currentTheme?.sajdah || '#9333ea';
-        
-        switch(themeId) {
-            case 'black': return { num: '#000000', bracket: '#d97706' };
-            case 'night_sky': return { num: '#9333ea', bracket: '#9333ea' }; // Purple for both
-            case 'green': return { num: '#dc2626', bracket: '#dc2626' }; // Red for both
-            case 'red': return { num: '#2563eb', bracket: '#2563eb' }; // Blue for both
-            case 'gold': return { num: currentTheme?.verseNumber || '#b91c1c', bracket: currentTheme?.verseBracket || '#d4af37' };
-            case 'deep_black': return { num: currentTheme?.verseNumber || '#38bdf8', bracket: currentTheme?.verseBracket || '#fbbf24' };
-            default: return { 
-                num: currentTheme?.verseNumber || numColor, 
-                bracket: bracketColor 
-            };
-        }
-    };
 
-    const { num: pageNumColor, bracket: bracketColor } = getContrastingColors();
+    const pageNumColor = adaptiveColors.footerNumber;
+    const bracketColor = adaptiveColors.footerBracket;
 
     return (
         <div id={`page-${pageNum}`} className={`mushaf-page ${pageNum === 1 ? 'first-page' : ''}`} data-page={pageNum} ref={pageRef} style={{ 
@@ -293,7 +275,7 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
                                 data-juz={ayah.juz}
                                 data-hizb-quarter={ayah.hizbQuarter}
                             >
-                                {isNewQuarter && <span className="hizb-quarter-marker">۞</span>}
+                                {isNewQuarter && <span className="hizb-quarter-marker" style={{ color: adaptiveColors.markerColor }}>۞</span>}
                                 {(() => {
                                     const isHighlighted = highlightedAyahId === id;
                                     const cleanAyahText = text.replace(/\s+/g, ' ').trim();
@@ -343,21 +325,12 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
                                         />
                                     );
                                 })()}
-                                 {isSajdah && <span className="sajdah-icon-inline">۩</span>}
+                                 {isSajdah && <span className="sajdah-icon-inline" style={{ color: adaptiveColors.markerColor }}>۩</span>}
                                  {(() => {
                                      const digitCount = String(ayah.numberInSurah).length;
                                      const isHighlighted = highlightedAyahId === id;
-                                     const themeId = currentTheme?.id;
-                                     const bracketColor = currentTheme?.verseBracket || (
-                                         themeId === 'deep_black' 
-                                             ? '#fbbf24' 
-                                             : (themeId === 'gold' ? '#d4af37' : '#059669')
-                                     );
-                                     const numColor = currentTheme?.verseNumber || (
-                                         themeId === 'deep_black' 
-                                             ? '#38bdf8' 
-                                             : '#b91c1c'
-                                     );
+                                     const verseBracketColor = adaptiveColors.verseBracket;
+                                     const numColor = adaptiveColors.verseNumber;
 
                                      return (
                                          <span className={`verse-container verse-digits-${digitCount} ${isHighlighted ? 'highlighted' : ''}`} 
@@ -385,9 +358,9 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
                                                  e.stopPropagation();
                                              }}
                                          >
-                                             <span className="verse-bracket" style={{ color: bracketColor }}>﴿</span>
+                                             <span className="verse-bracket" style={{ color: verseBracketColor }}>﴿</span>
                                              <span className="verse-num-inner" style={{ color: numColor }}>{toArabic(ayah.numberInSurah)}</span>
-                                             <span className="verse-bracket" style={{ color: bracketColor }}>﴾</span>
+                                             <span className="verse-bracket" style={{ color: verseBracketColor }}>﴾</span>
                                          </span>
                                      );
                                  })()}

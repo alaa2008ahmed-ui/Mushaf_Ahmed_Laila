@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import type { MadinahThemePalette } from '../MadinahFrameSVG';
 import type { MadinahFrameDesignId } from './madinahFrameTypes';
 
@@ -14,7 +14,7 @@ export const MadinahHeaderCircleSVG: React.FC<{
         case 2: // Andalusian Scalloped Floral Rosette
             return (
                 <svg viewBox="0 0 44 44" className="madinah-header-svg-frame absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
-                    <circle cx="22" cy="22" r="20" fill={palette.secondary} fillOpacity="0.18" stroke={palette.primary} strokeWidth="1.1" strokeDasharray="3.2 2.1" />
+                    <circle cx="22" cy="22" r="20" fill={palette.secondary} fillOpacity="0.34" stroke={palette.primary} strokeWidth="1.1" strokeDasharray="3.2 2.1" />
                     <circle cx="22" cy="22" r="17" fill={palette.cartoucheFill} stroke={palette.primary} strokeWidth="1.25" />
                     <circle cx="22" cy="22" r="14.2" fill="none" stroke={palette.gold} strokeWidth="0.95" />
                     <circle cx="22" cy="3.8" r="1.4" fill={palette.gold} stroke={palette.primary} strokeWidth="0.4" />
@@ -26,8 +26,8 @@ export const MadinahHeaderCircleSVG: React.FC<{
         case 3: // Eight-Pointed Rub el Hizb Crisp Star
             return (
                 <svg viewBox="0 0 44 44" className="madinah-header-svg-frame absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
-                    <rect x="6" y="6" width="32" height="32" fill={palette.secondary} fillOpacity="0.22" stroke={palette.primary} strokeWidth="1.2" />
-                    <rect x="6" y="6" width="32" height="32" transform="rotate(45 22 22)" fill={palette.gold} fillOpacity="0.22" stroke={palette.gold} strokeWidth="1.2" />
+                    <rect x="6" y="6" width="32" height="32" fill={palette.secondary} fillOpacity="0.38" stroke={palette.primary} strokeWidth="1.2" />
+                    <rect x="6" y="6" width="32" height="32" transform="rotate(45 22 22)" fill={palette.gold} fillOpacity="0.34" stroke={palette.gold} strokeWidth="1.2" />
                     <polygon
                         points="22,6.5 33,11 37.5,22 33,33 22,37.5 11,33 6.5,22 11,11"
                         fill={palette.cartoucheFill}
@@ -43,7 +43,7 @@ export const MadinahHeaderCircleSVG: React.FC<{
                     <polygon
                         points="22,1.5 26.5,6.5 33.5,4.5 34.5,11.5 41,13.5 37.5,19.5 42.5,22 37.5,24.5 41,30.5 34.5,32.5 33.5,39.5 26.5,37.5 22,42.5 17.5,37.5 10.5,39.5 9.5,32.5 3,30.5 6.5,24.5 1.5,22 6.5,19.5 3,13.5 9.5,11.5 10.5,4.5 17.5,6.5"
                         fill={palette.secondary}
-                        fillOpacity="0.24"
+                        fillOpacity="0.4"
                         stroke={palette.primary}
                         strokeWidth="1.05"
                     />
@@ -56,7 +56,7 @@ export const MadinahHeaderCircleSVG: React.FC<{
                 <svg viewBox="0 0 44 44" className="madinah-header-svg-frame absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
                     <circle cx="22" cy="22" r="19" fill={palette.cartoucheFill} stroke={palette.primary} strokeWidth="1.25" />
                     <circle cx="22" cy="22" r="16" fill="none" stroke={palette.gold} strokeWidth="0.9" />
-                    <circle cx="22" cy="22" r="13.5" fill="none" stroke={palette.primary} strokeOpacity="0.35" strokeWidth="0.6" />
+                    <circle cx="22" cy="22" r="13.5" fill="none" stroke={palette.primary} strokeOpacity="0.42" strokeWidth="0.6" />
                     <circle cx="22" cy="3" r="1.3" fill={palette.gold} />
                     <circle cx="22" cy="41" r="1.3" fill={palette.gold} />
                 </svg>
@@ -64,7 +64,7 @@ export const MadinahHeaderCircleSVG: React.FC<{
         case 6: // Kufic Architectural Octagon-in-Square
             return (
                 <svg viewBox="0 0 44 44" className="madinah-header-svg-frame absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
-                    <rect x="3" y="3" width="38" height="38" rx="3" fill={palette.secondary} fillOpacity="0.16" stroke={palette.primary} strokeWidth="1.25" />
+                    <rect x="3" y="3" width="38" height="38" rx="3" fill={palette.secondary} fillOpacity="0.34" stroke={palette.primary} strokeWidth="1.25" />
                     <rect x="6" y="6" width="32" height="32" rx="2" fill={palette.cartoucheFill} stroke={palette.gold} strokeWidth="1.0" />
                     <polygon points="14,7.5 30,7.5 36.5,14 36.5,30 30,36.5 14,36.5 7.5,30 7.5,14" fill="none" stroke={palette.primary} strokeWidth="1.0" />
                 </svg>
@@ -73,8 +73,8 @@ export const MadinahHeaderCircleSVG: React.FC<{
         default:
             return (
                 <svg viewBox="0 0 44 44" className="madinah-header-svg-frame absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
-                    <rect x="7" y="7" width="30" height="30" rx="3" fill={palette.secondary} fillOpacity="0.22" stroke={palette.primary} strokeWidth="1.2" />
-                    <rect x="7" y="7" width="30" height="30" rx="3" transform="rotate(45 22 22)" fill={palette.secondary} fillOpacity="0.18" stroke={palette.primary} strokeWidth="1.2" />
+                    <rect x="7" y="7" width="30" height="30" rx="3" fill={palette.secondary} fillOpacity="0.38" stroke={palette.primary} strokeWidth="1.2" />
+                    <rect x="7" y="7" width="30" height="30" rx="3" transform="rotate(45 22 22)" fill={palette.secondary} fillOpacity="0.32" stroke={palette.primary} strokeWidth="1.2" />
                     <circle cx="22" cy="22" r="15.5" fill={palette.cartoucheFill} stroke={palette.primary} strokeWidth="1.2" />
                     <circle cx="22" cy="22" r="13.2" fill="none" stroke={palette.gold} strokeWidth="0.9" />
                     <circle cx="22" cy="4.2" r="1.25" fill={palette.gold} />
@@ -315,4 +315,150 @@ export const MadinahHeaderSurahFrameSVG: React.FC<{
                 </div>
             );
     }
+};
+
+const MadinahToolbarTrimPatternContent: React.FC<{
+    design: MadinahFrameDesignId;
+    palette: MadinahThemePalette;
+}> = ({ design, palette }) => {
+    switch (design) {
+        case 2: // Andalusian Scalloped Wave & Pearls
+            return (
+                <>
+                    <rect x="0" y="0.9" width="32" height="6.2" fill={palette.secondary} fillOpacity="0.22" />
+                    <line x1="0" y1="0.8" x2="32" y2="0.8" stroke={palette.gold} strokeWidth="0.7" strokeOpacity="0.9" />
+                    <line x1="0" y1="7.3" x2="32" y2="7.3" stroke={palette.primary} strokeWidth="1.25" />
+                    <path
+                        d="M0 2.0 Q8 6.2 16 2.0 Q24 6.2 32 2.0"
+                        fill="none"
+                        stroke={palette.primary}
+                        strokeWidth="0.75"
+                        strokeOpacity="0.75"
+                    />
+                    <circle cx="8" cy="4.8" r="1.15" fill={palette.gold} stroke={palette.primary} strokeWidth="0.35" />
+                    <circle cx="24" cy="4.8" r="1.15" fill={palette.gold} stroke={palette.primary} strokeWidth="0.35" />
+                    <circle cx="16" cy="4.0" r="0.85" fill={palette.deep} fillOpacity="0.75" />
+                </>
+            );
+        case 3: // Eight-Point Star Diamond Lattice
+            return (
+                <>
+                    <rect x="0" y="0.9" width="32" height="6.2" fill={palette.secondary} fillOpacity="0.24" />
+                    <line x1="0" y1="0.8" x2="32" y2="0.8" stroke={palette.gold} strokeWidth="0.7" strokeOpacity="0.9" />
+                    <line x1="0" y1="7.3" x2="32" y2="7.3" stroke={palette.primary} strokeWidth="1.25" />
+                    <polygon
+                        points="2,4.1 8,1.8 14,4.1 8,6.4"
+                        fill={palette.cartoucheFill}
+                        fillOpacity="0.65"
+                        stroke={palette.primary}
+                        strokeWidth="0.65"
+                    />
+                    <polygon
+                        points="18,4.1 24,1.8 30,4.1 24,6.4"
+                        fill={palette.cartoucheFill}
+                        fillOpacity="0.65"
+                        stroke={palette.primary}
+                        strokeWidth="0.65"
+                    />
+                    <polygon points="14.2,4.1 16,2.3 17.8,4.1 16,5.9" fill={palette.gold} stroke={palette.primary} strokeWidth="0.35" />
+                    <circle cx="8" cy="4.1" r="0.95" fill={palette.gold} />
+                    <circle cx="24" cy="4.1" r="0.95" fill={palette.gold} />
+                </>
+            );
+        case 4: // Mamluk Trefoil Bead Frieze
+            return (
+                <>
+                    <rect x="0" y="0.9" width="32" height="6.2" fill={palette.secondary} fillOpacity="0.22" />
+                    <line x1="0" y1="0.8" x2="32" y2="0.8" stroke={palette.gold} strokeWidth="0.7" strokeOpacity="0.9" />
+                    <line x1="0" y1="7.3" x2="32" y2="7.3" stroke={palette.primary} strokeWidth="1.25" />
+                    <rect x="2" y="2.0" width="12" height="4.2" rx="1.6" fill={palette.cartoucheFill} fillOpacity="0.55" stroke={palette.primary} strokeWidth="0.6" />
+                    <rect x="18" y="2.0" width="12" height="4.2" rx="1.6" fill={palette.cartoucheFill} fillOpacity="0.55" stroke={palette.primary} strokeWidth="0.6" />
+                    <path d="M8 2.3 Q10.6 4.1 8 5.9 Q5.4 4.1 8 2.3 Z" fill={palette.gold} />
+                    <path d="M24 2.3 Q26.6 4.1 24 5.9 Q21.4 4.1 24 2.3 Z" fill={palette.gold} />
+                    <circle cx="16" cy="4.1" r="0.95" fill={palette.deep} fillOpacity="0.8" />
+                </>
+            );
+        case 5: // Ottoman Sleek Triple Hairline & Pearls
+            return (
+                <>
+                    <rect x="0" y="0.9" width="32" height="6.2" fill={palette.secondary} fillOpacity="0.14" />
+                    <line x1="0" y1="0.8" x2="32" y2="0.8" stroke={palette.gold} strokeWidth="0.65" strokeOpacity="0.85" />
+                    <line x1="0" y1="3.9" x2="32" y2="3.9" stroke={palette.primary} strokeWidth="0.5" strokeOpacity="0.4" />
+                    <line x1="0" y1="7.3" x2="32" y2="7.3" stroke={palette.primary} strokeWidth="1.2" />
+                    <circle cx="8" cy="3.9" r="1.4" fill={palette.cartoucheFill} stroke={palette.primary} strokeWidth="0.6" />
+                    <circle cx="8" cy="3.9" r="0.65" fill={palette.gold} />
+                    <circle cx="24" cy="3.9" r="1.4" fill={palette.cartoucheFill} stroke={palette.primary} strokeWidth="0.6" />
+                    <circle cx="24" cy="3.9" r="0.65" fill={palette.gold} />
+                </>
+            );
+        case 6: // Kufic Crisp Stepped Micro-Fret
+            return (
+                <>
+                    <rect x="0" y="0.9" width="32" height="6.2" fill={palette.secondary} fillOpacity="0.2" />
+                    <line x1="0" y1="0.8" x2="32" y2="0.8" stroke={palette.gold} strokeWidth="0.7" strokeOpacity="0.9" />
+                    <line x1="0" y1="7.3" x2="32" y2="7.3" stroke={palette.primary} strokeWidth="1.25" />
+                    <path
+                        d="M1 2.2 H13 V5.8 H5 V3.9 H9 M17 5.8 H31 V2.2 H21 V4.2 H26"
+                        fill="none"
+                        stroke={palette.primary}
+                        strokeWidth="0.75"
+                        strokeLinejoin="miter"
+                    />
+                    <rect x="14.1" y="3.0" width="2" height="2.2" fill={palette.gold} />
+                    <rect x="30.8" y="3.0" width="1.2" height="2.2" fill={palette.gold} />
+                </>
+            );
+        case 1:
+        default: // Royal Madinah Leaf Chain & Gold Pearls
+            return (
+                <>
+                    <rect x="0" y="0.9" width="32" height="6.2" fill={palette.secondary} fillOpacity="0.24" />
+                    <line x1="0" y1="0.8" x2="32" y2="0.8" stroke={palette.gold} strokeWidth="0.7" strokeOpacity="0.9" />
+                    <line x1="0" y1="7.3" x2="32" y2="7.3" stroke={palette.primary} strokeWidth="1.25" />
+                    <path
+                        d="M1.5 4.1 Q8 1.5 14.5 4.1 Q8 6.7 1.5 4.1 Z M17.5 4.1 Q24 1.5 30.5 4.1 Q24 6.7 17.5 4.1 Z"
+                        fill={palette.cartoucheFill}
+                        fillOpacity="0.65"
+                        stroke={palette.primary}
+                        strokeWidth="0.65"
+                    />
+                    <circle cx="8" cy="4.1" r="1.05" fill={palette.gold} />
+                    <circle cx="24" cy="4.1" r="1.05" fill={palette.gold} />
+                    <circle cx="16" cy="4.1" r="0.95" fill={palette.deep} fillOpacity="0.85" />
+                    <circle cx="0" cy="4.1" r="0.95" fill={palette.deep} fillOpacity="0.85" />
+                    <circle cx="32" cy="4.1" r="0.95" fill={palette.deep} fillOpacity="0.85" />
+                </>
+            );
+    }
+};
+
+export const MadinahToolbarTrimSVG: React.FC<{
+    design: MadinahFrameDesignId;
+    palette: MadinahThemePalette;
+    edge: 'top' | 'bottom';
+}> = ({ design, palette, edge }) => {
+    const uid = useId().replace(/:/g, '');
+    const patternId = `madinah-toolbar-trim-${edge}-${uid}`;
+
+    return (
+        <div
+            className={`madinah-toolbar-trim-strip madinah-toolbar-trim-${edge} pointer-events-none`}
+            aria-hidden="true"
+        >
+            <div className="madinah-toolbar-trim-inner">
+                <svg
+                    className="w-full h-full block"
+                    preserveAspectRatio="none"
+                    style={edge === 'top' ? { transform: 'scaleY(-1)' } : undefined}
+                >
+                    <defs>
+                        <pattern id={patternId} width="32" height="8" patternUnits="userSpaceOnUse">
+                            <MadinahToolbarTrimPatternContent design={design} palette={palette} />
+                        </pattern>
+                    </defs>
+                    <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+                </svg>
+            </div>
+        </div>
+    );
 };

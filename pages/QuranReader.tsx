@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, FC } from 'react';
+import { Play, Pause, Loader2 } from 'lucide-react';
 import {
     shouldShowAppToast,
     showGlobalAppToast,
@@ -1208,9 +1209,22 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
 
     const renderPlayButtonIcon = () => {
         const iconColor = getMadinahThemePalette(currentTheme).bannerText || currentTheme.barText || '#000000';
-        if (isAudioLoading) return <i className="fa-solid fa-spinner fa-spin text-xl quran-3d-icon" style={{ color: iconColor }}></i>;
-        if (isPlaying) return <i className="fa-solid fa-circle-pause text-2xl quran-3d-icon" style={{ color: '#ef4444' }}></i>;
-        return <i className="fa-solid fa-circle-play text-2xl quran-3d-icon" style={{ color: iconColor }}></i>;
+        const iconSize = isLandscape ? 14 : 16;
+        if (isAudioLoading) {
+            return <Loader2 size={iconSize} strokeWidth={2.3} className="animate-spin relative z-10 quran-play-svg" style={{ color: iconColor }} />;
+        }
+        if (isPlaying) {
+            return <Pause size={iconSize} strokeWidth={2.3} fill="#ef4444" className="relative z-10 quran-play-svg" style={{ color: '#ef4444' }} />;
+        }
+        return (
+            <Play
+                size={iconSize}
+                strokeWidth={2.2}
+                fill={iconColor}
+                className="relative z-10 quran-play-svg"
+                style={{ color: iconColor, transform: 'translateX(1px)' }}
+            />
+        );
     };
 
     const sortedVisiblePages = useMemo(() => {
@@ -1448,15 +1462,15 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     return (
         <div 
             ref={appContainerRef}
-            className={`quran-reader-container ${(isPageInputActive || isBottomPageInputActive) ? 'force-ui-visible' : ''} ${isLandscape ? 'landscape-mode' : ''} ${isLandscapeUIHidden && readingMode !== 'madinah' ? 'landscape-ui-hidden' : ''} ${!isLandscape ? 'vertical-page' : ''} ${(isTransparentMode && readingMode !== 'madinah') ? 'is-transparent-mode' : ''} ${(readingMode === 'madinah' || readingMode === 'mushaf' || settings.showPageBorder === false) ? 'no-border' : ''} ${readingMode === 'madinah' ? 'madinah-mode' : ''} ${readingMode === 'mushaf' ? 'mushaf-mode' : ''} ${isMushafFramed ? 'mushaf-framed-page' : ''} ${(isHideToolbarsEnabled && isLandscapeUIHidden && readingMode !== 'madinah') ? 'hide-toolbars-autoscroll' : ''}`} 
+            className={`quran-reader-container ${(isPageInputActive || isBottomPageInputActive) ? 'force-ui-visible' : ''} ${isLandscape ? 'landscape-mode' : ''} ${isLandscapeUIHidden && readingMode !== 'madinah' ? 'landscape-ui-hidden' : ''} ${!isLandscape ? 'vertical-page' : ''} ${(isTransparentMode && readingMode !== 'madinah') ? 'is-transparent-mode' : ''} ${(readingMode === 'madinah' || readingMode === 'mushaf' || settings.showPageBorder === false) ? 'no-border' : ''} ${readingMode === 'madinah' ? 'madinah-mode' : ''} ${readingMode === 'mushaf' ? 'mushaf-mode' : ''} ${readingMode === 'translation' ? 'translation-mode' : ''} ${readingMode === 'bilingual' ? 'bilingual-mode' : ''} ${isMushafFramed ? 'mushaf-framed-page' : ''} ${(isHideToolbarsEnabled && isLandscapeUIHidden && readingMode !== 'madinah') ? 'hide-toolbars-autoscroll' : ''}`} 
             id="app-container" 
             data-quran-theme={currentTheme.id}
             style={{ 
-            backgroundColor: (settings.bgColor && settings.bgColor !== 'transparent')
-                ? settings.bgColor
+            backgroundColor: (mushafDisplaySettings.bgColor && mushafDisplaySettings.bgColor !== 'transparent')
+                ? mushafDisplaySettings.bgColor
                 : (!isDarkQuranTheme(currentTheme) ? '#ffffff' : (currentTheme.bg || '#000000')), 
-            color: (settings.textColor && settings.textColor !== 'transparent') ? settings.textColor : currentTheme.text, 
-            fontFamily: settings.fontFamily, 
+            color: (mushafDisplaySettings.textColor && mushafDisplaySettings.textColor !== 'transparent') ? mushafDisplaySettings.textColor : currentTheme.text, 
+            fontFamily: mushafDisplaySettings.fontFamily, 
             position: 'relative', 
             height: (readingMode === 'madinah' && lockedMadinahHeight) ? `${lockedMadinahHeight}px` : '100dvh',
             minHeight: (readingMode === 'madinah' && lockedMadinahHeight) ? `${lockedMadinahHeight}px` : undefined,
@@ -1465,7 +1479,10 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             '--quran-border-color': currentTheme.barBorder || currentTheme.accent || '#000000',
             ...madinahMenuVars
         } as React.CSSProperties}>
-            <div className={readingMode === 'madinah' ? 'madinah-shell' : 'contents'}>
+            <div
+                className={readingMode === 'madinah' ? 'madinah-shell' : 'contents'}
+                style={readingMode === 'madinah' ? { backgroundColor: getMadinahThemePalette(currentTheme).frameBg } : undefined}
+            >
                 {readingMode === 'madinah' ? (
                     <MadinahShellSideFrames currentTheme={currentTheme} frameDesign={settings.madinahFrameDesign} />
                 ) : isMushafFramed ? (

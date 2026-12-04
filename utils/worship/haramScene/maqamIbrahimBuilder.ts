@@ -180,26 +180,6 @@ function createSacredStoneTextures(maxAniso: number): {
 }
 
 /**
- * Soft circular radial shadow texture placed beneath the octagonal marble base on the Mataf floor.
- */
-function createGroundHaloTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const g = canvas.getContext('2d')!;
-  const grad = g.createRadialGradient(size / 2, size / 2, size * 0.22, size / 2, size / 2, size * 0.5);
-  grad.addColorStop(0, 'rgba(18, 22, 28, 0.52)');
-  grad.addColorStop(0.65, 'rgba(18, 22, 28, 0.22)');
-  grad.addColorStop(1, 'rgba(18, 22, 28, 0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
  * Builds the sculpturally carved Sacred Stone with two clearly recessed, darkened
  * footprint impressions on its gently sloped upper plateau facing the Kaaba.
  */
@@ -509,23 +489,6 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   maqamGroup.position.set(HARAM_DIMENSIONS.maqamX, 0.05, HARAM_DIMENSIONS.maqamZ);
   root.add(maqamGroup);
 
-  // Subtle floor contact shadow halo on Mataf marble
-  const shadowTex = track(createGroundHaloTexture());
-  const shadowMat = track(
-    new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    })
-  );
-  const shadowDisc = new THREE.Mesh(track(new THREE.CircleGeometry(1.18, 32)), shadowMat);
-  shadowDisc.rotation.x = -Math.PI / 2;
-  shadowDisc.position.y = 0.004;
-  maqamGroup.add(shadowDisc);
-
   // Materials
   const whiteMarbleTex = track(createWhiteThassosMarbleTexture(maxAniso));
   const maqamMarbleMat = track(
@@ -566,23 +529,19 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   );
 
   const polishedGoldMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xf1c24e,
       metalness: 0.94,
       roughness: 0.14,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.1,
       envMapIntensity: 1.35,
     })
   );
 
   const domeGoldMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xf6c957,
       metalness: 0.96,
       roughness: 0.09,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.06,
       envMapIntensity: 1.45,
     })
   );
@@ -597,19 +556,13 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   );
 
   const crystalGlassMat = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xf8fcff,
-      roughness: 0.03,
-      metalness: 0.0,
-      transmission: isSoftwareGl ? 0 : 0.92,
-      ior: 1.52,
-      thickness: 0.06,
+    new THREE.MeshStandardMaterial({
+      color: 0xf4fbff,
+      roughness: 0.08,
+      metalness: 0.08,
       transparent: true,
-      opacity: isSoftwareGl ? 0.22 : 1.0,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      reflectivity: 0.9,
-      envMapIntensity: 1.3,
+      opacity: 0.35,
+      envMapIntensity: 1.15,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
@@ -627,8 +580,6 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   );
   marbleStepMain.rotation.y = OCT_ROT;
   marbleStepMain.position.y = 0.0775;
-  marbleStepMain.castShadow = true;
-  marbleStepMain.receiveShadow = true;
   maqamGroup.add(marbleStepMain);
 
   // Chamfered top marble plinth edge (top surface at y = 0.20)
@@ -638,15 +589,12 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   );
   marbleStepTop.rotation.y = OCT_ROT;
   marbleStepTop.position.y = 0.1775;
-  marbleStepTop.receiveShadow = true;
   maqamGroup.add(marbleStepTop);
 
   // Low ornate golden brass collar/rim encircling the octagonal platform edge
   const brassCurbGeo = track(createOctagonalRingGeometry(0.715, 0.615, 0.085, 0.005));
   const brassCurb = new THREE.Mesh(brassCurbGeo, polishedGoldMat);
   brassCurb.position.y = 0.205;
-  brassCurb.castShadow = true;
-  brassCurb.receiveShadow = true;
   maqamGroup.add(brassCurb);
 
   const brassCurbUpperBead = new THREE.Mesh(
@@ -807,7 +755,6 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
 
     const pPlinth = new THREE.Mesh(pillarPlinthGeo, polishedGoldMat);
     pPlinth.position.y = 0.265;
-    pPlinth.castShadow = true;
 
     const pTorus = new THREE.Mesh(pillarBaseTorusGeo, polishedGoldMat);
     pTorus.rotation.x = Math.PI / 2;
@@ -815,7 +762,6 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
 
     const pShaft = new THREE.Mesh(pillarShaftGeo, polishedGoldMat);
     pShaft.position.y = 1.09;
-    pShaft.castShadow = true;
 
     const pMidRing = new THREE.Mesh(pillarRingGeo, polishedGoldMat);
     pMidRing.rotation.x = Math.PI / 2;
@@ -860,7 +806,6 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   );
   upperArchitrave.rotation.y = OCT_ROT;
   upperArchitrave.position.y = 1.992;
-  upperArchitrave.castShadow = true;
   maqamGroup.add(upperArchitrave);
 
   const architraveStep = new THREE.Mesh(
@@ -955,7 +900,6 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   const domeGeo = track(new THREE.LatheGeometry(domeProfile, 40));
   const goldenDome = new THREE.Mesh(domeGeo, domeGoldMat);
   goldenDome.position.y = domeBaseY;
-  goldenDome.castShadow = true;
   maqamGroup.add(goldenDome);
 
   // Delicate circular gold collar molding at dome springing line
@@ -1009,7 +953,6 @@ export function buildMaqamIbrahimModel(ctx: HaramSceneContext): THREE.Group {
   crescentMesh.position.y = 0.315;
   // Angle slightly so the crescent silhouette reads prominently from both cardinal & diagonal views
   crescentMesh.rotation.y = Math.PI / 5;
-  crescentMesh.castShadow = true;
   finialGroup.add(crescentMesh);
 
   return maqamGroup;

@@ -31,7 +31,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
   const {
     root,
     track,
-    isSoftwareGl,
+    isSoftwareGl: _isSoftwareGl,
     textures: { charTextures },
     mats: {
       emissiveGoldMat,
@@ -59,27 +59,16 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
   // =========================================================================
   // 10. THREE-POINT STUDIO + INTERIOR MASA & MATAF LIGHTING RIG
   // =========================================================================
+  const ambientLight = new THREE.AmbientLight(0xfffdf8, 0.42);
+  root.add(ambientLight);
+
   const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0xc7b396, 0.92);
   hemiLight.position.set(0, 120, 0);
   root.add(hemiLight);
 
   const sunLight = new THREE.DirectionalLight(0xfff6e5, 2.02);
   sunLight.position.set(135, 118, 72);
-  sunLight.castShadow = !isSoftwareGl;
-  if (!isSoftwareGl) {
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
-    const d = 195;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 520;
-    sunLight.shadow.bias = -0.00045;
-    sunLight.shadow.normalBias = 0.04;
-    sunLight.shadow.radius = 1.8;
-  }
+  sunLight.castShadow = false;
   root.add(sunLight);
 
   const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.72);
@@ -116,11 +105,14 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
   root.add(expInteriorLight);
   nightGlowLights.push(expInteriorLight);
 
+  const _skyColor = new THREE.Color();
   const applyLighting = (preset: LightingPreset, scene: THREE.Scene) => {
     if (preset === 'day') {
-      const sky = new THREE.Color(0xdbeafe);
-      scene.background = sky;
+      _skyColor.setHex(0xdbeafe);
+      scene.background = _skyColor;
       scene.fog = new THREE.FogExp2(0xdbeafe, 0.0012);
+      ambientLight.color.setHex(0xfffdf8);
+      ambientLight.intensity = 0.42;
       hemiLight.color.setHex(0xe0f2fe);
       hemiLight.groundColor.setHex(0xcab598);
       hemiLight.intensity = 0.94;
@@ -146,9 +138,11 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       clockBandMat.emissiveIntensity = 0.26;
       clockMashrabiyaMat.emissiveIntensity = 0.14;
     } else if (preset === 'sunset') {
-      const sky = new THREE.Color(0xfdba74);
-      scene.background = sky;
+      _skyColor.setHex(0xfdba74);
+      scene.background = _skyColor;
       scene.fog = new THREE.FogExp2(0xf3a678, 0.0014);
+      ambientLight.color.setHex(0xfee2c5);
+      ambientLight.intensity = 0.38;
       hemiLight.color.setHex(0xfed7aa);
       hemiLight.groundColor.setHex(0x5b4636);
       hemiLight.intensity = 0.82;
@@ -174,9 +168,11 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       clockBandMat.emissiveIntensity = 0.68;
       clockMashrabiyaMat.emissiveIntensity = 0.42;
     } else {
-      const sky = new THREE.Color(0x0b1220);
-      scene.background = sky;
+      _skyColor.setHex(0x0b1220);
+      scene.background = _skyColor;
       scene.fog = new THREE.FogExp2(0x0b1220, 0.0013);
+      ambientLight.color.setHex(0x1e293b);
+      ambientLight.intensity = 0.45;
       hemiLight.color.setHex(0x334155);
       hemiLight.groundColor.setHex(0x1e293b);
       hemiLight.intensity = 0.92;
@@ -209,7 +205,8 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     obj.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh || !mesh.isMesh) return;
-      mesh.castShadow = visible && !isSoftwareGl;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
       if (mesh.material) {
         if (Array.isArray(mesh.material)) {
           mesh.material.forEach((mat) => {
@@ -457,20 +454,23 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     let ringMaxY = hy;
     if (stateY < 5.0) {
       const diagR = ringProbeR * 0.7071;
-      const probes: Array<[number, number]> = [
-        [hx + ringProbeR, hz],
-        [hx - ringProbeR, hz],
-        [hx, hz + ringProbeR],
-        [hx, hz - ringProbeR],
-        [hx + diagR, hz + diagR],
-        [hx - diagR, hz + diagR],
-        [hx + diagR, hz - diagR],
-        [hx - diagR, hz - diagR],
-      ];
-      for (let i = 0; i < probes.length; i++) {
-        const py = ctx.terrain.getHaramGroundHeightAt(probes[i][0], probes[i][1]);
-        if (py > ringMaxY) ringMaxY = py;
-      }
+      const getH = ctx.terrain.getHaramGroundHeightAt;
+      let py = getH(hx + ringProbeR, hz);
+      if (py > ringMaxY) ringMaxY = py;
+      py = getH(hx - ringProbeR, hz);
+      if (py > ringMaxY) ringMaxY = py;
+      py = getH(hx, hz + ringProbeR);
+      if (py > ringMaxY) ringMaxY = py;
+      py = getH(hx, hz - ringProbeR);
+      if (py > ringMaxY) ringMaxY = py;
+      py = getH(hx + diagR, hz + diagR);
+      if (py > ringMaxY) ringMaxY = py;
+      py = getH(hx - diagR, hz + diagR);
+      if (py > ringMaxY) ringMaxY = py;
+      py = getH(hx + diagR, hz - diagR);
+      if (py > ringMaxY) ringMaxY = py;
+      py = getH(hx - diagR, hz - diagR);
+      if (py > ringMaxY) ringMaxY = py;
     }
     const localRingClearance = Math.max(0.038, ringMaxY - hy + 0.038);
 
@@ -478,14 +478,26 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       const slopeZ = getMasaTerrainSlopeZ(hx, hz);
       const slopePitchLocalX = -Math.atan(slopeZ) * Math.cos(visualYaw);
       const slopePitchLocalZ = Math.atan(slopeZ) * Math.sin(visualYaw);
-      heroRig.contactShadow.rotation.set(-Math.PI / 2 + slopePitchLocalX, 0, slopePitchLocalZ);
       heroRig.halo.rotation.set(-Math.PI / 2 + slopePitchLocalX, 0, slopePitchLocalZ);
       heroRig.halo.position.y = Math.max(localRingClearance, 0.045 + Math.abs(slopeZ) * 0.28);
     } else {
-      heroRig.contactShadow.rotation.set(-Math.PI / 2, 0, 0);
       heroRig.halo.rotation.set(-Math.PI / 2, 0, 0);
       heroRig.halo.position.y = localRingClearance;
     }
+  };
+
+  const _heroAppearanceOpts: {
+    barefoot: boolean;
+    maleOutfit?: MaleOutfitStyle;
+    maleHeadgear?: MaleHeadgearStyle;
+    femaleStyle?: FemaleOutfitStyle;
+    facialHair: MaleFacialHairStyle;
+  } = {
+    barefoot: true,
+    maleOutfit: undefined,
+    maleHeadgear: undefined,
+    femaleStyle: undefined,
+    facialHair: 'full_beard',
   };
 
   const setTourHeroState = (state: TourHeroState) => {
@@ -503,7 +515,29 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     }
     hero.lastRawX = state.x;
     hero.lastRawZ = state.z;
-    hero.state = state;
+    hero.state.visible = state.visible;
+    hero.state.x = state.x;
+    hero.state.y = state.y;
+    hero.state.z = state.z;
+    hero.state.yaw = state.yaw;
+    hero.state.walking = state.walking;
+    hero.state.praying = state.praying;
+    hero.state.prayPhase = state.prayPhase;
+    hero.state.raisingHands = state.raisingHands;
+    hero.state.pointingRightHand = state.pointingRightHand;
+    hero.state.drinking = state.drinking;
+    hero.state.harwalah = state.harwalah;
+    hero.state.idtiba = state.idtiba;
+    hero.state.hairShort = state.hairShort;
+    hero.state.trimmingHair = state.trimmingHair;
+    hero.state.wearingRegularClothes = state.wearingRegularClothes;
+    hero.state.barefoot = state.barefoot;
+    hero.state.maleOutfit = state.maleOutfit;
+    hero.state.maleHeadgear = state.maleHeadgear;
+    hero.state.femaleStyle = state.femaleStyle;
+    hero.state.facialHair = state.facialHair;
+    hero.state.characterType = state.characterType;
+    hero.state.walkSpeedScale = state.walkSpeedScale;
     heroGroup.visible = state.visible;
     hero.safePos.set(state.x + hero.avoidX, state.y, state.z + hero.avoidZ);
     ctx.terrain.resolveArchitectureCollision(hero.safePos, 0.45);
@@ -515,7 +549,13 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       Math.max(1, heroGroup.scale.x || 1)
     );
 
-    const barefoot = state.barefoot ?? ctx.terrain.isInsideHaramInterior(hero.safePos.x, hero.safePos.z);
+    _heroAppearanceOpts.barefoot =
+      state.barefoot ?? ctx.terrain.isInsideHaramInterior(hero.safePos.x, hero.safePos.z);
+    _heroAppearanceOpts.maleOutfit = state.maleOutfit;
+    _heroAppearanceOpts.maleHeadgear = state.maleHeadgear;
+    _heroAppearanceOpts.femaleStyle = state.femaleStyle;
+    _heroAppearanceOpts.facialHair = state.facialHair ?? 'full_beard';
+
     heroRig.setAppearance(
       state.characterType || 'man',
       Boolean(state.idtiba),
@@ -523,13 +563,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
         state.characterType !== 'woman' &&
         state.characterType !== 'child_f',
       Boolean(state.wearingRegularClothes),
-      {
-        barefoot,
-        maleOutfit: state.maleOutfit,
-        maleHeadgear: state.maleHeadgear,
-        femaleStyle: state.femaleStyle,
-        facialHair: state.facialHair ?? 'full_beard',
-      }
+      _heroAppearanceOpts
     );
   };
 

@@ -26,7 +26,7 @@ export const MadinahVerticalPatternContent: React.FC<{
                     <path
                         d="M12.5 0 Q3.5 9 12.5 18 Q3.5 27 12.5 36"
                         fill={palette.secondary}
-                        fillOpacity="0.22"
+                        fillOpacity="0.34"
                         stroke={palette.gold}
                         strokeWidth="0.85"
                     />
@@ -44,14 +44,14 @@ export const MadinahVerticalPatternContent: React.FC<{
                     <polygon
                         points="8,2 13,9 8,16 3,9"
                         fill={palette.secondary}
-                        fillOpacity="0.34"
+                        fillOpacity="0.42"
                         stroke={palette.primary}
                         strokeWidth="0.85"
                     />
                     <polygon
                         points="8,20 13,27 8,34 3,27"
                         fill={palette.secondary}
-                        fillOpacity="0.34"
+                        fillOpacity="0.42"
                         stroke={palette.primary}
                         strokeWidth="0.85"
                     />
@@ -69,7 +69,7 @@ export const MadinahVerticalPatternContent: React.FC<{
                     <path
                         d="M3 2 L12.5 2 L12.5 16 L3 16 Z"
                         fill={palette.secondary}
-                        fillOpacity="0.2"
+                        fillOpacity="0.34"
                         stroke={palette.primary}
                         strokeWidth="0.7"
                     />
@@ -83,7 +83,7 @@ export const MadinahVerticalPatternContent: React.FC<{
                     <path
                         d="M3 20 L12.5 20 L12.5 34 L3 34 Z"
                         fill={palette.secondary}
-                        fillOpacity="0.2"
+                        fillOpacity="0.34"
                         stroke={palette.primary}
                         strokeWidth="0.7"
                     />
@@ -170,7 +170,7 @@ export const MadinahHorizontalPatternContent: React.FC<{
                     <path
                         d="M0 12.5 Q9 3.5 18 12.5 Q27 3.5 36 12.5"
                         fill={palette.secondary}
-                        fillOpacity="0.22"
+                        fillOpacity="0.34"
                         stroke={palette.gold}
                         strokeWidth="0.85"
                     />
@@ -188,14 +188,14 @@ export const MadinahHorizontalPatternContent: React.FC<{
                     <polygon
                         points="2,8 9,3 16,8 9,13"
                         fill={palette.secondary}
-                        fillOpacity="0.34"
+                        fillOpacity="0.42"
                         stroke={palette.primary}
                         strokeWidth="0.85"
                     />
                     <polygon
                         points="20,8 27,3 34,8 27,13"
                         fill={palette.secondary}
-                        fillOpacity="0.34"
+                        fillOpacity="0.42"
                         stroke={palette.primary}
                         strokeWidth="0.85"
                     />
@@ -210,9 +210,9 @@ export const MadinahHorizontalPatternContent: React.FC<{
                     <rect width="36" height="16" fill={palette.frameBg} />
                     <line x1="0" y1="1" x2="36" y2="1" stroke={palette.primary} strokeWidth="1.2" />
                     <line x1="0" y1="15" x2="36" y2="15" stroke={palette.gold} strokeWidth="1.1" />
-                    <rect x="2" y="3" width="14" height="9.5" fill={palette.secondary} fillOpacity="0.2" stroke={palette.primary} strokeWidth="0.7" />
+                    <rect x="2" y="3" width="14" height="9.5" fill={palette.secondary} fillOpacity="0.34" stroke={palette.primary} strokeWidth="0.7" />
                     <path d="M9 3.5 Q13.5 7.5 9 12 Q4.5 7.5 9 3.5 Z" fill={palette.gold} fillOpacity="0.6" stroke={palette.primary} strokeWidth="0.75" />
-                    <rect x="20" y="3" width="14" height="9.5" fill={palette.secondary} fillOpacity="0.2" stroke={palette.primary} strokeWidth="0.7" />
+                    <rect x="20" y="3" width="14" height="9.5" fill={palette.secondary} fillOpacity="0.34" stroke={palette.primary} strokeWidth="0.7" />
                     <path d="M27 3.5 Q31.5 7.5 27 12 Q22.5 7.5 27 3.5 Z" fill={palette.gold} fillOpacity="0.6" stroke={palette.primary} strokeWidth="0.75" />
                     <circle cx="18" cy="8" r="1.5" fill={palette.deep} />
                 </>
@@ -279,7 +279,7 @@ export const MadinahCornerRosetteSVG: React.FC<{
             return (
                 <svg viewBox="0 0 28 28" className="w-full h-full" aria-hidden="true">
                     <rect x="0.75" y="0.75" width="26.5" height="26.5" rx="6" fill={palette.frameBg} stroke={palette.primary} strokeWidth="1.2" />
-                    <circle cx="14" cy="14" r="9.2" fill={palette.secondary} fillOpacity="0.22" stroke={palette.gold} strokeWidth="1.0" />
+                    <circle cx="14" cy="14" r="9.2" fill={palette.secondary} fillOpacity="0.36" stroke={palette.gold} strokeWidth="1.0" />
                     <path
                         d="M14 5.5 C16.5 8.5 19.5 11.5 22.5 14 C19.5 16.5 16.5 19.5 14 22.5 C11.5 19.5 8.5 16.5 5.5 14 C8.5 11.5 11.5 8.5 14 5.5 Z"
                         fill={palette.gold}
@@ -294,8 +294,8 @@ export const MadinahCornerRosetteSVG: React.FC<{
             return (
                 <svg viewBox="0 0 28 28" className="w-full h-full" aria-hidden="true">
                     <rect x="0.75" y="0.75" width="26.5" height="26.5" rx="1" fill={palette.frameBg} stroke={palette.primary} strokeWidth="1.2" />
-                    <rect x="5" y="5" width="18" height="18" fill={palette.secondary} fillOpacity="0.24" stroke={palette.primary} strokeWidth="0.9" />
-                    <rect x="5" y="5" width="18" height="18" transform="rotate(45 14 14)" fill={palette.gold} fillOpacity="0.4" stroke={palette.gold} strokeWidth="0.95" />
+                    <rect x="5" y="5" width="18" height="18" fill={palette.secondary} fillOpacity="0.38" stroke={palette.primary} strokeWidth="0.9" />
+                    <rect x="5" y="5" width="18" height="18" transform="rotate(45 14 14)" fill={palette.gold} fillOpacity="0.45" stroke={palette.gold} strokeWidth="0.95" />
                     <polygon points="14,7.5 19.5,14 14,20.5 8.5,14" fill={palette.cartoucheFill} stroke={palette.primary} strokeWidth="0.9" />
                     <circle cx="14" cy="14" r="2" fill={palette.gold} />
                 </svg>
@@ -312,7 +312,7 @@ export const MadinahCornerRosetteSVG: React.FC<{
                     <polygon
                         points="7,4 21,4 24,7 24,21 21,24 7,24 4,21 4,7"
                         fill={palette.secondary}
-                        fillOpacity="0.22"
+                        fillOpacity="0.36"
                         stroke={palette.gold}
                         strokeWidth="0.9"
                     />
@@ -334,7 +334,7 @@ export const MadinahCornerRosetteSVG: React.FC<{
                 <svg viewBox="0 0 28 28" className="w-full h-full" aria-hidden="true">
                     <rect x="0.75" y="0.75" width="26.5" height="26.5" fill={palette.frameBg} stroke={palette.primary} strokeWidth="1.25" />
                     <rect x="4" y="4" width="20" height="20" fill="none" stroke={palette.gold} strokeWidth="0.95" />
-                    <rect x="7.5" y="7.5" width="13" height="13" fill={palette.secondary} fillOpacity="0.28" stroke={palette.primary} strokeWidth="0.9" />
+                    <rect x="7.5" y="7.5" width="13" height="13" fill={palette.secondary} fillOpacity="0.4" stroke={palette.primary} strokeWidth="0.9" />
                     <rect x="11" y="11" width="6" height="6" fill={palette.gold} stroke={palette.deep} strokeWidth="0.7" />
                 </svg>
             );
@@ -344,7 +344,7 @@ export const MadinahCornerRosetteSVG: React.FC<{
                 <svg viewBox="0 0 28 28" className="w-full h-full" aria-hidden="true">
                     <rect x="0.75" y="0.75" width="26.5" height="26.5" rx="2.5" fill={palette.frameBg} stroke={palette.primary} strokeWidth="1.2" />
                     <rect x="3.5" y="3.5" width="21" height="21" rx="1.5" fill="none" stroke={palette.gold} strokeWidth="0.9" />
-                    <circle cx="14" cy="14" r="6.8" fill={palette.primary} opacity="0.22" stroke={palette.primary} strokeWidth="1" />
+                    <circle cx="14" cy="14" r="6.8" fill={palette.primary} opacity="0.34" stroke={palette.primary} strokeWidth="1" />
                     <path
                         d="M14 5.5 L16.2 11.8 L22.5 14 L16.2 16.2 L14 22.5 L11.8 16.2 L5.5 14 L11.8 11.8 Z"
                         fill={palette.gold}

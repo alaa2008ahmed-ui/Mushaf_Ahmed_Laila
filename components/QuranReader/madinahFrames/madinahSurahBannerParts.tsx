@@ -17,13 +17,13 @@ export const MadinahSurahBannerPatternContent: React.FC<{
                     <path
                         d="M0 16 Q8 3 16 16 Q24 3 32 16"
                         fill={palette.secondary}
-                        fillOpacity="0.16"
+                        fillOpacity="0.3"
                         stroke={palette.primary}
-                        strokeOpacity="0.22"
+                        strokeOpacity="0.36"
                         strokeWidth="0.7"
                     />
-                    <circle cx="8" cy="10" r="1.2" fill={palette.gold} fillOpacity="0.4" />
-                    <circle cx="24" cy="10" r="1.2" fill={palette.gold} fillOpacity="0.4" />
+                    <circle cx="8" cy="10" r="1.2" fill={palette.gold} fillOpacity="0.58" />
+                    <circle cx="24" cy="10" r="1.2" fill={palette.gold} fillOpacity="0.58" />
                 </>
             );
         case 3:
@@ -32,20 +32,20 @@ export const MadinahSurahBannerPatternContent: React.FC<{
                     <polygon
                         points="8,2 14,8 8,14 2,8"
                         fill={palette.secondary}
-                        fillOpacity="0.14"
+                        fillOpacity="0.28"
                         stroke={palette.primary}
-                        strokeOpacity="0.2"
+                        strokeOpacity="0.34"
                         strokeWidth="0.65"
                     />
                     <polygon
                         points="24,2 30,8 24,14 18,8"
                         fill={palette.secondary}
-                        fillOpacity="0.14"
+                        fillOpacity="0.28"
                         stroke={palette.primary}
-                        strokeOpacity="0.2"
+                        strokeOpacity="0.34"
                         strokeWidth="0.65"
                     />
-                    <circle cx="16" cy="8" r="1.1" fill={palette.gold} fillOpacity="0.4" />
+                    <circle cx="16" cy="8" r="1.1" fill={palette.gold} fillOpacity="0.58" />
                 </>
             );
         case 4:
@@ -54,22 +54,22 @@ export const MadinahSurahBannerPatternContent: React.FC<{
                     <path
                         d="M2 14 V6 Q8 1.5 14 6 V14 M18 14 V6 Q24 1.5 30 6 V14"
                         fill={palette.secondary}
-                        fillOpacity="0.14"
+                        fillOpacity="0.28"
                         stroke={palette.primary}
-                        strokeOpacity="0.2"
+                        strokeOpacity="0.34"
                         strokeWidth="0.65"
                     />
-                    <circle cx="8" cy="8" r="1.2" fill={palette.gold} fillOpacity="0.38" />
-                    <circle cx="24" cy="8" r="1.2" fill={palette.gold} fillOpacity="0.38" />
+                    <circle cx="8" cy="8" r="1.2" fill={palette.gold} fillOpacity="0.55" />
+                    <circle cx="24" cy="8" r="1.2" fill={palette.gold} fillOpacity="0.55" />
                 </>
             );
         case 5:
             return (
                 <>
-                    <circle cx="16" cy="8" r="4.5" fill="none" stroke={palette.primary} strokeOpacity="0.16" strokeWidth="0.65" />
-                    <circle cx="16" cy="8" r="1.3" fill={palette.gold} fillOpacity="0.38" />
-                    <circle cx="0" cy="8" r="1.1" fill={palette.gold} fillOpacity="0.3" />
-                    <circle cx="32" cy="8" r="1.1" fill={palette.gold} fillOpacity="0.3" />
+                    <circle cx="16" cy="8" r="4.5" fill="none" stroke={palette.primary} strokeOpacity="0.3" strokeWidth="0.65" />
+                    <circle cx="16" cy="8" r="1.3" fill={palette.gold} fillOpacity="0.55" />
+                    <circle cx="0" cy="8" r="1.1" fill={palette.gold} fillOpacity="0.45" />
+                    <circle cx="32" cy="8" r="1.1" fill={palette.gold} fillOpacity="0.45" />
                 </>
             );
         case 6:
@@ -79,10 +79,10 @@ export const MadinahSurahBannerPatternContent: React.FC<{
                         d="M2 3 H14 V13 H6 V7 H10 M18 13 H30 V3 H22 V9 H26"
                         fill="none"
                         stroke={palette.primary}
-                        strokeOpacity="0.2"
+                        strokeOpacity="0.34"
                         strokeWidth="0.7"
                     />
-                    <rect x="14.8" y="6.8" width="2.4" height="2.4" fill={palette.gold} fillOpacity="0.35" />
+                    <rect x="14.8" y="6.8" width="2.4" height="2.4" fill={palette.gold} fillOpacity="0.52" />
                 </>
             );
         case 1:
@@ -92,12 +92,12 @@ export const MadinahSurahBannerPatternContent: React.FC<{
                     <path
                         d="M2 8 C7 4.2 11 4.2 16 8 C11 11.8 7 11.8 2 8 Z M16 8 C21 4.2 25 4.2 30 8 C25 11.8 21 11.8 16 8 Z"
                         fill={palette.secondary}
-                        fillOpacity="0.16"
+                        fillOpacity="0.3"
                         stroke={palette.primary}
-                        strokeOpacity="0.18"
+                        strokeOpacity="0.32"
                         strokeWidth="0.65"
                     />
-                    <circle cx="16" cy="8" r="1.3" fill={palette.gold} fillOpacity="0.35" />
+                    <circle cx="16" cy="8" r="1.3" fill={palette.gold} fillOpacity="0.52" />
                 </>
             );
     }

@@ -218,6 +218,7 @@ public class MainActivity extends BridgeActivity {
             WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decorView);
             if (fullscreen) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                hasAppliedBgColor = false;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     if (controller != null) {
                         controller.setSystemBarsBehavior(
@@ -245,6 +246,7 @@ public class MainActivity extends BridgeActivity {
                 int surfaceColor = currentWindowBgColor != 0
                     ? currentWindowBgColor
                     : (currentStatusBarIsDark ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
+                hasAppliedBgColor = false;
                 syncNativeSurfaceColors(activity, surfaceColor);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     if (controller != null) {
@@ -279,6 +281,17 @@ public class MainActivity extends BridgeActivity {
                 View decorView = window.getDecorView();
                 if (decorView != null) {
                     decorView.setBackgroundColor(bgColorInt);
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+                    window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                    window.setStatusBarColor(bgColorInt);
+                    window.setNavigationBarColor(bgColorInt);
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.setStatusBarContrastEnforced(false);
+                    window.setNavigationBarContrastEnforced(false);
                 }
             }
             if (activity instanceof BridgeActivity) {

@@ -25,14 +25,18 @@
 }
 
 #app-container.quran-reader-container.mushaf-mode #floating-menu,
-#app-container.quran-reader-container.madinah-mode #floating-menu {
+#app-container.quran-reader-container.madinah-mode #floating-menu,
+#app-container.quran-reader-container.translation-mode #floating-menu,
+#app-container.quran-reader-container.bilingual-mode #floating-menu {
     max-height: 138.8889% !important;
     max-width: min(360px, 125vw) !important;
     transform: scale(0.72) !important;
 }
 
 #app-container.quran-reader-container.mushaf-mode #floating-menu.madinah-submenu-locked,
-#app-container.quran-reader-container.madinah-mode #floating-menu.madinah-submenu-locked {
+#app-container.quran-reader-container.madinah-mode #floating-menu.madinah-submenu-locked,
+#app-container.quran-reader-container.translation-mode #floating-menu.madinah-submenu-locked,
+#app-container.quran-reader-container.bilingual-mode #floating-menu.madinah-submenu-locked {
     height: min(var(--madinah-locked-height), 138.8889%) !important;
     min-height: min(var(--madinah-locked-height), 138.8889%) !important;
     max-height: min(var(--madinah-locked-height), 138.8889%) !important;
@@ -88,7 +92,9 @@
 }
 
 #app-container.quran-reader-container.mushaf-mode #floating-menu .floating-menu-item-btn,
-#app-container.quran-reader-container.madinah-mode #floating-menu .floating-menu-item-btn {
+#app-container.quran-reader-container.madinah-mode #floating-menu .floating-menu-item-btn,
+#app-container.quran-reader-container.translation-mode #floating-menu .floating-menu-item-btn,
+#app-container.quran-reader-container.bilingual-mode #floating-menu .floating-menu-item-btn {
     padding-top: 10px !important;
     padding-bottom: 10px !important;
     min-height: 45px !important;
@@ -132,12 +138,16 @@
 }
 
 #app-container.quran-reader-container.mushaf-mode .modal-skinned.madinah-enlarged-popup:not(.toast-element):not(.bookmarks-modal-popup),
-#app-container.quran-reader-container.madinah-mode .modal-skinned.madinah-enlarged-popup:not(.toast-element):not(.bookmarks-modal-popup) {
+#app-container.quran-reader-container.madinah-mode .modal-skinned.madinah-enlarged-popup:not(.toast-element):not(.bookmarks-modal-popup),
+#app-container.quran-reader-container.translation-mode .modal-skinned.madinah-enlarged-popup:not(.toast-element):not(.bookmarks-modal-popup),
+#app-container.quran-reader-container.bilingual-mode .modal-skinned.madinah-enlarged-popup:not(.toast-element):not(.bookmarks-modal-popup) {
     transform: scale(0.864) !important;
 }
 
 #app-container.quran-reader-container.mushaf-mode:not(.landscape-mode) .modal-skinned.ayah-options-modal-popup:not(.toast-element),
-#app-container.quran-reader-container.madinah-mode:not(.landscape-mode) .modal-skinned.ayah-options-modal-popup:not(.toast-element) {
+#app-container.quran-reader-container.madinah-mode:not(.landscape-mode) .modal-skinned.ayah-options-modal-popup:not(.toast-element),
+#app-container.quran-reader-container.translation-mode:not(.landscape-mode) .modal-skinned.ayah-options-modal-popup:not(.toast-element),
+#app-container.quran-reader-container.bilingual-mode:not(.landscape-mode) .modal-skinned.ayah-options-modal-popup:not(.toast-element) {
     max-height: 104dvh !important;
 }
 
@@ -147,17 +157,23 @@
 }
 
 #app-container.quran-reader-container.mushaf-mode .modal-skinned.madinah-settings-modal-panel:not(.toast-element),
-#app-container.quran-reader-container.madinah-mode .modal-skinned.madinah-settings-modal-panel:not(.toast-element) {
+#app-container.quran-reader-container.madinah-mode .modal-skinned.madinah-settings-modal-panel:not(.toast-element),
+#app-container.quran-reader-container.translation-mode .modal-skinned.madinah-settings-modal-panel:not(.toast-element),
+#app-container.quran-reader-container.bilingual-mode .modal-skinned.madinah-settings-modal-panel:not(.toast-element) {
     transform: scale(0.897) !important;
 }
 
 #app-container.quran-reader-container.mushaf-mode .modal-skinned.scroll-speed-modal-popup:not(.toast-element),
-#app-container.quran-reader-container.madinah-mode .modal-skinned.scroll-speed-modal-popup:not(.toast-element) {
+#app-container.quran-reader-container.madinah-mode .modal-skinned.scroll-speed-modal-popup:not(.toast-element),
+#app-container.quran-reader-container.translation-mode .modal-skinned.scroll-speed-modal-popup:not(.toast-element),
+#app-container.quran-reader-container.bilingual-mode .modal-skinned.scroll-speed-modal-popup:not(.toast-element) {
     transform: scale(0.936) !important;
 }
 
 #app-container.quran-reader-container.mushaf-mode .modal-skinned.bookmarks-modal-popup:not(.toast-element),
-#app-container.quran-reader-container.madinah-mode .modal-skinned.bookmarks-modal-popup:not(.toast-element) {
+#app-container.quran-reader-container.madinah-mode .modal-skinned.bookmarks-modal-popup:not(.toast-element),
+#app-container.quran-reader-container.translation-mode .modal-skinned.bookmarks-modal-popup:not(.toast-element),
+#app-container.quran-reader-container.bilingual-mode .modal-skinned.bookmarks-modal-popup:not(.toast-element) {
     transform: scale(0.936) !important;
 }
 
@@ -176,8 +192,12 @@
 
 #app-container.quran-reader-container.mushaf-mode .modal-skinned.bookmarks-modal-popup .quran-modal-header-title,
 #app-container.quran-reader-container.madinah-mode .modal-skinned.bookmarks-modal-popup .quran-modal-header-title,
+#app-container.quran-reader-container.translation-mode .modal-skinned.bookmarks-modal-popup .quran-modal-header-title,
+#app-container.quran-reader-container.bilingual-mode .modal-skinned.bookmarks-modal-popup .quran-modal-header-title,
 #app-container.quran-reader-container.mushaf-mode .modal-skinned.scroll-speed-modal-popup .quran-modal-header-title,
-#app-container.quran-reader-container.madinah-mode .modal-skinned.scroll-speed-modal-popup .quran-modal-header-title {
+#app-container.quran-reader-container.madinah-mode .modal-skinned.scroll-speed-modal-popup .quran-modal-header-title,
+#app-container.quran-reader-container.translation-mode .modal-skinned.scroll-speed-modal-popup .quran-modal-header-title,
+#app-container.quran-reader-container.bilingual-mode .modal-skinned.scroll-speed-modal-popup .quran-modal-header-title {
     font-size: 18.5px !important;
 }
 
@@ -188,8 +208,12 @@
 
 #app-container.quran-reader-container.mushaf-mode .modal-skinned.madinah-settings-modal-panel .quran-modal-header-title,
 #app-container.quran-reader-container.madinah-mode .modal-skinned.madinah-settings-modal-panel .quran-modal-header-title,
+#app-container.quran-reader-container.translation-mode .modal-skinned.madinah-settings-modal-panel .quran-modal-header-title,
+#app-container.quran-reader-container.bilingual-mode .modal-skinned.madinah-settings-modal-panel .quran-modal-header-title,
 #app-container.quran-reader-container.mushaf-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel .quran-modal-header-title,
-#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel .quran-modal-header-title {
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel .quran-modal-header-title,
+#app-container.quran-reader-container.translation-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel .quran-modal-header-title,
+#app-container.quran-reader-container.bilingual-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel .quran-modal-header-title {
     font-size: 19px !important;
 }
 
@@ -255,8 +279,15 @@
     transform: scale(0.78) !important;
 }
 
+#app-container.quran-reader-container .quran-fullscreen-modal-panel.madinah-settings-modal-panel:not(.madinah-share-studio-flat):not(.quran-share-studio-flat) {
+    height: auto !important;
+    max-height: 100% !important;
+}
+
 #app-container.quran-reader-container.mushaf-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel:not(.madinah-share-studio-flat):not(.quran-share-studio-flat),
-#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel:not(.madinah-share-studio-flat):not(.quran-share-studio-flat) {
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel:not(.madinah-share-studio-flat):not(.quran-share-studio-flat),
+#app-container.quran-reader-container.translation-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel:not(.madinah-share-studio-flat):not(.quran-share-studio-flat),
+#app-container.quran-reader-container.bilingual-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel:not(.madinah-share-studio-flat):not(.quran-share-studio-flat) {
     transform: scale(0.897) !important;
 }
 
@@ -578,22 +609,23 @@
 
 /* 6. Flat Top Header Bar (#header) + Islamic Ornamental Button Frames in Madinah Mode */
 #app-container.quran-reader-container.madinah-mode #header {
+    position: relative;
     width: auto !important;
     margin-top: calc(var(--logical-safe-top, 0px) + 10px) !important;
     margin-left: 10px !important;
     margin-right: 10px !important;
-    height: 52px !important;
+    height: 56px !important;
     padding-top: 4px !important;
-    padding-bottom: 4px !important;
+    padding-bottom: 8px !important;
     padding-left: 8px !important;
     padding-right: 8px !important;
     box-shadow: none !important;
     background-image: none !important;
-    background-color: var(--madinah-shell-bg, var(--madinah-menu-bg, #ffffff)) !important;
+    background-color: var(--qr-toolbar-bg, #ffffff) !important;
     border-top: none !important;
     border-left: none !important;
     border-right: none !important;
-    border-bottom: 1.5px solid var(--madinah-menu-border-strong, rgba(180, 83, 9, 0.55)) !important;
+    border-bottom: none !important;
 }
 
 #app-container.quran-reader-container.madinah-mode #header .top-bar-text-button {
@@ -638,14 +670,14 @@
     margin-top: calc(var(--logical-safe-top, 0px) + 12px) !important;
     margin-left: 12px !important;
     margin-right: 12px !important;
-    height: 40px !important;
+    height: 44px !important;
     padding-top: 3px !important;
-    padding-bottom: 3px !important;
+    padding-bottom: 7px !important;
     padding-left: 8px !important;
     padding-right: 8px !important;
     box-shadow: none !important;
-    background-color: var(--madinah-shell-bg, var(--madinah-menu-bg, #ffffff)) !important;
-    border-bottom: 1.5px solid var(--madinah-menu-border-strong, rgba(180, 83, 9, 0.55)) !important;
+    background-color: var(--qr-toolbar-bg, #ffffff) !important;
+    border-bottom: none !important;
 }
 
 #app-container.quran-reader-container.madinah-mode.landscape-mode #header #btn-menu-header,
@@ -877,21 +909,23 @@
 
 /* Portrait standard: inset #header, #mushaf-content, and #bottom-bar inside the 10px ornamental frame */
 #app-container.quran-reader-container.mushaf-framed-page:not(.landscape-mode):not(.is-transparent-mode) #header {
+    position: relative;
     width: auto !important;
-    height: 52px !important;
+    height: 56px !important;
     margin-top: calc(var(--logical-safe-top, 0px) + 10px) !important;
     margin-left: calc(var(--logical-safe-left, 0px) + 10px) !important;
     margin-right: calc(var(--logical-safe-right, 0px) + 10px) !important;
-    padding: 4px 8px !important;
+    padding: 4px 8px 8px 8px !important;
 }
 
 #app-container.quran-reader-container.mushaf-framed-page:not(.landscape-mode):not(.is-transparent-mode) #bottom-bar {
+    position: relative;
     width: auto !important;
-    height: 52px !important;
+    height: 56px !important;
     margin-bottom: calc(var(--logical-safe-bottom, 0px) + 10px) !important;
     margin-left: calc(var(--logical-safe-left, 0px) + 10px) !important;
     margin-right: calc(var(--logical-safe-right, 0px) + 10px) !important;
-    padding: 4px 8px !important;
+    padding: 8px 8px 4px 8px !important;
 }
 
 #app-container.quran-reader-container.mushaf-framed-page:not(.landscape-mode):not(.is-transparent-mode) #mushaf-content {
@@ -910,8 +944,8 @@
     left: calc(var(--logical-safe-left, 0px) + 10px) !important;
     right: calc(var(--logical-safe-right, 0px) + 10px) !important;
     width: auto !important;
-    height: 52px !important;
-    padding: 4px 8px !important;
+    height: 56px !important;
+    padding: 4px 8px 8px 8px !important;
 }
 
 #app-container.quran-reader-container.mushaf-framed-page.is-transparent-mode:not(.landscape-mode) #bottom-bar {
@@ -919,13 +953,13 @@
     left: calc(var(--logical-safe-left, 0px) + 10px) !important;
     right: calc(var(--logical-safe-right, 0px) + 10px) !important;
     width: auto !important;
-    height: 52px !important;
-    padding: 4px 8px !important;
+    height: 56px !important;
+    padding: 8px 8px 4px 8px !important;
 }
 
 #app-container.quran-reader-container.mushaf-framed-page.is-transparent-mode:not(.landscape-mode) #mushaf-content {
-    padding-top: calc(62px + var(--logical-safe-top, 0px)) !important;
-    padding-bottom: calc(62px + var(--logical-safe-bottom, 0px)) !important;
+    padding-top: calc(66px + var(--logical-safe-top, 0px)) !important;
+    padding-bottom: calc(66px + var(--logical-safe-bottom, 0px)) !important;
     padding-left: calc(var(--logical-safe-left, 0px) + 10px) !important;
     padding-right: calc(var(--logical-safe-right, 0px) + 10px) !important;
 }
@@ -960,8 +994,8 @@
     left: calc(var(--logical-safe-left, 0px) + 12px) !important;
     right: calc(var(--logical-safe-right, 0px) + 12px) !important;
     width: auto !important;
-    height: 40px !important;
-    padding: 3px 8px !important;
+    height: 44px !important;
+    padding: 3px 8px 7px 8px !important;
 }
 
 #app-container.quran-reader-container.mushaf-framed-page.landscape-mode #bottom-bar {
@@ -969,8 +1003,8 @@
     left: calc(var(--logical-safe-left, 0px) + 12px) !important;
     right: calc(var(--logical-safe-right, 0px) + 12px) !important;
     width: auto !important;
-    height: 40px !important;
-    padding: 3px 8px !important;
+    height: 44px !important;
+    padding: 7px 8px 3px 8px !important;
 }
 
 #app-container.quran-reader-container.mushaf-framed-page.landscape-mode #mushaf-content {
