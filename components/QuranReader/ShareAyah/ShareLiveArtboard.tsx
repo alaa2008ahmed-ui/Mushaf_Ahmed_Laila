@@ -579,15 +579,21 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                                         __html: renderTajweedTextHtml(getAyahText(ay.s, ay.a, false)),
                                                     }}
                                                 />
-                                                {quranPagePalette ? (
-                                                    <>
-                                                        <span style={{ color: quranPagePalette.verseBracket }}> ﴿</span>
-                                                        <span style={{ color: quranPagePalette.verseNumber }}>{toArabic(ay.a)}</span>
-                                                        <span style={{ color: quranPagePalette.verseBracket }}>﴾ </span>
-                                                    </>
-                                                ) : (
-                                                    ` ﴿${toArabic(ay.a)}﴾ `
-                                                )}
+                                                {(() => {
+                                                    const numStr = toArabic(ay.a);
+                                                    const bracketSize = '0.92em';
+                                                    const numSize = numStr.length >= 3 ? '0.76em' : numStr.length === 2 ? '0.84em' : '0.92em';
+                                                    const bracketColor = quranPagePalette ? quranPagePalette.verseBracket : textColor;
+                                                    const numberColor = quranPagePalette ? quranPagePalette.verseNumber : textColor;
+                                                    const markerFont = "'Amiri Quran', 'Amiri', serif";
+                                                    return (
+                                                        <>
+                                                            <span style={{ fontFamily: markerFont, fontSize: bracketSize, fontWeight: 'bold', color: bracketColor }}> ﴿</span>
+                                                            <span style={{ fontFamily: markerFont, fontSize: numSize, fontWeight: 'bold', color: numberColor }}>{numStr}</span>
+                                                            <span style={{ fontFamily: markerFont, fontSize: bracketSize, fontWeight: 'bold', color: bracketColor }}>﴾ </span>
+                                                        </>
+                                                    );
+                                                })()}
                                             </React.Fragment>
                                         );
                                     })}
@@ -656,7 +662,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                 )}
                                 <p
                                     style={{
-                                        fontFamily: selectedFont,
+                                        fontFamily: selectedFont.includes('hafs-uthmani') || selectedFont.includes('me-quran') ? 'var(--font-amiri), var(--font-cairo), serif' : selectedFont,
                                         color: textColor,
                                         textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1px 2px rgba(0,0,0,0.5)',
                                         fontSize: '12.5px',

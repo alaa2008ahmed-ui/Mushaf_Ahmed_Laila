@@ -238,7 +238,12 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       } else if (mat.opacity !== targetOp) {
         mat.opacity = targetOp;
       }
-      mat.depthWrite = mat.opacity > 0.85;
+      const nextTransparent = mat.opacity < 0.995;
+      if (mat.transparent !== nextTransparent) {
+        mat.transparent = nextTransparent;
+        mat.needsUpdate = true;
+      }
+      mat.depthWrite = !nextTransparent;
       mat.visible = mat.opacity > 0.005;
     }
 
@@ -345,38 +350,19 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       ctx.roof.currentCutawayMode === 0 &&
       !(isOverheadView && (ritualMode === 'marwah-tahallul' || ritualMode === 'haram_tahallul_umrah'));
 
-    // Distance + intensity culling on secondary PointLights
-    const lightPadSq = 22;
+    // Keep secondary PointLights stable per preset/tier so Three.js never recompiles shaders mid-walk
+    const enableInteriorPointLights = q.tier < 2 && ctx.lighting.currentPreset !== 'day';
     for (let i = 0; i < nightGlowLights.length; i++) {
       const light = nightGlowLights[i];
-      if (light.intensity <= 0.01) {
-        light.visible = false;
-        continue;
-      }
-      if (!hasCam) {
-        light.visible = true;
-        continue;
-      }
-      const maxR = (light.distance > 0 ? light.distance : 80) + lightPadSq;
-      const dx = light.position.x - camX;
-      const dy = light.position.y - camY;
-      const dz = light.position.z - camZ;
-      light.visible = dx * dx + dy * dy + dz * dz <= maxR * maxR;
+      light.visible = enableInteriorPointLights && light.intensity > 0.01;
     }
-    if (barberInteriorLight.intensity <= 0.01 || !barberShopGroup.visible) {
-      barberInteriorLight.visible = false;
-    } else if (!hasCam) {
-      barberInteriorLight.visible = true;
-    } else {
-      const bx = barberInteriorLight.position.x;
-      const by = barberInteriorLight.position.y;
-      const bz = barberInteriorLight.position.z;
-      const maxR = (barberInteriorLight.distance > 0 ? barberInteriorLight.distance : 30) + lightPadSq;
-      const dx = bx - camX;
-      const dy = by - camY;
-      const dz = bz - camZ;
-      barberInteriorLight.visible = dx * dx + dy * dy + dz * dz <= maxR * maxR;
-    }
+    barberInteriorLight.visible =
+      q.tier < 2 &&
+      barberInteriorLight.intensity > 0.01 &&
+      barberShopGroup.visible &&
+      (ctx.lighting.currentPreset !== 'day' ||
+        ritualMode === 'marwah-tahallul' ||
+        ritualMode === 'haram_tahallul_umrah');
 
     const isEnteringBlackStone =
       ritualMode === 'gate-entry' ||

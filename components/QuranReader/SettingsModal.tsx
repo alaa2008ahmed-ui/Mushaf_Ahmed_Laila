@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
-import { READERS, THEMES, DEFAULT_SETTINGS, toArabic, isDarkQuranTheme, isLegacyThemeBgColor, ReadingMode, getReadersForMode, getValidReaderForMode, FONTS, FONT_NAMES_EN, ENGLISH_FONTS, normalizeQuranFontId, getTafseerDisplayName, WORD_HIGHLIGHT_COLOR_OPTIONS, getEffectiveWordHighlightColor, resolveNonConflictingWordHighlightColor } from './constants';
+import { READERS, THEMES, DEFAULT_SETTINGS, PREDEFINED_QURAN_COLORS, toArabic, isDarkQuranTheme, isLegacyThemeBgColor, ReadingMode, getReadersForMode, getValidReaderForMode, FONTS, FONT_NAMES_EN, ENGLISH_FONTS, normalizeQuranFontId, getTafseerDisplayName, WORD_HIGHLIGHT_COLOR_OPTIONS, getEffectiveWordHighlightColor, resolveNonConflictingWordHighlightColor } from './constants';
 import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -175,13 +175,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const [isFrameMenuOpen, setIsFrameMenuOpen] = useState(false);
     const frameSectionRef = useRef<HTMLDivElement>(null);
 
-    const PREDEFINED_COLORS = [
-        '#ffffff', '#f3f4f6', '#9ca3af', '#4b5563', '#000000',
-        '#ef4444', '#f97316', '#f59e0b', '#84cc16', '#22c55e',
-        '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9', '#3b82f6',
-        '#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899',
-        '#f43f5e', '#78716c', '#57534e', 'transparent'
-    ];
+    const PREDEFINED_COLORS = PREDEFINED_QURAN_COLORS;
 
     const renderCheckerboard = (color: string) => {
         if (color === 'transparent' || color === 'rgba(0, 0, 0, 0)') {

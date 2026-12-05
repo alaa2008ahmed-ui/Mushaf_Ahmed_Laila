@@ -176,10 +176,9 @@ export const resolveQuranModalPalette = (
         (currentTheme?.id === 'deep_black' ||
             (modalBgRgb ? getRelativeLuminance(modalBgRgb) < 0.035 : modalBg.toLowerCase() === '#000000'));
 
-    // 2. Page Text: strictly match the actual reading page text color (with contrast guard)
+    // 2. Modal / Menu UI Text: keep theme UI text color (never custom Quran verse textColor), with contrast guard against modalBg
     const rawPageText =
-        isValidOpaqueColor(pageColors?.textColor) ||
-        isValidOpaqueColor(liveColors?.textColor) ||
+        isValidOpaqueColor(currentTheme?.modalText) ||
         isValidOpaqueColor(currentTheme?.text) ||
         (isDark ? '#ffffff' : '#000000');
 

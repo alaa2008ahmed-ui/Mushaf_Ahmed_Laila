@@ -45,8 +45,35 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const exteriorGroup = new THREE.Group();
   root.add(exteriorGroup);
 
+  const applyMatafWorldBoxUvs = (
+    geo: THREE.BoxGeometry,
+    offsetX: number,
+    offsetY: number,
+    offsetZ: number
+  ) => {
+    const pos = geo.getAttribute('position');
+    const norm = geo.getAttribute('normal');
+    const uv = geo.getAttribute('uv');
+    if (!pos || !norm || !uv) return;
+    const refSpan = (HARAM_DIMENSIONS.matafOuterRadius + 1) * 2; // 86m matches matafFloor CircleGeometry diameter
+    for (let i = 0; i < uv.count; i++) {
+      const px = pos.getX(i) + offsetX;
+      const py = pos.getY(i) + offsetY;
+      const pz = pos.getZ(i) + offsetZ;
+      if (Math.abs(norm.getY(i)) > 0.5) {
+        uv.setXY(i, px / refSpan, -pz / refSpan);
+      } else if (Math.abs(norm.getX(i)) > 0.5) {
+        uv.setXY(i, pz / refSpan, py / refSpan);
+      } else {
+        uv.setXY(i, px / refSpan, py / refSpan);
+      }
+    }
+    uv.needsUpdate = true;
+  };
+
   // Outer Marble Plaza Platform (clean architectural plinth extended north for 3rd Expansion)
   const plazaGeo = track(new THREE.BoxGeometry(238, 0.5, 314));
+  applyMatafWorldBoxUvs(plazaGeo, 6, -0.25, -27);
   const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
   plazaMesh.position.set(6, -0.25, -27);
   exteriorGroup.add(plazaMesh);
@@ -611,7 +638,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const safaWalkUv = safaWalkGeo.getAttribute('uv');
   if (safaWalkUv) {
     for (let i = 0; i < safaWalkUv.count; i++) {
-      safaWalkUv.setXY(i, safaWalkUv.getX(i) / 14, safaWalkUv.getY(i) / 14);
+      safaWalkUv.setXY(i, safaWalkUv.getX(i) / 86, safaWalkUv.getY(i) / 86);
     }
     safaWalkUv.needsUpdate = true;
   }
@@ -626,8 +653,16 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const safaRampDx = 59.4 - 54.2;
   const safaRampDy = safaThresholdTopY - 0.105;
   const safaRampLen = Math.hypot(safaRampDx, safaRampDy);
+  const safaRampGeo = track(new THREE.BoxGeometry(safaRampLen, 0.14, 5.4));
+  const safaRampUv = safaRampGeo.getAttribute('uv');
+  if (safaRampUv) {
+    for (let i = 0; i < safaRampUv.count; i++) {
+      safaRampUv.setXY(i, (safaRampUv.getX(i) * safaRampLen) / 86, (safaRampUv.getY(i) * 5.4) / 86);
+    }
+    safaRampUv.needsUpdate = true;
+  }
   const safaThresholdRamp = new THREE.Mesh(
-    track(new THREE.BoxGeometry(safaRampLen, 0.14, 5.4)),
+    safaRampGeo,
     matafMat
   );
   safaThresholdRamp.position.set((54.2 + 59.4) * 0.5, (0.105 + safaThresholdTopY) * 0.5 - 0.07, 53.28);
@@ -1130,10 +1165,9 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   root.add(fahdWingGroup);
 
   // Clean Marble Floor Paving inside the Open Western Courtyard U-bay (5)
-  const westCourtFloor = new THREE.Mesh(
-    track(new THREE.BoxGeometry(24, 0.1, 58)),
-    plazaMat
-  );
+  const westCourtGeo = track(new THREE.BoxGeometry(24, 0.1, 58));
+  applyMatafWorldBoxUvs(westCourtGeo, -67, 0.03, -30);
+  const westCourtFloor = new THREE.Mesh(westCourtGeo, plazaMat);
   westCourtFloor.position.set(-67, 0.03, -30);
   westCourtFloor.userData.ignoreCameraOcclusion = true;
   fahdWingGroup.add(westCourtFloor);

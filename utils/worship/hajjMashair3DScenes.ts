@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { JamaratPillarId, MasharSiteId } from '../../data/worshipAndHistory/hajj3DTourData';
 import {
+  createBarberShopSignTexture,
   createFacadeStoneTexture,
   createGraniteRockTexture,
   createMashrabiyaTexture,
@@ -19,8 +20,10 @@ import {
   evaluateSalahCycle,
   FemaleOutfitStyle,
   FootwearStyle,
+  HeroCharacterAnimationInput,
   HeroCharacterRig,
   HeroCharacterType,
+  HeroHairStyle,
   MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
@@ -35,12 +38,25 @@ import {
 
 export type MashairOutsideId = Exclude<MasharSiteId, 'haram'>;
 
+export const MASHAIR_SITE_COORDS = {
+  khayfZ: -78,
+  khayfCarpetCenterZ: -61.2,
+  khayfCarpetTargetZ: -57.5,
+  hadyX: 220,
+  hadyZ: 16,
+  halqX: -220,
+  halqZ: -14,
+} as const;
+
 export interface MashairHeroConfig {
   site: MashairOutsideId;
   characterType: HeroCharacterType;
   hairShort: boolean;
+  hairStyle?: HeroHairStyle;
   trimmingHair?: boolean;
   wearingRegularClothes: boolean;
+  barefoot?: boolean;
+  footwear?: FootwearStyle;
   maleOutfit?: MaleOutfitStyle;
   maleHeadgear?: MaleHeadgearStyle;
   facialHair?: MaleFacialHairStyle;
@@ -88,7 +104,9 @@ export interface MashairSceneHandles {
     speed: number,
     cameraPos?: THREE.Vector3,
     qualityState?: AdaptiveQualityState,
-    frustum?: THREE.Frustum
+    frustum?: THREE.Frustum,
+    ritualKind?: string,
+    isOverheadView?: boolean
   ) => void;
   dispose: () => void;
 }
@@ -289,7 +307,7 @@ export function buildHajjMashairScenes(
   const carpetTex = track(createPrayerCarpetTexture(maxAniso));
   const tentTex = track(makeTentFabricTexture(maxAniso));
   const desertSandTex = track(makeGravelFloorTexture('#d9c29c', '#ead9ba', '#bfa57c', 36, maxAniso));
-  const muzdalifahGravelTex = track(makeGravelFloorTexture('#6e6559', '#948b7e', '#4c453c', 38, maxAniso));
+  const muzdalifahGravelTex = track(makeGravelFloorTexture('#968c7e', '#bab0a2', '#756c60', 38, maxAniso));
 
   const stoneMat = track(
     new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xf1e6d2, roughness: 0.72, metalness: 0.04 })
@@ -338,8 +356,8 @@ export function buildHajjMashairScenes(
   const mountainMat = track(
     new THREE.MeshStandardMaterial({
       map: rockTex,
-      color: 0x7c6652,
-      roughness: 0.92,
+      color: 0x967e68,
+      roughness: 0.9,
       metalness: 0.03,
       flatShading: true,
     })
@@ -675,6 +693,7 @@ export function buildHajjMashairScenes(
     isFemale: boolean;
     raisingHands?: boolean;
     praying?: boolean;
+    onCarpet?: boolean;
     phase: number;
     walkRadius?: number;
     speed?: number;
@@ -875,7 +894,7 @@ export function buildHajjMashairScenes(
     const shortSleeveLInst = track(new THREE.InstancedMesh(crowdGeos.cUpperSleeveGeo, crowdClothBaseMat, count));
     const shortSleeveRInst = track(new THREE.InstancedMesh(crowdGeos.cUpperSleeveGeo, crowdClothBaseMat, count));
     const handLInst = track(new THREE.InstancedMesh(crowdGeos.cHandGeo, crowdClothBaseMat, count));
-    const handRInst = track(new THREE.InstancedMesh(crowdGeos.cHandGeo, crowdClothBaseMat, count));
+    const handRInst = track(new THREE.InstancedMesh(crowdGeos.cHandRGeo, crowdClothBaseMat, count));
     const legLInst = track(new THREE.InstancedMesh(crowdGeos.cLegBareGeo, crowdSkinBaseMat, count));
     const legRInst = track(new THREE.InstancedMesh(crowdGeos.cLegBareGeo, crowdSkinBaseMat, count));
     const sandalLInst = track(new THREE.InstancedMesh(crowdGeos.cSandalGeo, crowdSandalMat, count));
@@ -1402,7 +1421,7 @@ export function buildHajjMashairScenes(
         }
 
         const isLow = lodMode === 1;
-        if (prevLod === lodMode && (!isAnimated || (isLow && (i + curFrame) % q.remoteAnimStride !== 0))) {
+        if (prevLod === lodMode && (!isAnimated || (isLow && !s.praying && (i + curFrame) % q.remoteAnimStride !== 0))) {
           continue;
         }
 
@@ -1497,7 +1516,7 @@ export function buildHajjMashairScenes(
         shadowDirty = true;
 
         if (s.praying) {
-          const cyc = ((t + s.phase * 26) % 26) / 26;
+          const cyc = ((t * (s.speed ?? 1) + s.phase * 26) % 26) / 26;
           const {
             takbirRaise,
             qiyamFold,
@@ -1519,21 +1538,25 @@ export function buildHajjMashairScenes(
             const hipGarmentY = hipTargetY - hipPivotY * Math.cos(legRx);
             const hipGarmentZ = hipBackZ - hipPivotY * Math.sin(legRx);
             const bend = rukuAmt * 1.38 + 0.03 * qiyamFold;
-            const waistY = 0.92 - 0.05 * rukuAmt;
-            const torsoY = waistY + 0.24 * Math.cos(bend);
-            const torsoZ = hipBackZ + 0.24 * Math.sin(bend);
-            const headY = waistY + 0.64 * Math.cos(bend);
-            const headZ = hipBackZ + 0.64 * Math.sin(bend);
-            const headRx = bend * 0.66 + 0.09 * qiyamFold;
-            const shY = waistY + 0.44 * Math.cos(bend);
-            const shZ = hipBackZ + 0.44 * Math.sin(bend);
+            const waistY = 0.91 - 0.07 * rukuAmt;
+            const waistZ = hipBackZ - 0.015 * rukuAmt;
+            const torsoDist = 0.23 - 0.01 * rukuAmt;
+            const torsoY = waistY + torsoDist * Math.cos(bend);
+            const torsoZ = waistZ + torsoDist * Math.sin(bend);
+            const headRx = bend * 0.82 + 0.09 * qiyamFold;
+            const headY = waistY + 0.48 * Math.cos(bend) + 0.165 * Math.cos(headRx);
+            const headZ = waistZ + 0.48 * Math.sin(bend) + 0.165 * Math.sin(headRx);
+            const khimarY = waistY + 0.415 * Math.cos(bend);
+            const khimarZ = waistZ + 0.415 * Math.sin(bend);
+            const shY = waistY + 0.425 * Math.cos(bend);
+            const shZ = waistZ + 0.425 * Math.sin(bend);
 
             const armSy = THREE.MathUtils.lerp(1.0, 0.72, qiyamFold);
             const armRx = -2.20 * takbirRaise - 0.62 * qiyamFold + 0.66 * rukuAmt;
             const nw = Math.max(0, 1 - takbirRaise - qiyamFold - rukuAmt);
             const armRzL = 0.06 * nw + 0.16 * takbirRaise - 0.60 * qiyamFold - 0.18 * rukuAmt;
             const armRzR = -0.06 * nw - 0.16 * takbirRaise + 0.60 * qiyamFold + 0.18 * rukuAmt;
-            const isIndoorMosqueCarpet = s.y >= 0.7;
+            const isIndoorMosqueCarpet = Boolean(s.onCarpet) || s.y >= 0.7;
 
             if (tr.isFemale) {
               place(activeTorso, 0, torsoY, torsoZ, bend, 0, 0);
@@ -1564,7 +1587,7 @@ export function buildHajjMashairScenes(
               place(activeAbayaLower, 0, hipGarmentY, hipGarmentZ, legRx, 0, 0);
               place(activeHijab, 0, headY, headZ + 0.008, headRx, 0, 0);
               placeHeadBlock(0, headY, headZ + 0.008, headRx, 0, 0);
-              place(activeKhimar, 0, torsoY + 0.18, torsoZ + 0.005, bend * 0.65, 0, 0);
+              place(activeKhimar, 0, khimarY, khimarZ + 0.004, bend * 0.85, 0, 0);
               placeFootwear(hipBackZ, legRx, 0, !isIndoorMosqueCarpet);
               const fShY = shY - 0.025;
               place(activeArmL, armX, fShY, shZ, armRx, 0, armRzL, 1, armSy, 1);
@@ -1671,16 +1694,27 @@ export function buildHajjMashairScenes(
             }
             placeFootwear(0, 0, 0, false);
 
-            const hipZ = THREE.MathUtils.lerp(0, -0.22, sujoodAmt);
-            const bend = THREE.MathUtils.lerp(0.05, 1.42, sujoodAmt);
-            const torsoY = 0.28 + 0.24 * Math.cos(bend);
-            const torsoZ = hipZ + 0.24 * Math.sin(bend);
-            const headY = THREE.MathUtils.lerp(0.89, 0.17, sujoodAmt);
-            const headZ = THREE.MathUtils.lerp(0.02, 0.44, sujoodAmt);
-            const headRx = THREE.MathUtils.lerp(0.14, 0.96, sujoodAmt);
-            const shY = 0.28 + 0.43 * Math.cos(bend);
-            const shZ = hipZ + 0.43 * Math.sin(bend);
-            const armRx = THREE.MathUtils.lerp(-0.68, -1.32, sujoodAmt);
+            const hipY = THREE.MathUtils.lerp(0.28, 0.21, sujoodAmt);
+            const hipZ = THREE.MathUtils.lerp(0, -0.20, sujoodAmt);
+            const bend = THREE.MathUtils.lerp(0.05, 1.78, sujoodAmt);
+            const torsoDist = THREE.MathUtils.lerp(0.24, 0.20, sujoodAmt);
+            const torsoY = hipY + torsoDist * Math.cos(bend);
+            const torsoZ = hipZ + torsoDist * Math.sin(bend);
+            const headRx = THREE.MathUtils.lerp(0.12, 1.48, sujoodAmt);
+            const neckDist = THREE.MathUtils.lerp(0.475, 0.45, sujoodAmt);
+            const headY = hipY + neckDist * Math.cos(bend) + 0.165 * Math.cos(headRx);
+            const headZ = hipZ + neckDist * Math.sin(bend) + 0.165 * Math.sin(headRx);
+            const khimarY = hipY + 0.40 * Math.cos(bend);
+            const khimarZ = hipZ + 0.40 * Math.sin(bend);
+            const shDist = THREE.MathUtils.lerp(0.42, 0.40, sujoodAmt);
+            const shY = hipY + shDist * Math.cos(bend);
+            const shZ = hipZ + shDist * Math.sin(bend);
+            const armSy = THREE.MathUtils.lerp(1.0, 0.60, sujoodAmt);
+            const armRx = THREE.MathUtils.lerp(-0.62, -0.12, sujoodAmt);
+            const armRyL = -1.14 * sujoodAmt;
+            const armRyR = 1.14 * sujoodAmt;
+            const armRzL = 1.20 * sujoodAmt;
+            const armRzR = -1.20 * sujoodAmt;
 
             placeHeadBlock(0, headY, headZ, headRx, tasleemYaw, 0);
             place(activeSeatedLower, 0, 0, hipZ);
@@ -1702,11 +1736,11 @@ export function buildHajjMashairScenes(
                 zeroScale(shortSleeveRInst, i);
               }
               place(activeHijab, 0, headY, headZ, headRx, tasleemYaw, 0);
-              place(activeKhimar, 0, torsoY + 0.165, torsoZ + 0.02, bend * 0.6, tasleemYaw * 0.4, 0);
-              place(activeArmL, armX, shY, shZ, armRx, -0.06, 0.06);
-              place(activeArmR, -armX, shY, shZ, armRx, 0.06, -0.06);
-              place(activeHandL, armX, shY, shZ, armRx, -0.06, 0.06);
-              place(activeHandR, -armX, shY, shZ, armRx, 0.06, -0.06);
+              place(activeKhimar, 0, khimarY, khimarZ, bend * 0.85, tasleemYaw * 0.4, 0);
+              place(activeArmL, armX, shY, shZ, armRx, armRyL, armRzL, 1, armSy, 1);
+              place(activeArmR, -armX, shY, shZ, armRx, armRyR, armRzR, 1, armSy, 1);
+              place(activeHandL, armX, shY, shZ, armRx, armRyL, armRzL, 1, armSy, 1);
+              place(activeHandR, -armX, shY, shZ, armRx, armRyR, armRzR, 1, armSy, 1);
             } else {
               zeroScale(activeHijab, i);
               zeroScale(activeKhimar, i);
@@ -1734,13 +1768,13 @@ export function buildHajjMashairScenes(
                   zeroScale(lightBeardInst, i);
                   zeroScale(mustacheInst, i);
                 }
-                place(shortSleeveLInst, 0.19, shY, shZ, armRx, -0.06, 0.06, ss, ss, ss);
-                place(shortSleeveRInst, -0.19, shY, shZ, armRx, 0.06, -0.06, ss, ss, ss);
+                place(shortSleeveLInst, 0.19, shY, shZ, armRx, armRyL, armRzL, ss, ss * armSy, ss);
+                place(shortSleeveRInst, -0.19, shY, shZ, armRx, armRyR, armRzR, ss, ss * armSy, ss);
               }
-              place(activeArmL, 0.19, shY, shZ, armRx, -0.06, 0.06);
-              place(activeArmR, -0.19, shY, shZ, armRx, 0.06, -0.06);
-              place(activeHandL, 0.19, shY, shZ, armRx, -0.06, 0.06);
-              place(activeHandR, -0.19, shY, shZ, armRx, 0.06, -0.06);
+              place(activeArmL, 0.19, shY, shZ, armRx, armRyL, armRzL, 1, armSy, 1);
+              place(activeArmR, -0.19, shY, shZ, armRx, armRyR, armRzR, 1, armSy, 1);
+              place(activeHandL, 0.19, shY, shZ, armRx, armRyL, armRzL, 1, armSy, 1);
+              place(activeHandR, -0.19, shY, shZ, armRx, armRyR, armRzR, 1, armSy, 1);
             }
           }
           continue;
@@ -1750,9 +1784,10 @@ export function buildHajjMashairScenes(
         zeroScale(activeSeatedLower, i);
         zeroScale(activeAbayaLower, i);
         zeroScale(activeThobeLower, i);
-        const duaLift = s.raisingHands ? -1.05 + Math.sin(t * 2.0 + s.phase) * 0.07 : 0;
+        const duaLift = s.raisingHands ? -1.05 + Math.sin(t * 1.4 + s.phase) * 0.032 : 0;
         const armRxL = s.raisingHands ? duaLift : -swing * 0.65;
         const armRxR = s.raisingHands ? duaLift : swing * 0.65;
+        const standingOnCarpet = Boolean(s.onCarpet);
 
         if (tr.isFemale) {
           placeHeadBlock(0, 1.56, 0.010);
@@ -1784,7 +1819,7 @@ export function buildHajjMashairScenes(
           place(activeAbaya, 0, 0, 0);
           place(activeHijab, 0, 1.56, 0.010);
           place(activeKhimar, 0, 1.345, 0);
-          placeFootwear(0, 0, swing * 0.14, true);
+          placeFootwear(0, 0, swing * 0.14, !standingOnCarpet);
           place(activeArmL, armX, 1.348, 0, armRxL, 0, 0.06);
           place(activeArmR, -armX, 1.348, 0, armRxR, 0, -0.06);
           place(activeHandL, armX, 1.348, 0, armRxL, 0, 0.06);
@@ -1856,7 +1891,7 @@ export function buildHajjMashairScenes(
             place(activeLegL, 0.092, 0.80, 0, swing, 0, 0);
             place(activeLegR, -0.092, 0.80, 0, -swing, 0, 0);
           }
-          placeFootwear(0, 0, swing, true);
+          placeFootwear(0, 0, swing, !standingOnCarpet);
           place(activeArmL, 0.19, 1.38, 0, armRxL, 0, 0.06);
           place(activeArmR, -0.19, 1.38, 0, armRxR, 0, -0.06);
           place(activeHandL, 0.19, 1.38, 0, armRxL, 0, 0.06);
@@ -1926,15 +1961,21 @@ export function buildHajjMashairScenes(
   };
   const interactiveMeshes: THREE.Object3D[] = [];
   const carpetPositions: Array<[number, number]> = [
-    [-16, -2],
-    [-16, 8],
-    [16, -2],
-    [16, 8],
-    [-26, 16],
-    [26, 16],
-    [-12, 24],
-    [14, 24],
+    [-13, -12],
+    [-6.5, -12],
+    [0, -12],
+    [6.5, -12],
+    [13, -12],
+    [-13, -3],
+    [-6.5, -3],
+    [0, -3],
+    [6.5, -3],
+    [13, -3],
+    [-13, 6],
+    [-6.5, 6],
     [0, 6],
+    [6.5, 6],
+    [13, 6],
   ];
   const jamaratBasinCenters: Record<JamaratPillarId, THREE.Vector3> = {
     sughra: new THREE.Vector3(0, 1.4, 48),
@@ -1948,6 +1989,21 @@ export function buildHajjMashairScenes(
     aqabah: [],
   };
   let minaWarmLight: THREE.PointLight | null = null;
+  let minaBarberShopGroup: THREE.Group | null = null;
+  let minaBarberOverheadGroup: THREE.Group | null = null;
+  let minaBarberInteriorLight: THREE.PointLight | null = null;
+  const minaBarberRigs: Array<{ rig: HeroCharacterRig; phaseOffset: number }> = [];
+  const _barberAnimInput: HeroCharacterAnimationInput = {
+    visible: true,
+    walking: false,
+    wearingRegularClothes: true,
+    barefoot: false,
+    maleOutfit: 'shirt_trousers',
+    maleHeadgear: 'none',
+    facialHair: 'light_beard',
+    characterType: 'man',
+  };
+  let currentLightingPreset: LightingPreset = 'day';
   let mhLight: THREE.PointLight | null = null;
   let pebbleRing: THREE.Mesh | null = null;
   let flyingPebble: THREE.Mesh | null = null;
@@ -1958,51 +2014,78 @@ export function buildHajjMashairScenes(
   const _tDummy = new THREE.Object3D();
 
   // =========================================================================
-  // SITE 1: مِشعر منى (MINA VALLEY + MASJID AL-KHAYF + HADY + HALQ PAVILIONS)
+  // SITE 1: مِشعر منى (MINA VALLEY + MASJID AL-KHAYF, + SEPARATED HADY & HALQ VALLEYS)
   // =========================================================================
   const buildMinaSite = () => {
-    const minaFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
+    const minaFloor = new THREE.Mesh(track(new THREE.CircleGeometry(660, 48)), desertFloorMat);
     minaFloor.rotation.x = -Math.PI / 2;
     minaFloor.userData.noCameraOcclusion = true;
     minaGroup.add(minaFloor);
 
     // Pedestrian paved avenues with granite sidewalks merged into static batches
+    // Includes Central Mina Tent Camp avenues + East Hady Valley avenue (x=220) + West Halq Valley avenue (x=-220)
     const minaRoadAcc = new StaticMergeAccumulator();
-    const aveRoadGeo = new THREE.BoxGeometry(9.5, 0.08, 230);
-    const aveCurbGeo = new THREE.BoxGeometry(0.45, 0.14, 230);
-    const crossRoadGeo = new THREE.BoxGeometry(200, 0.08, 7.5);
+    const aveRoadGeo = new THREE.BoxGeometry(10.0, 0.08, 152);
+    const aveCurbGeo = new THREE.BoxGeometry(0.45, 0.14, 152);
+    const crossRoadGeo = new THREE.BoxGeometry(156, 0.08, 7.5);
+    const subAveRoadGeo = new THREE.BoxGeometry(11.0, 0.08, 76);
+    const subAveCurbGeo = new THREE.BoxGeometry(0.45, 0.14, 76);
     const roadMergeMat = new THREE.Matrix4();
+
     [-28, 0, 28].forEach((ax) => {
-      roadMergeMat.makeTranslation(ax, 0.04, 0);
+      roadMergeMat.makeTranslation(ax, 0.04, 20);
       minaRoadAcc.addTransformedGeometry(aveRoadGeo, asphaltRoadMat, roadMergeMat);
-      roadMergeMat.makeTranslation(ax - 5.0, 0.07, 0);
+      roadMergeMat.makeTranslation(ax - 5.2, 0.07, 20);
       minaRoadAcc.addTransformedGeometry(aveCurbGeo, curbStoneMat, roadMergeMat);
-      roadMergeMat.makeTranslation(ax + 5.0, 0.07, 0);
+      roadMergeMat.makeTranslation(ax + 5.2, 0.07, 20);
       minaRoadAcc.addTransformedGeometry(aveCurbGeo, curbStoneMat, roadMergeMat);
     });
-    [-45, 0, 45].forEach((az) => {
+    [-38, 0, 45].forEach((az) => {
       roadMergeMat.makeTranslation(0, 0.04, az);
       minaRoadAcc.addTransformedGeometry(crossRoadGeo, asphaltRoadMat, roadMergeMat);
     });
+
+    // Dedicated East Hady Valley Road (x = 220, z = 14..56)
+    roadMergeMat.makeTranslation(MASHAIR_SITE_COORDS.hadyX, 0.04, 34);
+    minaRoadAcc.addTransformedGeometry(subAveRoadGeo, asphaltRoadMat, roadMergeMat);
+    roadMergeMat.makeTranslation(MASHAIR_SITE_COORDS.hadyX - 5.7, 0.07, 34);
+    minaRoadAcc.addTransformedGeometry(subAveCurbGeo, curbStoneMat, roadMergeMat);
+    roadMergeMat.makeTranslation(MASHAIR_SITE_COORDS.hadyX + 5.7, 0.07, 34);
+    minaRoadAcc.addTransformedGeometry(subAveCurbGeo, curbStoneMat, roadMergeMat);
+
+    // Dedicated West Halq Valley Road (x = -220, stopping flush at Barber Shop facade z = halqZ + 3.9 .. +48)
+    const halqRoadStartZ = MASHAIR_SITE_COORDS.halqZ + 3.9;
+    const halqRoadEndZ = 48;
+    const halqRoadLen = halqRoadEndZ - halqRoadStartZ;
+    const halqRoadCenterZ = (halqRoadStartZ + halqRoadEndZ) * 0.5;
+    const halqRoadGeo = new THREE.BoxGeometry(11.0, 0.08, halqRoadLen);
+    const halqCurbGeo = new THREE.BoxGeometry(0.45, 0.14, halqRoadLen);
+    roadMergeMat.makeTranslation(MASHAIR_SITE_COORDS.halqX, 0.04, halqRoadCenterZ);
+    minaRoadAcc.addTransformedGeometry(halqRoadGeo, asphaltRoadMat, roadMergeMat);
+    roadMergeMat.makeTranslation(MASHAIR_SITE_COORDS.halqX - 5.7, 0.07, halqRoadCenterZ);
+    minaRoadAcc.addTransformedGeometry(halqCurbGeo, curbStoneMat, roadMergeMat);
+    roadMergeMat.makeTranslation(MASHAIR_SITE_COORDS.halqX + 5.7, 0.07, halqRoadCenterZ);
+    minaRoadAcc.addTransformedGeometry(halqCurbGeo, curbStoneMat, roadMergeMat);
+
     aveRoadGeo.dispose();
     aveCurbGeo.dispose();
     crossRoadGeo.dispose();
+    subAveRoadGeo.dispose();
+    subAveCurbGeo.dispose();
+    halqRoadGeo.dispose();
+    halqCurbGeo.dispose();
 
     const minaRoadMeshes = minaRoadAcc.buildIntoGroup(minaGroup, track);
     minaRoadMeshes.forEach((m) => {
       m.userData.noCameraOcclusion = true;
     });
 
-    // Signature White Fireproof Tents of Mina (with arched doorways & roof finials)
+    // Signature White Fireproof Tents of Mina (grouped strictly in the central Mina camp valley, well clear of Masjid Al-Khayf plaza)
     const tentPositions: Array<[number, number]> = [];
     const blockXs = [-56, -44, -16, 16, 44, 56];
-    const blockZs = [-72, -62, -52, -32, -22, -12, 12, 22, 32, 52, 62, 72];
+    const blockZs = [-30, -18, -8, 12, 22, 32, 54, 64, 74];
     for (const bx of blockXs) {
       for (const bz of blockZs) {
-        if (bz <= -46 && Math.abs(bx) < 34) continue;
-        if (Math.abs(bx) < 14 && bz > 2 && bz < 30) continue;
-        if (bx === 16 && (bz === 12 || bz === 22)) continue;
-        if (bx === -16 && (bz === -22 || bz === -12)) continue;
         tentPositions.push([bx, bz]);
       }
     }
@@ -2012,286 +2095,549 @@ export function buildHajjMashairScenes(
     const tentTrimInst = track(new THREE.InstancedMesh(tentStripeGeo, tentTrimMat, tentPositions.length));
     const tentDoorInst = track(new THREE.InstancedMesh(tentDoorGeo, tentDoorMat, tentPositions.length));
     tentPositions.forEach(([tx, tz], i) => {
-    _tDummy.position.set(tx, 1.35, tz);
-    _tDummy.rotation.set(0, 0, 0);
-    _tDummy.scale.set(1, 1, 1);
-    _tDummy.updateMatrix();
-    tentBaseInst.setMatrixAt(i, _tDummy.matrix);
+      _tDummy.position.set(tx, 1.35, tz);
+      _tDummy.rotation.set(0, 0, 0);
+      _tDummy.scale.set(1, 1, 1);
+      _tDummy.updateMatrix();
+      tentBaseInst.setMatrixAt(i, _tDummy.matrix);
 
-    _tDummy.position.set(tx, 2.7 + 1.6, tz);
-    _tDummy.updateMatrix();
-    tentRoofInst.setMatrixAt(i, _tDummy.matrix);
+      _tDummy.position.set(tx, 2.7 + 1.6, tz);
+      _tDummy.updateMatrix();
+      tentRoofInst.setMatrixAt(i, _tDummy.matrix);
 
-    _tDummy.position.set(tx, 2.68, tz);
-    _tDummy.updateMatrix();
-    tentTrimInst.setMatrixAt(i, _tDummy.matrix);
+      _tDummy.position.set(tx, 2.68, tz);
+      _tDummy.updateMatrix();
+      tentTrimInst.setMatrixAt(i, _tDummy.matrix);
 
-    _tDummy.position.set(tx, 1.0, tz);
-    _tDummy.updateMatrix();
-    tentDoorInst.setMatrixAt(i, _tDummy.matrix);
-  });
-  [tentBaseInst, tentRoofInst, tentTrimInst, tentDoorInst].forEach((im) => {
-    im.instanceMatrix.needsUpdate = true;
-    im.computeBoundingSphere();
-    minaGroup.add(im);
-  });
+      _tDummy.position.set(tx, 1.0, tz);
+      _tDummy.updateMatrix();
+      tentDoorInst.setMatrixAt(i, _tDummy.matrix);
+    });
+    [tentBaseInst, tentRoofInst, tentTrimInst, tentDoorInst].forEach((im) => {
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      minaGroup.add(im);
+    });
 
-  // Masjid Al-Khayf (مسجد الخيف) with Full Pointed-Arch Colonnade & Courtyard
-  const khayfGroup = new THREE.Group();
-  khayfGroup.position.set(0, 0, -64);
-  minaGroup.add(khayfGroup);
+    // Masjid Al-Khayf (مسجد الخيف) set back in its own northern plaza at z = -78
+    const khayfGroup = new THREE.Group();
+    khayfGroup.position.set(0, 0, MASHAIR_SITE_COORDS.khayfZ);
+    minaGroup.add(khayfGroup);
 
-  const khayfPlinth = new THREE.Mesh(track(new THREE.BoxGeometry(56, 0.7, 40)), whiteMarbleMat);
-  khayfPlinth.position.set(0, 0.35, 4);
-  khayfPlinth.userData.noCameraOcclusion = true;
-  const khayfHall = new THREE.Mesh(track(new THREE.BoxGeometry(46, 9.5, 22)), stoneMat);
-  khayfHall.position.set(0, 5.2, -1);
-  const khayfWindows = new THREE.Mesh(track(new THREE.BoxGeometry(40, 4.2, 22.3)), mashrabiyaMat);
-  khayfWindows.position.set(0, 5.8, -1);
-  const khayfParapet = new THREE.Mesh(track(new THREE.BoxGeometry(47.4, 1.2, 23.4)), whiteMarbleMat);
-  khayfParapet.position.set(0, 10.2, -1);
-  const khayfPortal = new THREE.Mesh(track(new THREE.BoxGeometry(9.2, 11.4, 2.6)), whiteMarbleMat);
-  khayfPortal.position.set(0, 5.9, 10.6);
-  const khayfPortalTrim = new THREE.Mesh(track(new THREE.BoxGeometry(6.8, 8.2, 2.8)), goldMat);
-  khayfPortalTrim.position.set(0, 4.5, 10.65);
-  const khayfCourtyardCarpet = new THREE.Mesh(track(new THREE.BoxGeometry(38, 0.06, 11.5)), carpetMat);
-  khayfCourtyardCarpet.position.set(0, 0.72, 16.8);
-  khayfCourtyardCarpet.userData.noCameraOcclusion = true;
-  khayfGroup.add(
-    khayfPlinth,
-    khayfHall,
-    khayfWindows,
-    khayfParapet,
-    khayfPortal,
-    khayfPortalTrim,
-    khayfCourtyardCarpet
-  );
-  buildArcadeColonnade(khayfGroup, 7, 6.2, 8.8, 12.2, 1.4);
+    const khayfPlinth = new THREE.Mesh(track(new THREE.BoxGeometry(56, 0.7, 40)), whiteMarbleMat);
+    khayfPlinth.position.set(0, 0.35, 4);
+    khayfPlinth.userData.noCameraOcclusion = true;
+    const khayfHall = new THREE.Mesh(track(new THREE.BoxGeometry(46, 9.5, 22)), stoneMat);
+    khayfHall.position.set(0, 5.2, -1);
+    const khayfWindows = new THREE.Mesh(track(new THREE.BoxGeometry(40, 4.2, 22.3)), mashrabiyaMat);
+    khayfWindows.position.set(0, 5.8, -1);
+    const khayfParapet = new THREE.Mesh(track(new THREE.BoxGeometry(47.4, 1.2, 23.4)), whiteMarbleMat);
+    khayfParapet.position.set(0, 10.2, -1);
+    const khayfPortal = new THREE.Mesh(track(new THREE.BoxGeometry(9.2, 11.4, 2.6)), whiteMarbleMat);
+    khayfPortal.position.set(0, 5.9, 10.6);
+    const khayfPortalTrim = new THREE.Mesh(track(new THREE.BoxGeometry(6.8, 8.2, 2.8)), goldMat);
+    khayfPortalTrim.position.set(0, 4.5, 10.65);
+    const khayfCourtyardCarpet = new THREE.Mesh(track(new THREE.BoxGeometry(38, 0.06, 11.5)), carpetMat);
+    khayfCourtyardCarpet.position.set(0, 0.72, 16.8);
+    khayfCourtyardCarpet.userData.noCameraOcclusion = true;
+    khayfGroup.add(
+      khayfPlinth,
+      khayfHall,
+      khayfWindows,
+      khayfParapet,
+      khayfPortal,
+      khayfPortalTrim,
+      khayfCourtyardCarpet
+    );
+    buildArcadeColonnade(khayfGroup, 7, 6.2, 8.8, 12.2, 1.4);
 
-  const khayfDome = createSaudiRibbedDome(archCtx, 5.2, 5.6, { domeMat: greenDomeMat });
-  khayfDome.position.set(0, 10.6, -1);
-  khayfGroup.add(khayfDome);
-  [-13, 13].forEach((dx) => {
-    const subDome = createSaudiRibbedDome(archCtx, 3.0, 3.3, { domeMat });
-    subDome.position.set(dx, 10.6, -1);
-    khayfGroup.add(subDome);
-  });
-  [-21, 21].forEach((mx) => {
-    khayfGroup.add(buildMinaret(mx, 13, 'classic', 0.72));
-  });
-  const khayfSign = buildSignPost('مسجد الخيف — مِشعر منى', 'Masjid Al-Khayf • Mina Valley', '#065f46', 11, 3.4, 3.2);
-  khayfSign.position.set(-20.5, 0, 20.5);
-  khayfSign.rotation.y = 0.24;
-  khayfGroup.add(khayfSign);
+    const khayfDome = createSaudiRibbedDome(archCtx, 4.6, 5.0, { domeMat: greenDomeMat });
+    khayfDome.position.set(0, 10.6, -1);
+    khayfGroup.add(khayfDome);
+    [-13, 13].forEach((dx) => {
+      const subDome = createSaudiRibbedDome(archCtx, 2.7, 3.0, { domeMat });
+      subDome.position.set(dx, 10.6, -1);
+      khayfGroup.add(subDome);
+    });
+    [-21, 21].forEach((mx) => {
+      khayfGroup.add(buildMinaret(mx, 13, 'small', 0.62));
+    });
+    const khayfSign = buildSignPost('مسجد الخيف — مِشعر منى', 'Masjid Al-Khayf • Mina Valley', '#065f46', 11, 3.4, 3.2);
+    khayfSign.position.set(-22.5, 0, 22.0);
+    khayfSign.rotation.y = 0.24;
+    khayfGroup.add(khayfSign);
 
-  // Dedicated Mina Saudi Hady & Adahi Project Building (at x = 18, z = 16) — organized Islamic facility
-  const hadyGroup = new THREE.Group();
-  hadyGroup.position.set(18, 0, 16);
-  minaGroup.add(hadyGroup);
+    // Zone B: Dedicated Mina Saudi Hady & Adahi Project Complex in its own separated Eastern Valley (x = 220, z = 16)
+    const hadyGroup = new THREE.Group();
+    hadyGroup.position.set(MASHAIR_SITE_COORDS.hadyX, 0, MASHAIR_SITE_COORDS.hadyZ);
+    minaGroup.add(hadyGroup);
 
-  const hadyFloor = new THREE.Mesh(track(new THREE.BoxGeometry(18, 0.36, 16)), whiteMarbleMat);
-  hadyFloor.position.set(0, 0.18, 0.5);
-  hadyFloor.userData.noCameraOcclusion = true;
+    const hadyFloor = new THREE.Mesh(track(new THREE.BoxGeometry(18, 0.36, 16)), whiteMarbleMat);
+    hadyFloor.position.set(0, 0.18, 0.5);
+    hadyFloor.userData.noCameraOcclusion = true;
 
-  const hadyMainHall = new THREE.Mesh(track(new THREE.BoxGeometry(13.6, 6.2, 7.6)), stoneMat);
-  hadyMainHall.position.set(0, 3.45, -2.6);
-  const hadyWindows = new THREE.Mesh(track(new THREE.BoxGeometry(11.4, 2.4, 7.8)), mashrabiyaMat);
-  hadyWindows.position.set(0, 4.1, -2.6);
-  const hadyParapet = new THREE.Mesh(track(new THREE.BoxGeometry(14.4, 0.7, 8.4)), whiteMarbleMat);
-  hadyParapet.position.set(0, 6.85, -2.6);
-  const hadyEntranceFrame = new THREE.Mesh(track(new THREE.BoxGeometry(4.8, 5.4, 1.2)), whiteMarbleMat);
-  hadyEntranceFrame.position.set(0, 3.05, 1.45);
-  const hadyEntranceDoor = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 4.0, 1.35)), greenDomeMat);
-  hadyEntranceDoor.position.set(0, 2.35, 1.5);
-  const hadyEntranceArch = new THREE.Mesh(track(new THREE.BoxGeometry(3.6, 0.45, 1.45)), goldMat);
-  hadyEntranceArch.position.set(0, 4.5, 1.5);
+    const hadyMainHall = new THREE.Mesh(track(new THREE.BoxGeometry(13.6, 6.2, 7.6)), stoneMat);
+    hadyMainHall.position.set(0, 3.45, -2.6);
+    const hadyWindows = new THREE.Mesh(track(new THREE.BoxGeometry(11.4, 2.4, 7.8)), mashrabiyaMat);
+    hadyWindows.position.set(0, 4.1, -2.6);
+    const hadyParapet = new THREE.Mesh(track(new THREE.BoxGeometry(14.4, 0.7, 8.4)), whiteMarbleMat);
+    hadyParapet.position.set(0, 6.85, -2.6);
+    const hadyEntranceFrame = new THREE.Mesh(track(new THREE.BoxGeometry(4.8, 5.4, 1.2)), whiteMarbleMat);
+    hadyEntranceFrame.position.set(0, 3.05, 1.45);
+    const hadyEntranceDoor = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 4.0, 1.35)), greenDomeMat);
+    hadyEntranceDoor.position.set(0, 2.35, 1.5);
+    const hadyEntranceArch = new THREE.Mesh(track(new THREE.BoxGeometry(3.6, 0.45, 1.45)), goldMat);
+    hadyEntranceArch.position.set(0, 4.5, 1.5);
 
-  const hadyDome = createSaudiRibbedDome(archCtx, 2.5, 2.7, { domeMat: greenDomeMat });
-  hadyDome.position.set(0, 7.2, -2.6);
+    const hadyDome = createSaudiRibbedDome(archCtx, 2.5, 2.7, { domeMat: greenDomeMat });
+    hadyDome.position.set(0, 7.2, -2.6);
 
-  const hadyFasciaTex = track(
-    makeCanvasSignTexture(
+    const hadyFasciaTex = track(
+      makeCanvasSignTexture(
+        'مشروع المملكة للإفادة من الهدي والأضاحي',
+        'Saudi Project for Utilization of Hady & Adahi',
+        '#065f46',
+        '#fbbf24',
+        '#ffffff',
+        maxAniso
+      )
+    );
+    const hadyFasciaMat = track(
+      new THREE.MeshStandardMaterial({ map: hadyFasciaTex, roughness: 0.4, metalness: 0.08 })
+    );
+    const hadyFasciaBoard = new THREE.Mesh(track(new THREE.BoxGeometry(11.6, 2.1, 0.28)), hadyFasciaMat);
+    hadyFasciaBoard.position.set(0, 5.9, 1.6);
+
+    hadyGroup.add(
+      hadyFloor,
+      hadyMainHall,
+      hadyWindows,
+      hadyParapet,
+      hadyEntranceFrame,
+      hadyEntranceDoor,
+      hadyEntranceArch,
+      hadyDome,
+      hadyFasciaBoard
+    );
+
+    const hadyPillarGeo = track(new THREE.CylinderGeometry(0.24, 0.28, 4.8, 8));
+    const hadyPillarCoords: Array<[number, number]> = [
+      [-5.6, 2.8],
+      [-2.4, 2.8],
+      [2.4, 2.8],
+      [5.6, 2.8],
+    ];
+    const hadyPillarInst = track(new THREE.InstancedMesh(hadyPillarGeo, whiteMarbleMat, hadyPillarCoords.length));
+    hadyPillarCoords.forEach(([px, pz], idx) => {
+      _tDummy.position.set(px, 2.7, pz);
+      _tDummy.rotation.set(0, 0, 0);
+      _tDummy.scale.set(1, 1, 1);
+      _tDummy.updateMatrix();
+      hadyPillarInst.setMatrixAt(idx, _tDummy.matrix);
+    });
+    hadyPillarInst.instanceMatrix.needsUpdate = true;
+    hadyPillarInst.computeBoundingSphere();
+    hadyGroup.add(hadyPillarInst);
+    const hadyPorticoRoof = new THREE.Mesh(track(new THREE.BoxGeometry(12.8, 0.5, 2.8)), whiteMarbleMat);
+    hadyPorticoRoof.position.set(0, 5.2, 2.2);
+    hadyGroup.add(hadyPorticoRoof);
+
+    const hadySign = buildSignPost(
       'مشروع المملكة للإفادة من الهدي والأضاحي',
-      'Saudi Project for Utilization of Hady & Adahi',
+      'Hady & Adahi Center • Mina',
       '#065f46',
-      '#fbbf24',
-      '#ffffff',
-      maxAniso
-    )
-  );
-  const hadyFasciaMat = track(
-    new THREE.MeshStandardMaterial({ map: hadyFasciaTex, roughness: 0.4, metalness: 0.08 })
-  );
-  const hadyFasciaBoard = new THREE.Mesh(track(new THREE.BoxGeometry(11.6, 2.1, 0.28)), hadyFasciaMat);
-  hadyFasciaBoard.position.set(0, 5.9, 1.6);
+      10.4,
+      2.9,
+      2.8
+    );
+    hadySign.position.set(-13.8, 0, 7.2);
+    hadySign.rotation.y = 0.34;
+    hadyGroup.add(hadySign);
+    void woodFenceMat;
+    void woolWhiteMat;
 
-  hadyGroup.add(
-    hadyFloor,
-    hadyMainHall,
-    hadyWindows,
-    hadyParapet,
-    hadyEntranceFrame,
-    hadyEntranceDoor,
-    hadyEntranceArch,
-    hadyDome,
-    hadyFasciaBoard
-  );
+    // Zone C: Pilgrims' Barber Shop (محل حلاقة الحجاج - الحلق والتقصير) in Western Mina Valley (x = -220, z = -14)
+    const barberShopGroup = new THREE.Group();
+    barberShopGroup.position.set(MASHAIR_SITE_COORDS.halqX, 0.08, MASHAIR_SITE_COORDS.halqZ);
+    minaGroup.add(barberShopGroup);
+    minaBarberShopGroup = barberShopGroup;
 
-  const hadyPillarGeo = track(new THREE.CylinderGeometry(0.24, 0.28, 4.8, 8));
-  const hadyPillarCoords: Array<[number, number]> = [
-    [-5.6, 2.8],
-    [-2.4, 2.8],
-    [2.4, 2.8],
-    [5.6, 2.8],
-  ];
-  const hadyPillarInst = track(new THREE.InstancedMesh(hadyPillarGeo, whiteMarbleMat, hadyPillarCoords.length));
-  hadyPillarCoords.forEach(([px, pz], idx) => {
-    _tDummy.position.set(px, 2.7, pz);
-    _tDummy.rotation.set(0, 0, 0);
-    _tDummy.scale.set(1, 1, 1);
-    _tDummy.updateMatrix();
-    hadyPillarInst.setMatrixAt(idx, _tDummy.matrix);
-  });
-  hadyPillarInst.instanceMatrix.needsUpdate = true;
-  hadyPillarInst.computeBoundingSphere();
-  hadyGroup.add(hadyPillarInst);
-  const hadyPorticoRoof = new THREE.Mesh(track(new THREE.BoxGeometry(12.8, 0.5, 2.8)), whiteMarbleMat);
-  hadyPorticoRoof.position.set(0, 5.2, 2.2);
-  hadyGroup.add(hadyPorticoRoof);
+    const barberWallGroup = new THREE.Group();
+    const barberOverheadGroup = new THREE.Group();
+    barberShopGroup.add(barberWallGroup, barberOverheadGroup);
+    minaBarberOverheadGroup = barberOverheadGroup;
 
-  const hadySign = buildSignPost(
-    'مشروع المملكة للإفادة من الهدي والأضاحي',
-    'Hady & Adahi Center • Mina',
-    '#065f46',
-    10.4,
-    2.9,
-    2.8
-  );
-  hadySign.position.set(-10.8, 0, 5.2);
-  hadySign.rotation.y = 0.28;
-  hadyGroup.add(hadySign);
-  void woodFenceMat;
-  void woolWhiteMat;
+    const chromeMat = track(
+      new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.16, metalness: 0.9 })
+    );
+    const darkGreenMarbleMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x1a382c, roughness: 0.28, metalness: 0.12 })
+    );
+    const barberSignTex = track(createBarberShopSignTexture(maxAniso, 'hajj'));
+    const barberSignMat = track(
+      new THREE.MeshStandardMaterial({
+        map: barberSignTex,
+        emissive: new THREE.Color(0x0b4433),
+        emissiveMap: barberSignTex,
+        emissiveIntensity: 0.55,
+        roughness: 0.28,
+        metalness: 0.12,
+      })
+    );
+    const barberGlassMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xcbeafe,
+        roughness: 0.08,
+        metalness: 0.22,
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const barberMirrorMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.05,
+        metalness: 0.94,
+      })
+    );
+    const barberChairMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f3d2e,
+        roughness: 0.42,
+        metalness: 0.14,
+      })
+    );
+    const barberWoodMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x6b4a32,
+        roughness: 0.56,
+        metalness: 0.06,
+      })
+    );
+    const barberLedMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xfffbeb,
+        emissive: new THREE.Color(0xfef3c7),
+        emissiveIntensity: 1.25,
+        roughness: 0.15,
+      })
+    );
+    const barberPoleAccentMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: new THREE.Color(0x059669),
+        emissiveIntensity: 0.65,
+        roughness: 0.25,
+      })
+    );
 
-  // Dedicated Mina Halq & Taqsir Pavilion (at x = -18, z = -14) for Minor Tahallul
-  const halqGroup = new THREE.Group();
-  halqGroup.position.set(-18, 0, -14);
-  minaGroup.add(halqGroup);
+    const barberFloor = new THREE.Mesh(
+      track(new THREE.BoxGeometry(10.8, 0.06, 7.8)),
+      whiteMarbleMat
+    );
+    barberFloor.position.set(0, 0.03, 0);
+    barberFloor.userData.noCameraOcclusion = true;
+    const barberMat = new THREE.Mesh(
+      track(new THREE.BoxGeometry(3.2, 0.025, 1.5)),
+      darkGreenMarbleMat
+    );
+    barberMat.position.set(0, 0.065, 3.6);
+    barberMat.userData.noCameraOcclusion = true;
+    barberShopGroup.add(barberFloor, barberMat);
 
-  const halqBase = new THREE.Mesh(track(new THREE.CylinderGeometry(7.2, 7.6, 0.4, 8)), whiteMarbleMat);
-  halqBase.position.y = 0.2;
-  halqBase.userData.noCameraOcclusion = true;
-  const halqRoof = new THREE.Mesh(track(new THREE.ConeGeometry(7.6, 2.6, 8)), domeMat);
-  halqRoof.position.y = 6.2;
-  const halqRing = new THREE.Mesh(track(new THREE.TorusGeometry(6.8, 0.2, 8, 24)), goldMat);
-  halqRing.rotation.x = Math.PI / 2;
-  halqRing.position.y = 4.9;
-  halqGroup.add(halqBase, halqRoof, halqRing);
-  const halqPillarInst = track(new THREE.InstancedMesh(hadyPillarGeo, whiteMarbleMat, 6));
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    _tDummy.position.set(Math.cos(a) * 5.8, 2.8, Math.sin(a) * 5.8);
-    _tDummy.rotation.set(0, 0, 0);
-    _tDummy.scale.set(1, 1, 1);
-    _tDummy.updateMatrix();
-    halqPillarInst.setMatrixAt(i, _tDummy.matrix);
-  }
-  halqPillarInst.instanceMatrix.needsUpdate = true;
-  halqPillarInst.computeBoundingSphere();
-  halqGroup.add(halqPillarInst);
-  const halqSign = buildSignPost('منطقة الحلق والتقصير', 'Halq & Taqsir Pavilion • Tahallul', '#92400e', 8.2, 2.7, 3.0);
-  halqSign.position.set(10.5, 0, 4.2);
-  halqSign.rotation.y = -0.25;
-  halqGroup.add(halqSign);
+    const bBackWall = new THREE.Mesh(track(new THREE.BoxGeometry(11.0, 4.6, 0.45)), stoneMat);
+    bBackWall.position.set(0, 2.3, -3.9);
+    const bSideWallL = new THREE.Mesh(track(new THREE.BoxGeometry(0.45, 4.6, 8.2)), stoneMat);
+    bSideWallL.position.set(-5.35, 2.3, 0);
+    const bSideWallR = new THREE.Mesh(track(new THREE.BoxGeometry(0.45, 4.6, 8.2)), stoneMat);
+    bSideWallR.position.set(5.35, 2.3, 0);
 
-  // Mina Avenue Palm Trees & Street Lamps (widened clear of x=0 camera corridor)
-  buildPalmCluster(minaGroup, [
-    [-10.5, -34],
-    [10.5, -34],
-    [-10.5, 0],
-    [10.5, 0],
-    [-10.5, 36],
-    [10.5, 36],
-    [-22, 34],
-    [22, -34],
-  ]);
+    [-3.65, 3.65].forEach((fx) => {
+      const kneeWall = new THREE.Mesh(track(new THREE.BoxGeometry(3.4, 0.95, 0.36)), stoneMat);
+      kneeWall.position.set(fx, 0.475, 3.92);
+      const outerPilaster = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.62, 4.6, 0.56)),
+        whiteMarbleMat
+      );
+      outerPilaster.position.set(fx < 0 ? -5.25 : 5.25, 2.3, 3.95);
+      const doorJamb = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.42, 3.55, 0.52)),
+        whiteMarbleMat
+      );
+      doorJamb.position.set(fx < 0 ? -1.96 : 1.96, 1.775, 3.95);
 
-    const lampCoordsPlaceholder = true;
-    void lampCoordsPlaceholder;
-  const minaLampCoords: Array<[number, number]> = [
-    [-24, -22],
-    [24, -22],
-    [-24, 22],
-    [24, 22],
-    [-6.5, -34],
-    [6.5, 34],
-  ];
-  const minaLampPoleInst = track(new THREE.InstancedMesh(lampPoleGeo, darkMarbleMat, minaLampCoords.length));
-  const minaLampHeadInst = track(new THREE.InstancedMesh(lampHeadGeo, lampGlowMat, minaLampCoords.length));
-  minaLampCoords.forEach(([lx, lz], idx) => {
-    _tDummy.position.set(lx, 3.1, lz);
-    _tDummy.rotation.set(0, 0, 0);
-    _tDummy.scale.set(1, 1, 1);
-    _tDummy.updateMatrix();
-    minaLampPoleInst.setMatrixAt(idx, _tDummy.matrix);
-    _tDummy.position.set(lx, 6.4, lz);
-    _tDummy.updateMatrix();
-    minaLampHeadInst.setMatrixAt(idx, _tDummy.matrix);
-  });
-  [minaLampPoleInst, minaLampHeadInst].forEach((im) => {
-    im.instanceMatrix.needsUpdate = true;
-    im.computeBoundingSphere();
-    minaGroup.add(im);
-  });
-  minaWarmLight = new THREE.PointLight(0xfde68a, 1.5, 110, 1.2);
-  minaWarmLight.position.set(0, 14, -40);
-  minaGroup.add(minaWarmLight);
+      const glassPane = new THREE.Mesh(track(new THREE.BoxGeometry(2.9, 2.55, 0.08)), barberGlassMat);
+      glassPane.position.set(fx, 2.22, 3.92);
+      glassPane.userData.noCameraOcclusion = true;
 
-  // Full 360° Mountains framing Mina Valley (no open cut-off edges)
-  buildMountainRange(minaGroup, [
-    { x: -118, z: -85, rx: 48, rz: 50, h: 66 },
-    { x: -124, z: -20, rx: 52, rz: 54, h: 74 },
-    { x: -118, z: 45, rx: 48, rz: 52, h: 62 },
-    { x: -114, z: 108, rx: 52, rz: 50, h: 60 },
-    { x: 118, z: -85, rx: 48, rz: 50, h: 68 },
-    { x: 124, z: -15, rx: 54, rz: 56, h: 78 },
-    { x: 118, z: 50, rx: 48, rz: 50, h: 64 },
-    { x: 114, z: 110, rx: 50, rz: 48, h: 58 },
-    { x: -60, z: -122, rx: 58, rz: 44, h: 64 },
-    { x: 0, z: -128, rx: 66, rz: 46, h: 72 },
-    { x: 60, z: -122, rx: 58, rz: 44, h: 65 },
-    { x: -60, z: 134, rx: 58, rz: 46, h: 60 },
-    { x: 0, z: 140, rx: 64, rz: 48, h: 66 },
-    { x: 60, z: 134, rx: 58, rz: 46, h: 62 },
-  ]);
+      const glassTopFrame = new THREE.Mesh(track(new THREE.BoxGeometry(3.3, 0.14, 0.24)), bronzeMat);
+      glassTopFrame.position.set(fx, 3.52, 3.92);
 
-  const minaCrowdSeeds: MashairCrowdSeed[] = [];
-  for (let i = 0; i < 48; i++) {
-    const lane = i % 3 === 0 ? -28 : i % 3 === 1 ? 0 : 28;
-    const zPos = -38 + ((i * 7.3) % 86);
-    minaCrowdSeeds.push({
-      x: lane + ((i % 2 === 0 ? 1 : -1) * (1.2 + (i % 3) * 0.8)),
-      y: 0.08,
-      z: zPos,
-      yaw: i % 2 === 0 ? 0 : Math.PI,
-      isFemale: i % 3 === 2,
-      phase: i * 0.7,
-      walkRadius: i % 4 === 0 ? 1.8 : 0,
-      speed: 0.32,
+      barberWallGroup.add(kneeWall, outerPilaster, doorJamb, glassTopFrame);
+      barberShopGroup.add(glassPane);
     });
-  }
-  [-13, -9.5, -6, 6, 9.5, 13].forEach((kx, idx) => {
-    minaCrowdSeeds.push({
-      x: kx,
-      y: 0.75,
-      z: idx % 2 === 0 ? -48.5 : -45.5,
-      yaw: Math.PI,
-      isFemale: false,
-      praying: true,
-      phase: idx * 0.08,
+
+    const bFascia = new THREE.Mesh(track(new THREE.BoxGeometry(11.1, 1.28, 0.52)), stoneMat);
+    bFascia.position.set(0, 4.18, 3.95);
+    const bCornice = new THREE.Mesh(track(new THREE.BoxGeometry(11.4, 0.24, 8.55)), goldMat);
+    bCornice.position.set(0, 4.74, 0);
+    const bSignBoard = new THREE.Mesh(track(new THREE.BoxGeometry(7.6, 1.22, 0.16)), barberSignMat);
+    bSignBoard.position.set(0, 4.14, 4.24);
+    const bSignFrame = new THREE.Mesh(track(new THREE.BoxGeometry(7.82, 1.38, 0.1)), goldMat);
+    bSignFrame.position.set(0, 4.14, 4.18);
+
+    [-1.72, 1.72].forEach((dx) => {
+      const doorLeaf = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 3.15, 0.95)), barberGlassMat);
+      doorLeaf.position.set(dx, 1.62, 3.48);
+      doorLeaf.userData.noCameraOcclusion = true;
+      const doorEdge = new THREE.Mesh(track(new THREE.BoxGeometry(0.12, 3.15, 0.1)), goldMat);
+      doorEdge.position.set(dx, 1.62, 3.02);
+      doorEdge.userData.noCameraOcclusion = true;
+      barberShopGroup.add(doorLeaf, doorEdge);
     });
-  });
-  minaCrowd = createStaticOrGentleCrowd(minaGroup, minaCrowdSeeds, true);
+
+    [-2.22, 2.22].forEach((px) => {
+      const poleMount = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 12)),
+        goldMat
+      );
+      poleMount.position.set(px, 1.25, 4.26);
+      const poleCore = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.1, 0.1, 0.86, 12)),
+        barberLedMat
+      );
+      poleCore.position.set(px, 1.75, 4.26);
+      const poleBand1 = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.11, 0.11, 0.22, 12)),
+        barberPoleAccentMat
+      );
+      poleBand1.position.set(px, 1.56, 4.26);
+      const poleBand2 = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.11, 0.11, 0.22, 12)),
+        barberPoleAccentMat
+      );
+      poleBand2.position.set(px, 1.94, 4.26);
+      const poleCap = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 12)),
+        goldMat
+      );
+      poleCap.position.set(px, 2.25, 4.26);
+      barberWallGroup.add(poleMount, poleCore, poleBand1, poleBand2, poleCap);
+    });
+
+    barberWallGroup.add(bBackWall, bSideWallL, bSideWallR, bFascia, bCornice, bSignBoard, bSignFrame);
+
+    const bRoofSlab = new THREE.Mesh(track(new THREE.BoxGeometry(11.3, 0.36, 8.45)), stoneMat);
+    bRoofSlab.position.set(0, 4.92, 0);
+    const bParapet = new THREE.Mesh(track(new THREE.BoxGeometry(11.1, 0.65, 8.25)), stoneMat);
+    bParapet.position.set(0, 5.38, 0);
+    const bCeilPanel = new THREE.Mesh(track(new THREE.BoxGeometry(6.8, 0.08, 4.8)), barberLedMat);
+    bCeilPanel.position.set(0, 4.7, -0.3);
+    barberOverheadGroup.add(bRoofSlab, bParapet, bCeilPanel);
+
+    const bWoodPanel = new THREE.Mesh(track(new THREE.BoxGeometry(9.8, 3.2, 0.14)), barberWoodMat);
+    bWoodPanel.position.set(0, 1.66, -3.62);
+    const bCounter = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.96, 0.72)), whiteMarbleMat);
+    bCounter.position.set(0, 0.52, -3.15);
+    const bCounterTop = new THREE.Mesh(track(new THREE.BoxGeometry(3.3, 0.08, 0.8)), darkGreenMarbleMat);
+    bCounterTop.position.set(0, 1.02, -3.15);
+    barberShopGroup.add(bWoodPanel, bCounter, bCounterTop);
+
+    const addBarberStation = (sx: number, sz: number, rotY: number) => {
+      const st = new THREE.Group();
+      st.position.set(sx, 0.06, sz);
+      st.rotation.y = rotY;
+
+      const mHalo = new THREE.Mesh(track(new THREE.BoxGeometry(1.56, 1.88, 0.08)), barberLedMat);
+      mHalo.position.set(0, 1.82, -1.05);
+      const mGlass = new THREE.Mesh(track(new THREE.BoxGeometry(1.36, 1.66, 0.1)), barberMirrorMat);
+      mGlass.position.set(0, 1.82, -1.03);
+      const shelf = new THREE.Mesh(track(new THREE.BoxGeometry(1.5, 0.09, 0.42)), barberWoodMat);
+      shelf.position.set(0, 0.86, -0.84);
+
+      const cBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.38, 0.42, 0.08, 16)), chromeMat);
+      cBase.position.set(0, 0.04, 0);
+      const cStem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.1, 0.42, 12)), chromeMat);
+      cStem.position.set(0, 0.28, 0);
+      const cSeat = new THREE.Mesh(track(new THREE.BoxGeometry(0.68, 0.16, 0.64)), barberChairMat);
+      cSeat.position.set(0, 0.54, 0.04);
+      const cBack = new THREE.Mesh(track(new THREE.BoxGeometry(0.64, 0.72, 0.15)), barberChairMat);
+      cBack.position.set(0, 0.92, -0.24);
+      const cHeadrest = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.2, 0.12)), barberChairMat);
+      cHeadrest.position.set(0, 1.38, -0.26);
+      const cFoot = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 0.06, 0.28)), chromeMat);
+      cFoot.position.set(0, 0.18, 0.48);
+
+      st.add(mHalo, mGlass, shelf, cBase, cStem, cSeat, cBack, cHeadrest, cFoot);
+      barberShopGroup.add(st);
+    };
+    addBarberStation(-3.9, -0.3, Math.PI / 2);
+    addBarberStation(3.9, -0.3, -Math.PI / 2);
+    addBarberStation(-3.2, -2.55, 0);
+
+    const barberSpecs = [
+      { bx: -2.65, bz: -1.15, yaw: 0.65, skinHex: 0xc68e6b, hairHex: 0x1b1512, shirtHex: 0xf8fafc, pantsHex: 0x1e293b, apronHex: 0x0f5132, facialHair: 'light_beard' as const },
+      { bx: 2.65, bz: -1.15, yaw: -0.65, skinHex: 0xd8a378, hairHex: 0x241a14, shirtHex: 0xf1f5f9, pantsHex: 0x1e293b, apronHex: 0x0f5132, facialHair: 'mustache' as const },
+    ];
+    minaBarberRigs.length = 0;
+    barberSpecs.forEach((b, bIdx) => {
+      const bRig = createHeroCharacterRig(track, charTextures, emissiveGoldMat, {
+        showIndicators: false,
+        skinHex: b.skinHex,
+        hairHex: b.hairHex,
+        shirtHex: b.shirtHex,
+        pantsHex: b.pantsHex,
+        shoeHex: 0x111827,
+        apronHex: b.apronHex,
+        showApron: true,
+        shadowGeo: crowdGeos.cShadowGeo,
+        shadowMat: contactShadowMat,
+      });
+      bRig.setAppearance('man', false, false, true, {
+        barefoot: false,
+        maleOutfit: 'shirt_trousers',
+        maleHeadgear: 'none',
+        facialHair: b.facialHair,
+        showApron: true,
+      });
+      bRig.root.visible = true;
+      bRig.root.position.set(b.bx, 0.06, b.bz);
+      bRig.root.rotation.y = b.yaw;
+      barberShopGroup.add(bRig.root);
+      minaBarberRigs.push({ rig: bRig, phaseOffset: bIdx * 1.8 });
+    });
+
+    const barberInteriorLight = new THREE.PointLight(0xfff1d6, 2.8, 22, 1.25);
+    barberInteriorLight.position.set(MASHAIR_SITE_COORDS.halqX, 3.98, MASHAIR_SITE_COORDS.halqZ - 0.5);
+    minaGroup.add(barberInteriorLight);
+    minaBarberInteriorLight = barberInteriorLight;
+
+    // Mina Avenue Palm Trees & Street Lamps (strictly outside walking avenues |dx| >= 8.2)
+    buildPalmCluster(minaGroup, [
+      [-11.5, -36],
+      [11.5, -36],
+      [-11.5, 0],
+      [11.5, 0],
+      [-11.5, 36],
+      [11.5, 36],
+      [-23.5, 34],
+      [23.5, -34],
+      [MASHAIR_SITE_COORDS.hadyX - 11.5, 30],
+      [MASHAIR_SITE_COORDS.hadyX + 11.5, 30],
+      [MASHAIR_SITE_COORDS.halqX - 11.5, 2],
+      [MASHAIR_SITE_COORDS.halqX + 11.5, 2],
+    ]);
+
+    const minaLampCoords: Array<[number, number]> = [
+      [-24, -22],
+      [24, -22],
+      [-24, 22],
+      [24, 22],
+      [-8.0, -34],
+      [8.0, 34],
+      [MASHAIR_SITE_COORDS.hadyX - 7.8, 28],
+      [MASHAIR_SITE_COORDS.hadyX + 7.8, 28],
+      [MASHAIR_SITE_COORDS.halqX - 7.8, 4],
+      [MASHAIR_SITE_COORDS.halqX + 7.8, 4],
+    ];
+    const minaLampPoleInst = track(new THREE.InstancedMesh(lampPoleGeo, darkMarbleMat, minaLampCoords.length));
+    const minaLampHeadInst = track(new THREE.InstancedMesh(lampHeadGeo, lampGlowMat, minaLampCoords.length));
+    minaLampCoords.forEach(([lx, lz], idx) => {
+      _tDummy.position.set(lx, 3.1, lz);
+      _tDummy.rotation.set(0, 0, 0);
+      _tDummy.scale.set(1, 1, 1);
+      _tDummy.updateMatrix();
+      minaLampPoleInst.setMatrixAt(idx, _tDummy.matrix);
+      _tDummy.position.set(lx, 6.4, lz);
+      _tDummy.updateMatrix();
+      minaLampHeadInst.setMatrixAt(idx, _tDummy.matrix);
+    });
+    [minaLampPoleInst, minaLampHeadInst].forEach((im) => {
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      minaGroup.add(im);
+    });
+    minaWarmLight = new THREE.PointLight(0xfde68a, 1.5, 140, 1.1);
+    minaWarmLight.position.set(0, 14, -46);
+    minaGroup.add(minaWarmLight);
+
+    // Mountain Ridges dividing Central Mina Valley, East Hady Valley (x=220), and West Halq Valley (x=-220)
+    buildMountainRange(minaGroup, [
+      // Central Mina perimeter + East/West visual divider spurs at x = ±108
+      { x: -108, z: -85, rx: 46, rz: 54, h: 74 },
+      { x: -108, z: -20, rx: 48, rz: 58, h: 82 },
+      { x: -108, z: 45, rx: 46, rz: 56, h: 76 },
+      { x: -108, z: 108, rx: 48, rz: 52, h: 66 },
+      { x: 108, z: -85, rx: 46, rz: 54, h: 74 },
+      { x: 108, z: -15, rx: 48, rz: 58, h: 84 },
+      { x: 108, z: 50, rx: 46, rz: 56, h: 76 },
+      { x: 108, z: 110, rx: 48, rz: 52, h: 66 },
+      { x: -58, z: -136, rx: 58, rz: 44, h: 68 },
+      { x: 0, z: -142, rx: 66, rz: 46, h: 74 },
+      { x: 58, z: -136, rx: 58, rz: 44, h: 68 },
+      { x: -58, z: 136, rx: 58, rz: 46, h: 62 },
+      { x: 0, z: 142, rx: 64, rz: 48, h: 68 },
+      { x: 58, z: 136, rx: 58, rz: 46, h: 62 },
+      // East Hady Valley framing mountains
+      { x: 220, z: -72, rx: 64, rz: 48, h: 72 },
+      { x: 295, z: -28, rx: 52, rz: 58, h: 74 },
+      { x: 300, z: 42, rx: 52, rz: 58, h: 70 },
+      { x: 220, z: 115, rx: 68, rz: 48, h: 64 },
+      // West Halq Valley framing mountains
+      { x: -220, z: -96, rx: 64, rz: 48, h: 72 },
+      { x: -298, z: -42, rx: 52, rz: 58, h: 74 },
+      { x: -296, z: 28, rx: 52, rz: 58, h: 70 },
+      { x: -220, z: 96, rx: 66, rz: 48, h: 64 },
+    ]);
+
+    const minaCrowdSeeds: MashairCrowdSeed[] = [];
+    // Calm pilgrims on side avenues (strictly outside x=0 central avenue & no repetitive circular walking loops)
+    for (let i = 0; i < 40; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const lane = i % 4 < 2 ? side * 28 : side * 12.5;
+      const zPos = -34 + ((i * 7.8) % 80);
+      if (Math.abs(lane) < 6.0) continue;
+      minaCrowdSeeds.push({
+        x: lane + side * (0.8 + (i % 3) * 0.65),
+        y: 0.08,
+        z: zPos,
+        yaw: i % 3 === 0 ? Math.PI : 0,
+        isFemale: i % 3 === 2,
+        phase: i * 0.7,
+        walkRadius: 0,
+      });
+    }
+    // Independent barefoot worshippers inside Masjid Al-Khayf courtyard carpet (each praying at their own pace & phase)
+    let minaPrayIdx = 0;
+    [-13, -9.5, -6, 6, 9.5, 13].forEach((kx) => {
+      const idx1 = minaPrayIdx++;
+      minaCrowdSeeds.push({
+        x: kx,
+        y: 0.75,
+        z: -62.8,
+        yaw: Math.PI,
+        isFemale: false,
+        praying: true,
+        onCarpet: true,
+        phase: (idx1 * 0.37 + 0.11) % 1,
+        speed: 0.84 + ((idx1 * 5) % 5) * 0.08,
+      });
+      const idx2 = minaPrayIdx++;
+      minaCrowdSeeds.push({
+        x: kx,
+        y: 0.75,
+        z: -59.5,
+        yaw: Math.PI,
+        isFemale: false,
+        praying: true,
+        onCarpet: true,
+        phase: (idx2 * 0.37 + 0.11) % 1,
+        speed: 0.84 + ((idx2 * 5) % 5) * 0.08,
+      });
+    });
+    minaCrowd = createStaticOrGentleCrowd(minaGroup, minaCrowdSeeds, true);
   }; // end buildMinaSite
 
   // =========================================================================
@@ -2482,12 +2828,12 @@ export function buildHajjMashairScenes(
     arafatGroup.add(im);
   });
 
-  // Arafat Neem Trees & Palm Oasis
+  // Arafat Neem Trees & Palm Oasis (kept clear of hero Wuquf walk path & camera corridor)
   const treeCoords: Array<[number, number]> = [
-    [-22, 34],
-    [-10, 44],
-    [8, 48],
-    [32, 36],
+    [-26, 36],
+    [-18, 50],
+    [16, 52],
+    [34, 36],
     [46, 18],
     [-34, -22],
     [-16, -38],
@@ -2572,7 +2918,8 @@ export function buildHajjMashairScenes(
     const rad = 33 + (i % 4) * 6.5;
     const cx = 14 + Math.cos(angle) * rad;
     const cz = -14 + Math.sin(angle) * rad;
-    if (Math.hypot(cx - -4, cz - 28) < 4.5) continue;
+    // Keep hero's walk path (-14,36)->(-5,30) and foreground camera corridor clear
+    if (cx >= -19 && cx <= 5 && cz >= 22 && cz <= 44) continue;
     arafatCrowdSeeds.push({
       x: cx,
       y: 0,
@@ -2580,7 +2927,7 @@ export function buildHajjMashairScenes(
       yaw: Math.atan2(-76 - cx, 6 - cz),
       isFemale: i % 3 === 1,
       raisingHands: true,
-      phase: i * 0.45,
+      phase: (i * 0.37) % 1,
     });
   }
   arafatCrowd = createStaticOrGentleCrowd(arafatGroup, arafatCrowdSeeds);
@@ -2595,9 +2942,9 @@ export function buildHajjMashairScenes(
   muzFloor.userData.noCameraOcclusion = true;
   muzdalifahGroup.add(muzFloor);
 
-  // Masjid Al-Mash'ar Al-Haram (مسجد المشعر الحرام) with Full Pointed-Arch Colonnade
+  // Masjid Al-Mash'ar Al-Haram (مسجد المشعر الحرام) set cleanly behind spacious prayer mat courtyard
   const masharHaramGroup = new THREE.Group();
-  masharHaramGroup.position.set(0, 0, -38);
+  masharHaramGroup.position.set(0, 0, -46);
   muzdalifahGroup.add(masharHaramGroup);
 
   const mhPlinth = new THREE.Mesh(track(new THREE.BoxGeometry(56, 0.7, 34)), whiteMarbleMat);
@@ -2742,21 +3089,45 @@ export function buildHajjMashairScenes(
   ]);
 
   const muzCrowdSeeds: MashairCrowdSeed[] = [];
-  for (let i = 0; i < 36; i++) {
-    const cx = -24 + ((i * 9.7) % 48);
-    const cz = -12 + Math.floor(i / 6) * 7.5;
-    if (Math.hypot(cx - 0, cz - 14) < 6) continue;
-    muzCrowdSeeds.push({
-      x: cx,
-      y: 0,
-      z: cz,
-      yaw: Math.PI,
-      isFemale: i % 3 === 0,
-      praying: i % 4 !== 0,
-      raisingHands: i % 4 === 0,
-      phase: i * 0.6,
-    });
+  // Individual barefoot worshippers atop Muzdalifah prayer carpets, each praying independently (like Maqam Ibrahim)
+  let muzPrayIdx = 0;
+  const muzRowZs = [-12, -3, 6];
+  const muzColXs = [-14.2, -11.8, -7.7, -5.3, -1.2, 1.2, 5.3, 7.7, 11.8, 14.2];
+  for (let r = 0; r < muzRowZs.length; r++) {
+    const cz = muzRowZs[r];
+    for (let c = 0; c < muzColXs.length; c++) {
+      const cx = muzColXs[c];
+      // Reserve center mat (0, 6) for the Hero pilgrim
+      if (cz === 6 && Math.abs(cx) < 2.2) continue;
+      const pIdx = muzPrayIdx++;
+      muzCrowdSeeds.push({
+        x: cx,
+        y: 0.055,
+        z: cz,
+        yaw: Math.PI,
+        isFemale: false,
+        praying: true,
+        onCarpet: true,
+        phase: (pIdx * 0.37 + 0.17) % 1,
+        speed: 0.84 + ((pIdx * 7) % 5) * 0.08,
+      });
+    }
   }
+  // Ordered side row of women worshippers each praying independently behind/west
+  [-14.2, -11.8, -7.7, -5.3].forEach((fx) => {
+    const pIdx = muzPrayIdx++;
+    muzCrowdSeeds.push({
+      x: fx,
+      y: 0.055,
+      z: 14.5,
+      yaw: Math.PI,
+      isFemale: true,
+      praying: true,
+      onCarpet: true,
+      phase: (pIdx * 0.37 + 0.17) % 1,
+      speed: 0.84 + ((pIdx * 7) % 5) * 0.08,
+    });
+  });
   muzCrowd = createStaticOrGentleCrowd(muzdalifahGroup, muzCrowdSeeds);
   }; // end buildMuzdalifahSite
 
@@ -3047,6 +3418,15 @@ export function buildHajjMashairScenes(
       const cx = Math.cos(ang) * rx;
       const cz = cfg.z + Math.sin(ang) * rz;
       if (Math.hypot(cx - 0, cz - (cfg.z + 11.8)) < 4.2) continue;
+      if (
+        (cfg.id === 'sughra' || cfg.id === 'wusta') &&
+        Math.hypot(cx - 15.8, cz - (cfg.z - 3.5)) < 4.8
+      ) {
+        continue;
+      }
+      if (cfg.id === 'aqabah' && cx < -4 && cz <= -34 && cz >= -54) {
+        continue;
+      }
       jamaratCrowdSeeds.push({
         x: cx,
         y: 0,
@@ -3120,6 +3500,10 @@ export function buildHajjMashairScenes(
     siteBuilt[siteKey] = false;
     if (siteKey === 'mina') {
       minaWarmLight = null;
+      minaBarberShopGroup = null;
+      minaBarberOverheadGroup = null;
+      minaBarberInteriorLight = null;
+      minaBarberRigs.length = 0;
       minaCrowd = null;
     } else if (siteKey === 'arafat') {
       arafatCrowd = null;
@@ -3209,17 +3593,40 @@ export function buildHajjMashairScenes(
     z: number
   ): number => {
     if (site === 'mina') {
-      if (Math.abs(x) <= 19.0 && z >= -52.95 && z <= -41.45) return 0.75; // Masjid Al-Khayf courtyard carpet
-      if (Math.abs(x) <= 28.0 && z >= -80.0 && z <= -40.0) return 0.70; // Masjid Al-Khayf marble plinth
-      if (x >= 9.0 && x <= 27.0 && z >= 8.5 && z <= 24.5) return 0.36; // Hady & Adahi terrace
-      if (Math.hypot(x + 18, z + 14) <= 7.6) return 0.40; // Halq & Taqsir pavilion plinth
+      const khayfCarpetZ = MASHAIR_SITE_COORDS.khayfZ + 16.8;
+      if (Math.abs(x) <= 19.0 && Math.abs(z - khayfCarpetZ) <= 5.75) return 0.75; // Masjid Al-Khayf courtyard carpet
+      if (Math.abs(x) <= 28.0 && z >= MASHAIR_SITE_COORDS.khayfZ - 16.0 && z <= MASHAIR_SITE_COORDS.khayfZ + 24.0) return 0.70; // Masjid Al-Khayf marble plinth
+      if (
+        x >= MASHAIR_SITE_COORDS.hadyX - 9.0 &&
+        x <= MASHAIR_SITE_COORDS.hadyX + 9.0 &&
+        z >= MASHAIR_SITE_COORDS.hadyZ - 7.5 &&
+        z <= MASHAIR_SITE_COORDS.hadyZ + 8.5
+      ) {
+        return 0.36; // Hady & Adahi terrace
+      }
+      if (Math.abs(x - MASHAIR_SITE_COORDS.halqX) <= 5.4) {
+        const relZ = z - MASHAIR_SITE_COORDS.halqZ;
+        if (relZ >= -3.9 && relZ <= 3.9) {
+          return 0.14; // Barber shop interior marble floor (0.08 road base + 0.06 slab)
+        }
+        if (relZ > 3.9 && relZ <= 4.5) {
+          return THREE.MathUtils.lerp(0.14, 0.08, (relZ - 3.9) / 0.6); // Entrance threshold ramp
+        }
+      }
       const onVertRoad =
-        (Math.abs(x + 28) <= 4.75 || Math.abs(x) <= 4.75 || Math.abs(x - 28) <= 4.75) &&
-        Math.abs(z) <= 115;
+        (Math.abs(x + 28) <= 5.0 || Math.abs(x) <= 5.0 || Math.abs(x - 28) <= 5.0) &&
+        z >= -56 &&
+        z <= 96;
       const onCrossRoad =
-        (Math.abs(z + 45) <= 3.75 || Math.abs(z) <= 3.75 || Math.abs(z - 45) <= 3.75) &&
-        Math.abs(x) <= 100;
-      if (onVertRoad || onCrossRoad) return 0.08;
+        (Math.abs(z + 38) <= 3.75 || Math.abs(z) <= 3.75 || Math.abs(z - 45) <= 3.75) &&
+        Math.abs(x) <= 78;
+      const onHadyRoad =
+        Math.abs(x - MASHAIR_SITE_COORDS.hadyX) <= 5.5 && z >= -4 && z <= 72;
+      const onHalqRoad =
+        Math.abs(x - MASHAIR_SITE_COORDS.halqX) <= 5.5 &&
+        z >= MASHAIR_SITE_COORDS.halqZ + 3.9 &&
+        z <= 48;
+      if (onVertRoad || onCrossRoad || onHadyRoad || onHalqRoad) return 0.08;
       return 0.0;
     }
     if (site === 'muzdalifah') {
@@ -3236,15 +3643,19 @@ export function buildHajjMashairScenes(
 
   const _mashairHeroAppearanceOpts: {
     barefoot: boolean;
+    footwear?: FootwearStyle;
     maleOutfit: 'ihram' | 'thobe' | 'shirt_trousers' | 'tshirt_jeans' | 'formal_suit' | 'tracksuit';
     maleHeadgear: 'none' | 'taqiyah' | 'shemagh';
     facialHair: 'full_beard' | 'light_beard' | 'mustache' | 'none';
+    hairStyle?: HeroHairStyle;
     femaleStyle?: 'abaya_hijab' | 'abaya_niqab' | 'female_ihram' | 'female_ihram_niqab';
   } = {
     barefoot: false,
+    footwear: undefined,
     maleOutfit: 'ihram',
     maleHeadgear: 'none',
     facialHair: 'full_beard',
+    hairStyle: undefined,
     femaleStyle: undefined,
   };
 
@@ -3282,6 +3693,8 @@ export function buildHajjMashairScenes(
 
     heroRig.halo.visible = false;
 
+    _mashairHeroAppearanceOpts.barefoot = cfg.barefoot ?? false;
+    _mashairHeroAppearanceOpts.footwear = cfg.footwear;
     _mashairHeroAppearanceOpts.maleOutfit = cfg.wearingRegularClothes
       ? (cfg.maleOutfit ?? 'thobe')
       : 'ihram';
@@ -3289,6 +3702,10 @@ export function buildHajjMashairScenes(
       ? (cfg.maleHeadgear ?? 'taqiyah')
       : 'none';
     _mashairHeroAppearanceOpts.facialHair = cfg.facialHair ?? 'full_beard';
+    _mashairHeroAppearanceOpts.hairStyle =
+      cfg.characterType !== 'woman' && cfg.characterType !== 'child_f'
+        ? cfg.hairStyle
+        : 'long';
     _mashairHeroAppearanceOpts.femaleStyle = cfg.femaleStyle;
 
     heroRig.setAppearance(
@@ -3365,6 +3782,10 @@ export function buildHajjMashairScenes(
     activeSite: MashairOutsideId
   ) => {
     const effectivePreset = activeSite === 'muzdalifah' && preset === 'day' ? 'night' : preset;
+    currentLightingPreset = effectivePreset;
+    if (minaBarberInteriorLight) {
+      minaBarberInteriorLight.intensity = effectivePreset === 'day' ? 2.6 : 3.2;
+    }
     if (effectivePreset === 'day') {
       _mashairSkyColor.setHex(0xdbeafe);
       scene.background = _mashairSkyColor;
@@ -3379,6 +3800,7 @@ export function buildHajjMashairScenes(
       sunLight.position.set(110, 145, 90);
       fillLight.color.setHex(0xbae6fd);
       fillLight.intensity = 0.65;
+      fillLight.position.set(-90, 75, -110);
       lampGlowMat.emissiveIntensity = 0.35;
       tentMat.emissiveIntensity = 0.03;
       if (minaWarmLight) minaWarmLight.intensity = 0.4;
@@ -3400,6 +3822,7 @@ export function buildHajjMashairScenes(
       sunLight.position.set(-140, 42, 65);
       fillLight.color.setHex(0x818cf8);
       fillLight.intensity = 0.58;
+      fillLight.position.set(-90, 75, -110);
       lampGlowMat.emissiveIntensity = 1.15;
       tentMat.emissiveIntensity = 0.14;
       if (minaWarmLight) minaWarmLight.intensity = 1.6;
@@ -3408,23 +3831,24 @@ export function buildHajjMashairScenes(
       moonGroup.visible = false;
       sunOrb.visible = true;
     } else {
-      _mashairSkyColor.setHex(0x070e1d);
+      _mashairSkyColor.setHex(0x0d1b33);
       scene.background = _mashairSkyColor;
-      scene.fog = new THREE.FogExp2(0x070e1d, 0.0015);
-      ambientLight.color.setHex(0x334155);
-      ambientLight.intensity = 0.45;
-      hemiLight.color.setHex(0x334155);
-      hemiLight.groundColor.setHex(0x1e293b);
-      hemiLight.intensity = 0.96;
-      sunLight.color.setHex(0x93c5fd);
-      sunLight.intensity = 0.92;
+      scene.fog = new THREE.FogExp2(0x0d1b33, 0.0012);
+      ambientLight.color.setHex(0xb8c7dc);
+      ambientLight.intensity = 0.94;
+      hemiLight.color.setHex(0xcbe0f8);
+      hemiLight.groundColor.setHex(0x7c7265);
+      hemiLight.intensity = 1.42;
+      sunLight.color.setHex(0xdbeafe);
+      sunLight.intensity = 1.38;
       sunLight.position.set(-70, 125, -60);
-      fillLight.color.setHex(0xfde68a);
-      fillLight.intensity = 0.72;
-      lampGlowMat.emissiveIntensity = 1.65;
-      tentMat.emissiveIntensity = 0.24;
-      if (minaWarmLight) minaWarmLight.intensity = 3.2;
-      if (mhLight) mhLight.intensity = 3.4;
+      fillLight.color.setHex(0xfef3c7);
+      fillLight.intensity = 1.48;
+      fillLight.position.set(85, 85, 115);
+      lampGlowMat.emissiveIntensity = 1.75;
+      tentMat.emissiveIntensity = 0.28;
+      if (minaWarmLight) minaWarmLight.intensity = 3.8;
+      if (mhLight) mhLight.intensity = 4.6;
       starField.visible = true;
       moonGroup.visible = true;
       sunOrb.visible = false;
@@ -3487,7 +3911,7 @@ export function buildHajjMashairScenes(
   const _occDistScales = [1.0, 0.72];
 
   const isMashairCameraZoneUnsafe = (site: MashairOutsideId, pt: THREE.Vector3): boolean => {
-    if (site === 'mina' && pt.z < -47.2) {
+    if (site === 'mina' && Math.abs(pt.x) < 36 && pt.z < MASHAIR_SITE_COORDS.khayfZ + 16.5) {
       // Never allow camera behind Masjid Al-Khayf arcade, lattice windows, or golden portal wall
       return true;
     }
@@ -3718,7 +4142,9 @@ export function buildHajjMashairScenes(
     speed: number,
     cameraPos?: THREE.Vector3,
     qualityState?: AdaptiveQualityState,
-    frustum?: THREE.Frustum
+    frustum?: THREE.Frustum,
+    ritualKind?: string,
+    isOverheadView?: boolean
   ) => {
     if (!currentSite) return;
 
@@ -3776,12 +4202,34 @@ export function buildHajjMashairScenes(
     _mashairHeroAnimInput.facialHair = currentHeroCfg.facialHair ?? 'full_beard';
     heroRig.updateAnimation(_mashairHeroAnimInput, elapsed, false);
 
+    const q = qualityState ?? DEFAULT_QUALITY_STATE;
+    if (currentSite === 'mina' && minaBarberShopGroup) {
+      const isHalqStage = ritualKind === 'halq_tahallul_asghar';
+      if (minaBarberOverheadGroup) {
+        minaBarberOverheadGroup.visible = !(Boolean(isOverheadView) && isHalqStage);
+      }
+      if (minaBarberInteriorLight) {
+        minaBarberInteriorLight.visible =
+          q.tier < 2 &&
+          minaBarberInteriorLight.intensity > 0.01 &&
+          (currentLightingPreset !== 'day' || isHalqStage);
+      }
+      for (let b = 0; b < minaBarberRigs.length; b++) {
+        const barber = minaBarberRigs[b];
+        _barberAnimInput.facialHair = b === 0 ? 'light_beard' : 'mustache';
+        barber.rig.updateAnimation(
+          _barberAnimInput,
+          elapsed + barber.phaseOffset,
+          Boolean(isOverheadView)
+        );
+      }
+    }
+
     if (currentSite === 'muzdalifah' && pebbleRing?.visible) {
       const pulse = 1 + Math.sin(elapsed * 3.5) * 0.08;
       pebbleRing.scale.set(pulse, pulse, 1);
     }
 
-    const q = qualityState ?? DEFAULT_QUALITY_STATE;
     const cx = cameraPos ? cameraPos.x : NaN;
     const cy = cameraPos ? cameraPos.y : NaN;
     const cz = cameraPos ? cameraPos.z : NaN;

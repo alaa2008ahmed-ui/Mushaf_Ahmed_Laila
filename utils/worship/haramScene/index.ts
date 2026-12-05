@@ -34,6 +34,7 @@ export type {
   FootwearStyle,
   HaramSceneHandles,
   HeroCharacterType,
+  HeroHairStyle,
   LightingPreset,
   MaleHeadgearStyle,
   MaleOutfitStyle,

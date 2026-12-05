@@ -279,15 +279,21 @@ export const ShareHiddenCaptureNodes: React.FC<ShareHiddenCaptureNodesProps> = (
                                                         </>
                                                     )}
                                                     <span style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: renderTajweedTextHtml(getAyahText(ay.s, ay.a, false)) }} />
-                                                    {quranPagePalette ? (
-                                                        <>
-                                                            <span style={{ color: quranPagePalette.verseBracket }}> ﴿</span>
-                                                            <span style={{ color: quranPagePalette.verseNumber }}>{toArabic(ay.a)}</span>
-                                                            <span style={{ color: quranPagePalette.verseBracket }}>﴾ </span>
-                                                        </>
-                                                    ) : (
-                                                        ` ﴿${toArabic(ay.a)}﴾ `
-                                                    )}
+                                                    {(() => {
+                                                        const numStr = toArabic(ay.a);
+                                                        const bracketSize = '0.92em';
+                                                        const numSize = numStr.length >= 3 ? '0.76em' : numStr.length === 2 ? '0.84em' : '0.92em';
+                                                        const bracketColor = quranPagePalette ? quranPagePalette.verseBracket : textColor;
+                                                        const numberColor = quranPagePalette ? quranPagePalette.verseNumber : textColor;
+                                                        const markerFont = "'Amiri Quran', 'Amiri', serif";
+                                                        return (
+                                                            <>
+                                                                <span style={{ fontFamily: markerFont, fontSize: bracketSize, fontWeight: 'bold', color: bracketColor }}> ﴿</span>
+                                                                <span style={{ fontFamily: markerFont, fontSize: numSize, fontWeight: 'bold', color: numberColor }}>{numStr}</span>
+                                                                <span style={{ fontFamily: markerFont, fontSize: bracketSize, fontWeight: 'bold', color: bracketColor }}>﴾ </span>
+                                                            </>
+                                                        );
+                                                    })()}
                                                 </React.Fragment>
                                             );
                                         })}
@@ -335,7 +341,7 @@ export const ShareHiddenCaptureNodes: React.FC<ShareHiddenCaptureNodesProps> = (
                                             quranPagePalette={quranPagePalette}
                                         />
                                     )}
-                                    <p style={{ fontFamily: selectedFont, color: textColor, textShadow: (selectedBg.id === 'bg_white' || selectedBg.isLight) ? 'none' : '0 3px 6px rgba(0,0,0,0.5)', fontSize: '38px', fontWeight: 'bold', opacity: 0.96, textAlign: 'center', margin: 0, lineHeight: 1.35 }}>
+                                    <p style={{ fontFamily: selectedFont.includes('hafs-uthmani') || selectedFont.includes('me-quran') ? 'var(--font-amiri), var(--font-cairo), serif' : selectedFont, color: textColor, textShadow: (selectedBg.id === 'bg_white' || selectedBg.isLight) ? 'none' : '0 3px 6px rgba(0,0,0,0.5)', fontSize: '38px', fontWeight: 'bold', opacity: 0.96, textAlign: 'center', margin: 0, lineHeight: 1.35 }}>
                                         {chunk.surahInfoText}
                                     </p>
                                     {!quranPagePalette && (

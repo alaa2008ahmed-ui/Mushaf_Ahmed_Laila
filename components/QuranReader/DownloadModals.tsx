@@ -365,6 +365,123 @@ const storeTafsirOffline = (fileName: string, data: any) => {
     }
 };
 
+interface AccordionDropdownCardProps {
+    isOpen: boolean;
+    onToggle: () => void;
+    title: string;
+    subtitle?: string;
+    iconClass: string;
+    isLandscape?: boolean;
+    isRTL: boolean;
+    dir: 'rtl' | 'ltr';
+    cardSurfaceBg: string;
+    containerSurfaceBg: string;
+    cardTextColor: string;
+    fgAccent: string;
+    isDeepBlack?: boolean;
+    children: React.ReactNode;
+}
+
+const AccordionDropdownCard: React.FC<AccordionDropdownCardProps> = ({
+    isOpen,
+    onToggle,
+    title,
+    subtitle,
+    iconClass,
+    isLandscape,
+    isRTL,
+    dir,
+    cardSurfaceBg,
+    containerSurfaceBg,
+    cardTextColor,
+    fgAccent,
+    isDeepBlack = false,
+    children,
+}) => {
+    const cardRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (isOpen && cardRef.current) {
+            const timer = setTimeout(() => {
+                cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 60);
+            return () => clearTimeout(timer);
+        }
+    }, [isOpen]);
+
+    const openBadgeBg = 'color-mix(in srgb, var(--qr-accent-text, #ffffff) 16%, transparent)';
+    const closedBadgeBg = `color-mix(in srgb, var(--qr-accent) 14%, ${cardSurfaceBg})`;
+
+    return (
+        <div
+            ref={cardRef}
+            className="rounded-2xl sm:rounded-3xl quran-raised-card overflow-visible transition-all duration-200 border-0"
+            style={{
+                backgroundColor: isOpen ? containerSurfaceBg : cardSurfaceBg,
+                border: 'none',
+            }}
+            dir={dir}
+        >
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={isOpen}
+                className={`w-full ${isLandscape ? 'min-h-[50px] px-3 py-2.5' : 'min-h-[62px] px-3.5 py-3 sm:px-4 sm:py-3.5'} rounded-2xl sm:rounded-3xl flex items-center justify-between gap-3 cursor-pointer border-0 transition-all app-page-card ${isOpen ? 'quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                style={{
+                    backgroundColor: isOpen ? 'var(--qr-accent)' : cardSurfaceBg,
+                    color: isOpen ? 'var(--qr-accent-text, #ffffff)' : cardTextColor,
+                    border: 'none',
+                }}
+            >
+                <div className={`flex items-center gap-3 min-w-0 flex-1 ${isRTL ? 'text-right' : 'text-left'}`}>
+                    <span
+                        className={`${isLandscape ? 'w-8 h-8 rounded-xl text-xs' : 'w-10 h-10 rounded-2xl text-sm'} quran-3d-badge flex items-center justify-center shrink-0 transition-colors`}
+                        style={{
+                            backgroundColor: isOpen ? openBadgeBg : closedBadgeBg,
+                            color: isOpen ? 'var(--qr-accent-text, #ffffff)' : fgAccent,
+                        }}
+                    >
+                        <i className={`${iconClass} quran-3d-icon`}></i>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                        <div className={`${isLandscape ? 'text-xs' : 'text-sm sm:text-base'} font-extrabold truncate leading-tight`}>
+                            {title}
+                        </div>
+                        {subtitle && (
+                            <div
+                                className={`${isLandscape ? 'text-[10px]' : 'text-[11px] sm:text-xs'} font-bold truncate mt-0.5`}
+                                style={{
+                                    opacity: isOpen ? 0.9 : 0.72,
+                                    color: isOpen ? 'var(--qr-accent-text, #ffffff)' : fgAccent,
+                                }}
+                            >
+                                {subtitle}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <span
+                    className={`${isLandscape ? 'w-7 h-7 text-[10px]' : 'w-8 h-8 text-xs'} rounded-full quran-3d-badge flex items-center justify-center shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                    style={{
+                        backgroundColor: isOpen ? openBadgeBg : containerSurfaceBg,
+                        color: isOpen ? 'var(--qr-accent-text, #ffffff)' : cardTextColor,
+                    }}
+                >
+                    <i className="fa-solid fa-chevron-down"></i>
+                </span>
+            </button>
+
+            {isOpen && (
+                <div className={`${isLandscape ? 'p-2.5 pt-3' : 'p-3 sm:p-3.5 pt-3.5'} overflow-visible animate-fadeIn`}>
+                    {children}
+                </div>
+            )}
+        </div>
+    );
+};
+
+
 export const QuranDownloadModal: React.FC<DownloadModalProps> = ({ 
     onClose, 
     quranData, 
@@ -385,6 +502,7 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
     const { language, isRTL, dir } = useLanguage();
     const [selectedReader, setSelectedReader] = useState(initialReaderId || readersList[0]?.id || '');
     const [readerSearch, setReaderSearch] = useState('');
+    const [openSection, setOpenSection] = useState<'reciter' | 'surah' | 'juz' | null>(null);
     const [selectedSurahs, setSelectedSurahs] = useState<string[]>([]);
     const [selectedJuzs, setSelectedJuzs] = useState<string[]>([]);
     const [downloadedSurahs, setDownloadedSurahs] = useState<string[]>([]);
@@ -393,6 +511,10 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
     const [progress, setProgress] = useState(0);
     const [status, setStatus] = useState('');
     const abortControllerRef = useRef<AbortController | null>(null);
+
+    const toggleSection = useCallback((section: 'reciter' | 'surah' | 'juz') => {
+        setOpenSection(prev => (prev === section ? null : section));
+    }, []);
 
     useEffect(() => {
         if (initialReaderId && (!selectedReader || selectedReader !== initialReaderId)) {
@@ -462,6 +584,7 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
             setSelectedSurahs([]);
             setSelectedJuzs([]);
         }
+        setOpenSection('surah');
     };
 
     const isAllSurahsDownloaded = useMemo(() => {
@@ -566,7 +689,7 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
         if (mode === 'surah') {
             const surahsInJuz = getSurahsForJuz(jNum).filter(s => availableSurahNumbers.includes(s));
             if (surahsInJuz.length === 0) {
-                showToast('لا توجد سور مسجلة لهذا القارئ في هذا الجزء');
+                showToast(language === 'en' ? 'No Surahs available for this reciter in this Juz' : 'لا توجد سور مسجلة لهذا القارئ في هذا الجزء');
                 return;
             }
         }
@@ -586,7 +709,7 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
         if (!selectedReader || (selectedSurahs.length === 0 && selectedJuzs.length === 0)) return;
         
         setIsDownloading(true);
-        setStatus('جاري التحضير للتحميل...');
+        setStatus(language === 'en' ? 'Preparing download...' : 'جاري التحضير للتحميل...');
         setProgress(0);
         abortControllerRef.current = new AbortController();
 
@@ -666,13 +789,15 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
             }
             
             if (finalItemsList.length === 0 && itemsToDownload.size > 0) {
-                showToast('جميع العناصر المحددة محملة مسبقاً');
+                showToast(language === 'en' ? 'All selected items are already downloaded' : 'جميع العناصر المحددة محملة مسبقاً');
                 setIsDownloading(false);
                 return;
             }
             
             if (alreadyDownloadedCount > 0) {
-                showToast(`تم تخطي ${alreadyDownloadedCount} ${mode === 'surah' ? 'سورة' : 'آية'} محملة مسبقاً`);
+                showToast(language === 'en'
+                    ? `Skipped ${alreadyDownloadedCount} already downloaded ${mode === 'surah' ? 'Surah(s)' : 'Ayah(s)'}`
+                    : `تم تخطي ${alreadyDownloadedCount} ${mode === 'surah' ? 'سورة' : 'آية'} محملة مسبقاً`);
             }
             
             finalItemsList.sort((a, b) => {
@@ -686,11 +811,18 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
             
             for (const item of finalItemsList) {
                 if (abortControllerRef.current?.signal.aborted) throw new Error('Aborted');
-                const surahName = SURAH_LIST.find(s => s.number === item.surah)?.name || `سورة ${item.surah}`;
+                const surahName = language === 'en'
+                    ? getSurahDisplayName(item.surah, 'en')
+                    : (SURAH_LIST.find(s => s.number === item.surah)?.name || `سورة ${item.surah}`);
+                const pct = Math.round(((downloaded + failedCount) / totalItems) * 100);
                 if (mode === 'surah') {
-                    setStatus(`جاري تحميل ${surahName} (${downloaded + 1}/${totalItems}) - ${Math.round(((downloaded + failedCount) / totalItems) * 100)}%`);
+                    setStatus(language === 'en'
+                        ? `Downloading ${surahName} (${downloaded + 1}/${totalItems}) - ${pct}%`
+                        : `جاري تحميل ${surahName} (${downloaded + 1}/${totalItems}) - ${pct}%`);
                 } else {
-                    setStatus(`جاري تحميل آية ${item.ayah} من ${surahName} (${downloaded + 1}/${totalItems}) - ${Math.round(((downloaded + failedCount) / totalItems) * 100)}%`);
+                    setStatus(language === 'en'
+                        ? `Downloading ${surahName} Ayah ${item.ayah} (${downloaded + 1}/${totalItems}) - ${pct}%`
+                        : `جاري تحميل آية ${item.ayah} من ${surahName} (${downloaded + 1}/${totalItems}) - ${pct}%`);
                 }
 
                 try {
@@ -712,25 +844,32 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
             
             setProgress(100);
             if (failedCount === 0) {
-                setStatus('تم التحميل بنجاح!');
-                showToast('تم التحميل بنجاح!');
+                const msg = language === 'en' ? 'Downloaded successfully!' : 'تم التحميل بنجاح!';
+                setStatus(msg);
+                showToast(msg);
             } else if (downloaded > 0) {
-                setStatus(`تم تحميل ${downloaded} عنصر (تعذر ${failedCount})`);
-                showToast(`تم تحميل ${downloaded} عنصر (تعذر ${failedCount})`);
+                const msg = language === 'en'
+                    ? `Downloaded ${downloaded} items (${failedCount} failed)`
+                    : `تم تحميل ${downloaded} عنصر (تعذر ${failedCount})`;
+                setStatus(msg);
+                showToast(msg);
             } else {
-                setStatus('تعذر تحميل العناصر');
-                showToast('تعذر تحميل العناصر');
+                const msg = language === 'en' ? 'Failed to download items' : 'تعذر تحميل العناصر';
+                setStatus(msg);
+                showToast(msg);
             }
             
             checkDownloads();
             
         } catch (error: any) {
             if (error.name === 'AbortError' || error.message === 'Aborted') {
-                setStatus('تم إيقاف التحميل');
-                showToast('تم إيقاف التحميل');
+                const msg = language === 'en' ? 'Download stopped' : 'تم إيقاف التحميل';
+                setStatus(msg);
+                showToast(msg);
             } else {
-                setStatus(`خطأ: ${error.message}`);
-                showToast(`خطأ: ${error.message}`);
+                const msg = `${language === 'en' ? 'Error:' : 'خطأ:'} ${error.message}`;
+                setStatus(msg);
+                showToast(msg);
             }
         } finally {
             setIsDownloading(false);
@@ -865,7 +1004,7 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                 if (selectedReader && (selectedSurahs.length > 0 || selectedJuzs.length > 0)) {
                     downloadSelected();
                 } else {
-                    showToast('الرجاء اختيار القارئ والسورة/الجزء أولاً');
+                    showToast(language === 'en' ? 'Please select a reciter and Surah/Juz first' : 'الرجاء اختيار القارئ والسورة/الجزء أولاً');
                 }
             } else if (action === 'cancel') {
                 if (isDownloading) {
@@ -980,102 +1119,146 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
 
             <div className={`flex-1 min-h-0 w-full overflow-y-auto ${isLandscape ? 'custom-scrollbar' : 'app-scroll-safe'}`}>
                 <div className={`${isLandscape ? 'p-3 space-y-3' : 'p-4 space-y-4 max-w-2xl mx-auto'} text-center w-full`}>
-                    <div className={isLandscape ? 'space-y-3' : 'space-y-4'}>
-                        <div className={isRTL ? "text-right" : "text-left"}>
-                            <div className="flex justify-between items-center mb-1.5" dir={dir}>
-                                <label className="text-xs font-bold opacity-75">
-                                    {language === 'en' ? 'Select Reciter' : 'اختر القارئ'}
-                                </label>
-                                {selectedReaderObj && (
-                                    <span className="text-[10px] font-bold" style={{ color: fgAccent }}>
-                                        {availableSurahsList.length < 114 
-                                            ? (language === 'en' ? `(Available: ${formatListenNumber(availableSurahsList.length, language)} Surahs)` : `(متوفر: ${formatListenNumber(availableSurahsList.length, language)} سورة)`) 
-                                            : (language === 'en' ? '(Complete Qur\'an)' : '(المصحف كامل)')}
-                                    </span>
-                                )}
-                            </div>
-                            
+                    <div className={isLandscape ? 'space-y-3' : 'space-y-3.5'}>
+                        {/* 1. Select Reciter Card */}
+                        <AccordionDropdownCard
+                            isOpen={openSection === 'reciter'}
+                            onToggle={() => toggleSection('reciter')}
+                            title={isEn ? 'Select Reciter' : 'اختر القارئ'}
+                            subtitle={selectedReaderObj
+                                ? `${getReciterDisplayName(selectedReaderObj.name, language)} • ${availableSurahsList.length < 114
+                                    ? (isEn ? `${formatListenNumber(availableSurahsList.length, language)} Surahs available` : `متوفر: ${formatListenNumber(availableSurahsList.length, language)} سورة`)
+                                    : (isEn ? 'Complete Qur\'an' : 'المصحف كامل')}`
+                                : (isEn ? 'Tap to choose a reciter' : 'اضغط لاختيار القارئ')}
+                            iconClass="fa-solid fa-microphone-lines"
+                            isLandscape={isLandscape}
+                            isRTL={isRTL}
+                            dir={dir}
+                            cardSurfaceBg={cardSurfaceBg}
+                            containerSurfaceBg={containerSurfaceBg}
+                            cardTextColor={cardTextColor}
+                            fgAccent={fgAccent}
+                            isDeepBlack={isDeepBlack}
+                        >
                             {/* Reader search input */}
-                            <div className="relative mb-2.5">
+                            <div className="relative mb-3">
                                 <input
                                     type="text"
                                     value={readerSearch}
                                     onChange={(e) => setReaderSearch(e.target.value)}
-                                    placeholder={language === 'en' ? 'Search reciters...' : 'ابحث عن قارئ...'}
-                                    className={`w-full py-2.5 ${isRTL ? 'pr-9 pl-3 text-right' : 'pl-9 pr-3 text-left'} text-xs font-bold rounded-2xl app-page-card quran-raised-card outline-none border-0`}
+                                    placeholder={isEn ? 'Search reciters...' : 'ابحث عن قارئ...'}
+                                    className={`w-full py-2.5 ${isRTL ? 'pr-9 pl-9 text-right' : 'pl-9 pr-9 text-left'} text-xs font-bold rounded-2xl app-page-card quran-raised-card outline-none border-0`}
                                     style={{ backgroundColor: cardSurfaceBg, color: cardTextColor, border: 'none', outline: 'none' }}
                                     dir={dir}
                                 />
                                 <i className={`fa-solid fa-magnifying-glass absolute ${isRTL ? 'right-3' : 'left-3'} top-3.5 text-xs opacity-55`} style={{ color: cardTextColor }}></i>
                                 {readerSearch && (
-                                    <button 
-                                        onClick={() => setReaderSearch('')} 
+                                    <button
+                                        type="button"
+                                        onClick={() => setReaderSearch('')}
                                         className={`absolute ${isRTL ? 'left-3' : 'right-3'} top-3 text-xs opacity-60 hover:opacity-100 cursor-pointer`}
                                         style={{ color: cardTextColor }}
+                                        aria-label={isEn ? 'Clear search' : 'مسح البحث'}
                                     >
                                         <i className="fa-solid fa-xmark"></i>
                                     </button>
                                 )}
                             </div>
 
-                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-36 p-2.5' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 ' + (isFromHomeScreenSettings ? 'max-h-72 sm:max-h-80' : 'max-h-52') + ' p-3'} overflow-y-auto rounded-2xl app-page-card quran-raised-card custom-scrollbar border-0`} style={{ backgroundColor: containerSurfaceBg, border: 'none' }} dir={dir}>
-                                {filteredReaders.map(r => {
-                                    const isSelected = selectedReader === r.id;
-                                    return (
-                                        <button 
-                                            key={r.id} 
-                                            onClick={() => handleSelectReader(r.id)}
-                                            className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold cursor-pointer truncate app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
-                                            style={{ 
-                                                backgroundColor: isSelected ? 'var(--qr-accent)' : cardSurfaceBg,
-                                                color: isSelected ? 'var(--qr-accent-text, #fff)' : cardTextColor,
-                                                border: 'none'
-                                            }}
-                                            title={getReciterDisplayName(r.name, language)}
-                                        >
-                                            {getReciterDisplayName(r.name, language)}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-
-                            {/* Informational banner when reciter has incomplete mushaf */}
                             {selectedReaderObj && availableSurahsList.length < 114 && (
-                                <div className={`flex items-start gap-2 p-3 rounded-2xl app-page-card quran-raised-card text-amber-700 dark:text-amber-300 text-[11px] ${isRTL ? 'text-right' : 'text-left'} mt-2.5 animate-fadeIn border-0`} style={{ backgroundColor: cardSurfaceBg, border: 'none' }} dir={dir}>
+                                <div className={`flex items-start gap-2 p-3 rounded-2xl app-page-card quran-raised-card text-amber-700 dark:text-amber-300 text-[11px] ${isRTL ? 'text-right' : 'text-left'} mb-3 animate-fadeIn border-0`} style={{ backgroundColor: cardSurfaceBg, border: 'none' }} dir={dir}>
                                     <i className={`fa-solid fa-triangle-exclamation shrink-0 ${isDeepBlack ? 'text-white' : 'text-amber-500'} text-xs mt-0.5 quran-3d-icon`}></i>
                                     <div>
                                         <span className="font-bold">
-                                            {language === 'en' 
-                                                ? `Notice for (${getReciterDisplayName(selectedReaderObj.name, language)}): ` 
+                                            {isEn
+                                                ? `Notice for (${getReciterDisplayName(selectedReaderObj.name, language)}): `
                                                 : `تنبيه للقارئ (${selectedReaderObj.name}): `}
                                         </span>
                                         <span>
-                                            {language === 'en'
+                                            {isEn
                                                 ? `Only ${formatListenNumber(availableSurahsList.length, language)} of 114 Surahs are available for this reciter. Surah and Juz selections have been adjusted to available files only.`
                                                 : `مسجل له ${formatListenNumber(availableSurahsList.length, language)} سورة فقط من أصل 114 سورة. تم ضبط قائمة السور والأجزاء لتشمل فقط ما هو متوفر له تفادياً لتوقف التحميل.`}
                                         </span>
                                     </div>
                                 </div>
                             )}
-                        </div>
 
-                        <div className={isRTL ? "text-right" : "text-left"}>
-                            <div className="flex justify-between items-center mb-2" dir={dir}>
-                                <label className="text-xs font-bold opacity-75">
-                                    {language === 'en' 
-                                        ? (availableSurahsList.length < 114 ? `Select Surahs (Available: ${formatListenNumber(availableSurahsList.length, language)})` : 'Select Surahs (Multiple selection allowed)')
-                                        : (availableSurahsList.length < 114 ? `اختر السور (المتاح لهذا القارئ: ${formatListenNumber(availableSurahsList.length, language)} سورة فقط)` : 'اختر السور (يمكنك اختيار أكثر من سورة)')}
-                                </label>
-                                {selectedSurahs.length > 0 && !selectedSurahs.includes('all') && (
-                                    <span className="text-[10px] opacity-60 font-medium">
-                                        {language === 'en' ? `Selected: ${formatListenNumber(selectedSurahs.length, language)} Surahs` : `محدد: ${formatListenNumber(selectedSurahs.length, language)} سورة`}
-                                    </span>
+                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-[54dvh] p-2 pb-3' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[64dvh] sm:max-h-[70dvh] p-2 pb-3.5'} overflow-y-auto custom-scrollbar`} dir={dir}>
+                                {filteredReaders.length === 0 ? (
+                                    <div className="col-span-full py-6 text-xs font-bold opacity-65 text-center">
+                                        {isEn ? 'No search results found' : 'لا يوجد نتائج للبحث'}
+                                    </div>
+                                ) : (
+                                    filteredReaders.map(r => {
+                                        const isSelected = selectedReader === r.id;
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={r.id}
+                                                onClick={() => handleSelectReader(r.id)}
+                                                className={`min-h-[46px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold cursor-pointer truncate app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                                                style={{
+                                                    backgroundColor: isSelected ? 'var(--qr-accent)' : cardSurfaceBg,
+                                                    color: isSelected ? 'var(--qr-accent-text, #fff)' : cardTextColor,
+                                                    border: 'none'
+                                                }}
+                                                title={getReciterDisplayName(r.name, language)}
+                                            >
+                                                {getReciterDisplayName(r.name, language)}
+                                            </button>
+                                        );
+                                    })
                                 )}
                             </div>
-                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-32 p-2.5' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 ' + (isFromHomeScreenSettings ? 'max-h-64 sm:max-h-72' : 'max-h-44') + ' p-3'} overflow-y-auto rounded-2xl app-page-card quran-raised-card custom-scrollbar border-0`} style={{ backgroundColor: containerSurfaceBg, border: 'none' }} dir={dir}>
-                                <button 
+                        </AccordionDropdownCard>
+
+                        {/* 2. Select Surah Card */}
+                        <AccordionDropdownCard
+                            isOpen={openSection === 'surah'}
+                            onToggle={() => toggleSection('surah')}
+                            title={isEn ? 'Select Surah' : 'اختر السورة'}
+                            subtitle={selectedSurahs.includes('all')
+                                ? (isEn
+                                    ? (availableSurahsList.length < 114 ? `All Available (${formatListenNumber(availableSurahsList.length, language)})` : 'Complete Qur\'an selected')
+                                    : (availableSurahsList.length < 114 ? `السور المتاحة كاملة (${formatListenNumber(availableSurahsList.length, language)})` : 'تم تحديد المصحف كاملًا'))
+                                : selectedSurahs.length > 0
+                                    ? (isEn ? `Selected: ${formatListenNumber(selectedSurahs.length, language)} Surahs` : `محدد: ${formatListenNumber(selectedSurahs.length, language)} سورة`)
+                                    : (availableSurahsList.length < 114
+                                        ? (isEn ? `Available: ${formatListenNumber(availableSurahsList.length, language)} of 114 Surahs` : `المتاح لهذا القارئ: ${formatListenNumber(availableSurahsList.length, language)} سورة فقط`)
+                                        : (isEn ? 'Multiple selection allowed' : 'يمكنك اختيار أكثر من سورة'))}
+                            iconClass="fa-solid fa-book-quran"
+                            isLandscape={isLandscape}
+                            isRTL={isRTL}
+                            dir={dir}
+                            cardSurfaceBg={cardSurfaceBg}
+                            containerSurfaceBg={containerSurfaceBg}
+                            cardTextColor={cardTextColor}
+                            fgAccent={fgAccent}
+                            isDeepBlack={isDeepBlack}
+                        >
+                            {selectedReaderObj && availableSurahsList.length < 114 && (
+                                <div className={`flex items-start gap-2 p-3 rounded-2xl app-page-card quran-raised-card text-amber-700 dark:text-amber-300 text-[11px] ${isRTL ? 'text-right' : 'text-left'} mb-3 animate-fadeIn border-0`} style={{ backgroundColor: cardSurfaceBg, border: 'none' }} dir={dir}>
+                                    <i className={`fa-solid fa-triangle-exclamation shrink-0 ${isDeepBlack ? 'text-white' : 'text-amber-500'} text-xs mt-0.5 quran-3d-icon`}></i>
+                                    <div>
+                                        <span className="font-bold">
+                                            {isEn
+                                                ? `Notice for (${getReciterDisplayName(selectedReaderObj.name, language)}): `
+                                                : `تنبيه للقارئ (${selectedReaderObj.name}): `}
+                                        </span>
+                                        <span>
+                                            {isEn
+                                                ? `Showing ${formatListenNumber(availableSurahsList.length, language)} available Surahs only.`
+                                                : `تم ضبط القائمة لتشمل ${formatListenNumber(availableSurahsList.length, language)} سورة متوفرة لهذا القارئ فقط.`}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-[58dvh] p-2 pb-3' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[68dvh] sm:max-h-[74dvh] p-2 pb-3.5'} overflow-y-auto custom-scrollbar`} dir={dir}>
+                                <button
+                                    type="button"
                                     onClick={() => toggleSurah('all')}
-                                    className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1 cursor-pointer app-page-card ${selectedSurahs.includes('all') ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                                    className={`min-h-[46px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1.5 cursor-pointer app-page-card ${selectedSurahs.includes('all') ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
                                     style={{
                                         backgroundColor: selectedSurahs.includes('all') ? 'var(--qr-accent)' : (isAllSurahsDownloaded ? `color-mix(in srgb, var(--qr-accent) 18%, ${cardSurfaceBg})` : cardSurfaceBg),
                                         color: selectedSurahs.includes('all') ? 'var(--qr-accent-text, #fff)' : (isAllSurahsDownloaded ? fgAccent : cardTextColor),
@@ -1083,8 +1266,8 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                                     }}
                                 >
                                     {isAllSurahsDownloaded && <i className="fa-solid fa-check text-[10px] quran-3d-icon"></i>}
-                                    <span>
-                                        {language === 'en'
+                                    <span className="truncate">
+                                        {isEn
                                             ? (availableSurahsList.length < 114 ? `All Available (${formatListenNumber(availableSurahsList.length, language)})` : 'Complete Qur\'an')
                                             : (availableSurahsList.length < 114 ? `السور المتاحة كاملة (${formatListenNumber(availableSurahsList.length, language)})` : 'المصحف كاملًا')}
                                     </span>
@@ -1092,12 +1275,13 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                                 {availableSurahsList.map((s: any) => {
                                     const isDownloaded = downloadedSurahs.includes(s.number.toString());
                                     const isSelected = selectedSurahs.includes(s.number.toString());
-                                    const surahNameDisplay = language === 'en' ? getSurahDisplayName(s.number, 'en') : s.name.replace('سورة', '').trim();
+                                    const surahNameDisplay = isEn ? getSurahDisplayName(s.number, 'en') : s.name.replace('سورة', '').trim();
                                     return (
-                                        <button 
-                                            key={s.number} 
+                                        <button
+                                            type="button"
+                                            key={s.number}
                                             onClick={() => toggleSurah(s.number.toString())}
-                                            className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1 cursor-pointer truncate app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                                            className={`min-h-[46px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1.5 cursor-pointer truncate app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
                                             style={{
                                                 backgroundColor: isSelected ? 'var(--qr-accent)' : (isDownloaded ? `color-mix(in srgb, var(--qr-accent) 18%, ${cardSurfaceBg})` : cardSurfaceBg),
                                                 color: isSelected ? 'var(--qr-accent-text, #fff)' : (isDownloaded ? fgAccent : cardTextColor),
@@ -1111,22 +1295,47 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                                     );
                                 })}
                             </div>
-                        </div>
+                        </AccordionDropdownCard>
 
-                        <div className={isRTL ? "text-right" : "text-left"}>
-                            <div className="flex justify-between items-center mb-2" dir={dir}>
-                                <label className="text-xs font-bold opacity-75">
-                                    {language === 'en'
-                                        ? (availableSurahsList.length < 114 ? 'Select Juzs (Adjusted to available surahs only)' : 'Select Juzs (Multiple selection allowed)')
-                                        : (availableSurahsList.length < 114 ? 'اختر الأجزاء (يتم تعديل كل جزء ليشمل السور المتوفرة فقط)' : 'اختر الأجزاء (يمكنك اختيار أكثر من جزء)')}
-                                </label>
-                                {selectedJuzs.length > 0 && (
-                                    <span className="text-[10px] opacity-60 font-medium">
-                                        {language === 'en' ? `Selected: ${formatListenNumber(selectedJuzs.length, language)} Juzs` : `محدد: ${formatListenNumber(selectedJuzs.length, language)} جزء`}
-                                    </span>
-                                )}
-                            </div>
-                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-32 p-2.5' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 ' + (isFromHomeScreenSettings ? 'max-h-64 sm:max-h-72' : 'max-h-44') + ' p-3'} overflow-y-auto rounded-2xl app-page-card quran-raised-card custom-scrollbar border-0`} style={{ backgroundColor: containerSurfaceBg, border: 'none' }} dir={dir}>
+                        {/* 3. Select Juz Card */}
+                        <AccordionDropdownCard
+                            isOpen={openSection === 'juz'}
+                            onToggle={() => toggleSection('juz')}
+                            title={isEn ? 'Select Juz' : 'اختر الجزء'}
+                            subtitle={selectedJuzs.length > 0
+                                ? (isEn ? `Selected: ${formatListenNumber(selectedJuzs.length, language)} Juzs` : `محدد: ${formatListenNumber(selectedJuzs.length, language)} جزء`)
+                                : (availableSurahsList.length < 114
+                                    ? (isEn ? 'Adjusted to available Surahs only' : 'يتم تعديل كل جزء ليشمل السور المتوفرة فقط')
+                                    : (isEn ? 'Multiple selection allowed' : 'يمكنك اختيار أكثر من جزء'))}
+                            iconClass="fa-solid fa-layer-group"
+                            isLandscape={isLandscape}
+                            isRTL={isRTL}
+                            dir={dir}
+                            cardSurfaceBg={cardSurfaceBg}
+                            containerSurfaceBg={containerSurfaceBg}
+                            cardTextColor={cardTextColor}
+                            fgAccent={fgAccent}
+                            isDeepBlack={isDeepBlack}
+                        >
+                            {selectedReaderObj && availableSurahsList.length < 114 && (
+                                <div className={`flex items-start gap-2 p-3 rounded-2xl app-page-card quran-raised-card text-amber-700 dark:text-amber-300 text-[11px] ${isRTL ? 'text-right' : 'text-left'} mb-3 animate-fadeIn border-0`} style={{ backgroundColor: cardSurfaceBg, border: 'none' }} dir={dir}>
+                                    <i className={`fa-solid fa-triangle-exclamation shrink-0 ${isDeepBlack ? 'text-white' : 'text-amber-500'} text-xs mt-0.5 quran-3d-icon`}></i>
+                                    <div>
+                                        <span className="font-bold">
+                                            {isEn
+                                                ? `Notice for (${getReciterDisplayName(selectedReaderObj.name, language)}): `
+                                                : `تنبيه للقارئ (${selectedReaderObj.name}): `}
+                                        </span>
+                                        <span>
+                                            {isEn
+                                                ? 'Each Juz includes only the Surahs available for this reciter.'
+                                                : 'تم تعديل كل جزء ليشمل السور المتوفرة لهذا القارئ فقط.'}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-[58dvh] p-2 pb-3' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[68dvh] sm:max-h-[74dvh] p-2 pb-3.5'} overflow-y-auto custom-scrollbar`} dir={dir}>
                                 {Array.from({length: 30}, (_, i) => i + 1).map(juzNum => {
                                     const isDownloaded = downloadedJuzs.includes(juzNum.toString());
                                     const isSelected = selectedJuzs.includes(juzNum.toString());
@@ -1136,19 +1345,20 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                                     const isPartialJuz = mode === 'surah' && availableInThisJuz.length > 0 && availableInThisJuz.length < allSurahsInThisJuz.length;
 
                                     return (
-                                        <button 
+                                        <button
+                                            type="button"
                                             key={juzNum}
                                             disabled={isUnavailable}
                                             onClick={() => {
                                                 if (isUnavailable) return;
                                                 toggleJuz(juzNum.toString());
                                                 if (isPartialJuz && !isSelected) {
-                                                    showToast(language === 'en' 
+                                                    showToast(isEn
                                                         ? `Juz ${juzNum} adjusted to include ${availableInThisJuz.length} available surahs only`
                                                         : `تم تعديل الجزء ${juzNum} ليشمل ${availableInThisJuz.length} سورة متوفرة فقط لهذا القارئ`);
                                                 }
                                             }}
-                                            className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : (isUnavailable ? 'opacity-40 cursor-not-allowed quran-raised-card' : 'quran-raised-btn')}`}
+                                            className={`min-h-[48px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : (isUnavailable ? 'opacity-40 cursor-not-allowed quran-raised-card' : 'quran-raised-btn')}`}
                                             style={{
                                                 backgroundColor: isSelected ? 'var(--qr-accent)' : (isDownloaded ? `color-mix(in srgb, var(--qr-accent) 18%, ${cardSurfaceBg})` : cardSurfaceBg),
                                                 color: isSelected ? 'var(--qr-accent-text, #fff)' : (isDownloaded ? fgAccent : cardTextColor),
@@ -1157,22 +1367,22 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                                         >
                                             <div className="flex items-center gap-1">
                                                 {isDownloaded && <i className="fa-solid fa-check text-[10px] quran-3d-icon"></i>}
-                                                <span>{language === 'en' ? `Juz ${formatListenNumber(juzNum, language)}` : `الجزء ${formatListenNumber(juzNum, language)}`}</span>
+                                                <span>{isEn ? `Juz ${formatListenNumber(juzNum, language)}` : `الجزء ${formatListenNumber(juzNum, language)}`}</span>
                                             </div>
                                             {isUnavailable ? (
                                                 <span className="text-[9px] opacity-60 font-normal text-red-500/80">
-                                                    {language === 'en' ? 'Unavailable' : 'غير متوفر'}
+                                                    {isEn ? 'Unavailable' : 'غير متوفر'}
                                                 </span>
                                             ) : isPartialJuz ? (
                                                 <span className={`text-[9px] ${isDeepBlack ? 'text-white/80' : 'text-amber-500 dark:text-amber-400'} font-normal`}>
-                                                    {language === 'en' ? `(${formatListenNumber(availableInThisJuz.length, language)} available)` : `(${formatListenNumber(availableInThisJuz.length, language)} سورة متوفرة)`}
+                                                    {isEn ? `(${formatListenNumber(availableInThisJuz.length, language)} available)` : `(${formatListenNumber(availableInThisJuz.length, language)} سورة متوفرة)`}
                                                 </span>
                                             ) : null}
                                         </button>
                                     );
                                 })}
                             </div>
-                        </div>
+                        </AccordionDropdownCard>
                         
                         {!isDownloading ? (
                             <button 
@@ -1261,6 +1471,7 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
     const { language, isRTL, dir } = useLanguage();
     const isEn = language === 'en';
     const [selectedTafsir, setSelectedTafsir] = useState('');
+    const [openSection, setOpenSection] = useState<'tafsir' | 'surah' | 'juz' | null>(null);
     const [selectedSurahs, setSelectedSurahs] = useState<string[]>([]);
     const [selectedJuzs, setSelectedJuzs] = useState<string[]>([]);
     const [downloadedSurahs, setDownloadedSurahs] = useState<string[]>([]);
@@ -1269,6 +1480,10 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
     const [progress, setProgress] = useState(0);
     const [status, setStatus] = useState('');
     const abortControllerRef = useRef<AbortController | null>(null);
+
+    const toggleSection = useCallback((section: 'tafsir' | 'surah' | 'juz') => {
+        setOpenSection(prev => (prev === section ? null : section));
+    }, []);
 
     const baseSurahsList = useMemo(() => {
         if (quranData?.surahs && quranData.surahs.length >= 114) {
@@ -1494,6 +1709,7 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
 
     const {
         isDark,
+        isDeepBlack,
         fgAccent,
         topBarBg,
         topBarText,
@@ -1513,6 +1729,8 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
         propCurrentTheme,
         readerBgColor,
     });
+
+    const selectedTafsirName = selectedTafsir ? getTafseerDisplayName(selectedTafsir, isEn ? 'en' : 'ar') : '';
 
     return (
         <div
@@ -1583,18 +1801,36 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
 
             <div className={`flex-1 min-h-0 w-full overflow-y-auto ${isLandscape ? 'custom-scrollbar' : 'app-scroll-safe'}`}>
                 <div className={`${isLandscape ? 'p-3 space-y-3' : 'p-4 space-y-4 max-w-2xl mx-auto'} text-center w-full`}>
-                    <div className={isLandscape ? 'space-y-3' : 'space-y-4'}>
-                        <div className={isRTL ? "text-right" : "text-left"}>
-                            <label className="text-xs font-bold opacity-75 block mb-2">{isEn ? 'Select Tafseer' : 'اختر التفسير'}</label>
-                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-36 p-2.5' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 ' + (isFromHomeScreenSettings ? 'max-h-80 sm:max-h-96' : 'max-h-60') + ' p-3'} overflow-y-auto rounded-2xl app-page-card quran-raised-card custom-scrollbar border-0`} style={{ backgroundColor: containerSurfaceBg, border: 'none' }} dir={dir}>
+                    <div className={isLandscape ? 'space-y-3' : 'space-y-3.5'}>
+                        {/* 1. Select Tafseer Card */}
+                        <AccordionDropdownCard
+                            isOpen={openSection === 'tafsir'}
+                            onToggle={() => toggleSection('tafsir')}
+                            title={isEn ? 'Select Tafseer' : 'اختر التفسير'}
+                            subtitle={selectedTafsirName || (isEn ? 'Tap to choose a Tafseer book' : 'اضغط لاختيار كتاب التفسير')}
+                            iconClass="fa-solid fa-book-open"
+                            isLandscape={isLandscape}
+                            isRTL={isRTL}
+                            dir={dir}
+                            cardSurfaceBg={cardSurfaceBg}
+                            containerSurfaceBg={containerSurfaceBg}
+                            cardTextColor={cardTextColor}
+                            fgAccent={fgAccent}
+                            isDeepBlack={isDeepBlack}
+                        >
+                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-[58dvh] p-2 pb-3' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[68dvh] sm:max-h-[74dvh] p-2 pb-3.5'} overflow-y-auto custom-scrollbar`} dir={dir}>
                                 {TAFSEERS.filter(t => t.id !== 'ar.jalalayn').map(t => {
                                     const isSelected = selectedTafsir === t.id;
                                     const tafseerName = getTafseerDisplayName(t.id, isEn ? 'en' : 'ar');
                                     return (
-                                        <button 
-                                            key={t.id} 
-                                            onClick={() => setSelectedTafsir(t.id)}
-                                            className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold cursor-pointer app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                                        <button
+                                            type="button"
+                                            key={t.id}
+                                            onClick={() => {
+                                                setSelectedTafsir(t.id);
+                                                setOpenSection('surah');
+                                            }}
+                                            className={`min-h-[46px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold cursor-pointer app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
                                             style={{
                                                 backgroundColor: isSelected ? 'var(--qr-accent)' : cardSurfaceBg,
                                                 color: isSelected ? 'var(--qr-accent-text, #fff)' : cardTextColor,
@@ -1607,14 +1843,33 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                                     );
                                 })}
                             </div>
-                        </div>
+                        </AccordionDropdownCard>
 
-                        <div className={isRTL ? "text-right" : "text-left"}>
-                            <label className="text-xs font-bold opacity-75 block mb-2">{isEn ? 'Select Surahs (Multiple selection allowed)' : 'اختر السور (يمكنك اختيار أكثر من سورة)'}</label>
-                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-32 p-2.5' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 ' + (isFromHomeScreenSettings ? 'max-h-64 sm:max-h-72' : 'max-h-44') + ' p-3'} overflow-y-auto rounded-2xl app-page-card quran-raised-card custom-scrollbar border-0`} style={{ backgroundColor: containerSurfaceBg, border: 'none' }} dir={dir}>
-                                <button 
+                        {/* 2. Select Surah Card */}
+                        <AccordionDropdownCard
+                            isOpen={openSection === 'surah'}
+                            onToggle={() => toggleSection('surah')}
+                            title={isEn ? 'Select Surah' : 'اختر السورة'}
+                            subtitle={selectedSurahs.includes('all')
+                                ? (isEn ? 'All 114 Surahs selected' : 'تم تحديد جميع السور')
+                                : selectedSurahs.length > 0
+                                    ? (isEn ? `Selected: ${formatListenNumber(selectedSurahs.length, language)} Surahs` : `محدد: ${formatListenNumber(selectedSurahs.length, language)} سورة`)
+                                    : (isEn ? 'Multiple selection allowed' : 'يمكنك اختيار أكثر من سورة')}
+                            iconClass="fa-solid fa-book-quran"
+                            isLandscape={isLandscape}
+                            isRTL={isRTL}
+                            dir={dir}
+                            cardSurfaceBg={cardSurfaceBg}
+                            containerSurfaceBg={containerSurfaceBg}
+                            cardTextColor={cardTextColor}
+                            fgAccent={fgAccent}
+                            isDeepBlack={isDeepBlack}
+                        >
+                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-[58dvh] p-2 pb-3' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[68dvh] sm:max-h-[74dvh] p-2 pb-3.5'} overflow-y-auto custom-scrollbar`} dir={dir}>
+                                <button
+                                    type="button"
                                     onClick={() => toggleSurah('all')}
-                                    className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1 cursor-pointer app-page-card ${selectedSurahs.includes('all') ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                                    className={`min-h-[46px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1.5 cursor-pointer app-page-card ${selectedSurahs.includes('all') ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
                                     style={{
                                         backgroundColor: selectedSurahs.includes('all') ? 'var(--qr-accent)' : (downloadedSurahs.length === 114 ? `color-mix(in srgb, var(--qr-accent) 18%, ${cardSurfaceBg})` : cardSurfaceBg),
                                         color: selectedSurahs.includes('all') ? 'var(--qr-accent-text, #fff)' : (downloadedSurahs.length === 114 ? fgAccent : cardTextColor),
@@ -1629,10 +1884,11 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                                     const isSelected = selectedSurahs.includes(s.number.toString()) || selectedSurahs.includes('all');
                                     const surahNameDisplay = isEn ? getSurahDisplayName(s.number, 'en') : s.name.replace('سورة', '').trim();
                                     return (
-                                        <button 
-                                            key={s.number} 
+                                        <button
+                                            type="button"
+                                            key={s.number}
                                             onClick={() => toggleSurah(s.number.toString())}
-                                            className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1 cursor-pointer truncate app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                                            className={`min-h-[46px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1.5 cursor-pointer truncate app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
                                             style={{
                                                 backgroundColor: isSelected ? 'var(--qr-accent)' : (isDownloaded ? `color-mix(in srgb, var(--qr-accent) 18%, ${cardSurfaceBg})` : cardSurfaceBg),
                                                 color: isSelected ? 'var(--qr-accent-text, #fff)' : (isDownloaded ? fgAccent : cardTextColor),
@@ -1646,19 +1902,36 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                                     );
                                 })}
                             </div>
-                        </div>
+                        </AccordionDropdownCard>
 
-                        <div className={isRTL ? "text-right" : "text-left"}>
-                            <label className="text-xs font-bold opacity-75 block mb-2">{isEn ? 'Select Juzs (Multiple selection allowed)' : 'اختر الأجزاء (يمكنك اختيار أكثر من جزء)'}</label>
-                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-32 p-2.5' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 ' + (isFromHomeScreenSettings ? 'max-h-64 sm:max-h-72' : 'max-h-44') + ' p-3'} overflow-y-auto rounded-2xl app-page-card quran-raised-card custom-scrollbar border-0`} style={{ backgroundColor: containerSurfaceBg, border: 'none' }} dir={dir}>
+                        {/* 3. Select Juz Card */}
+                        <AccordionDropdownCard
+                            isOpen={openSection === 'juz'}
+                            onToggle={() => toggleSection('juz')}
+                            title={isEn ? 'Select Juz' : 'اختر الجزء'}
+                            subtitle={selectedJuzs.length > 0
+                                ? (isEn ? `Selected: ${formatListenNumber(selectedJuzs.length, language)} Juzs` : `محدد: ${formatListenNumber(selectedJuzs.length, language)} جزء`)
+                                : (isEn ? 'Multiple selection allowed' : 'يمكنك اختيار أكثر من جزء')}
+                            iconClass="fa-solid fa-layer-group"
+                            isLandscape={isLandscape}
+                            isRTL={isRTL}
+                            dir={dir}
+                            cardSurfaceBg={cardSurfaceBg}
+                            containerSurfaceBg={containerSurfaceBg}
+                            cardTextColor={cardTextColor}
+                            fgAccent={fgAccent}
+                            isDeepBlack={isDeepBlack}
+                        >
+                            <div className={`grid ${isLandscape ? 'grid-cols-3 gap-2 max-h-[58dvh] p-2 pb-3' : 'grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[68dvh] sm:max-h-[74dvh] p-2 pb-3.5'} overflow-y-auto custom-scrollbar`} dir={dir}>
                                 {Array.from({length: 30}, (_, i) => i + 1).map(juzNum => {
                                     const isDownloaded = downloadedJuzs.includes(juzNum.toString());
                                     const isSelected = selectedJuzs.includes(juzNum.toString());
                                     return (
-                                        <button 
-                                            key={juzNum} 
+                                        <button
+                                            type="button"
+                                            key={juzNum}
                                             onClick={() => toggleJuz(juzNum.toString())}
-                                            className={`text-[10px] sm:text-xs p-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1 cursor-pointer app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
+                                            className={`min-h-[48px] text-[11px] sm:text-xs px-2.5 py-2.5 rounded-2xl transition-all font-bold flex items-center justify-center gap-1.5 cursor-pointer app-page-card ${isSelected ? 'quran-raised-btn quran-raised-btn-selected' : 'quran-raised-btn'}`}
                                             style={{
                                                 backgroundColor: isSelected ? 'var(--qr-accent)' : (isDownloaded ? `color-mix(in srgb, var(--qr-accent) 18%, ${cardSurfaceBg})` : cardSurfaceBg),
                                                 color: isSelected ? 'var(--qr-accent-text, #fff)' : (isDownloaded ? fgAccent : cardTextColor),
@@ -1671,7 +1944,7 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                                     );
                                 })}
                             </div>
-                        </div>
+                        </AccordionDropdownCard>
                         
                         {!isDownloading ? (
                             <button 

@@ -776,17 +776,17 @@ export function getHajjTourSteps(
     ritualKind: 'halq_tahallul_asghar',
     titleAr: 'الحلق أو التقصير (التحلل الأصغر)',
     titleEn: 'Shaving/Trimming Hair (Minor Tahallul)',
-    subtitleAr: 'الانتقال من الإحرام إلى الملابس العادية المحتشمة',
-    subtitleEn: 'Transition from Ihram to Modest Everyday Clothes',
+    subtitleAr: 'محل الحلاقة في منى · التحلل الأصغر والانتقال للثياب المعتادة',
+    subtitleEn: 'Mina Barber Shop · Minor Tahallul & Everyday Modest Attire',
     instructionAr:
-      'يحلق الرجل رأسه أو يقصره (وتقصر المرأة قدر أنملة)، وبذلك يحصل التحلل الأصغر فتلبس الشخصية الذكورية الثوب والملابس العادية المحتشمة.',
+      'يتوجه الحاج في مشعر منى إلى محل الحلاقة فيحلق رأسه أو يقصره (الحلق أفضل)، أما المرأة فتقصّر قدر أنملة (نحو ١–٢ سم) في مكان ساتر بعيداً عن محال الرجال؛ وبذلك يحصل التحلل الأصغر وتلبس الشخصية الذكورية الثوب والملابس العادية المحتشمة.',
     instructionEn:
-      'Men shave or trim their hair (women trim a fingertip length), achieving Minor Tahallul and transitioning men into modest regular attire (Thobe).',
+      'In Mina, men enter the barber shop to shave or trim their hair (shaving is preferable), while women trim a fingertip length (~1–2 cm) in a quiet, private place away from men’s barber shops—achieving Minor Tahallul and transitioning into modest regular attire (Thobe).',
     recommendedLighting: 'day',
     idtiba: false,
     wearingRegularClothes: true,
     hairShort: true,
-    durationSec: 12,
+    durationSec: 22,
     duas: [MASHAR_SUPPLICATIONS.mina[1]],
   });
 

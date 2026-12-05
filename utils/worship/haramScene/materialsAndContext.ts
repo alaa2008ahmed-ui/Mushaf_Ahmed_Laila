@@ -16,7 +16,6 @@ import {
   createMasaFloorTexture,
   createMashrabiyaTexture,
   createMatafMarbleTexture,
-  createPlazaMarbleTexture,
   createPrayerCarpetTexture,
   createTowerFacadeTexture,
   createZamzamSignTexture,
@@ -269,6 +268,7 @@ export interface HaramSceneContext {
     sunLight: THREE.DirectionalLight;
     fillLight: THREE.DirectionalLight;
     nightGlowLights: THREE.PointLight[];
+    currentPreset: LightingPreset;
     applyLighting: (preset: LightingPreset, scene: THREE.Scene) => void;
     setRoofCutaway: (cutaway: boolean | number) => void;
   };
@@ -558,7 +558,6 @@ export function createSceneContext(
   const kiswahSitaraTex = track(createKiswahTexture(true, maxAniso));
   const kaabaRoofTex = track(createKaabaRoofTexture(maxAniso));
   const matafTex = track(createMatafMarbleTexture(maxAniso));
-  const plazaTex = track(createPlazaMarbleTexture(maxAniso));
   const carpetTex = track(createPrayerCarpetTexture(maxAniso));
   const stoneTex = track(createFacadeStoneTexture(maxAniso));
   const mashrabiyaTex = track(createMashrabiyaTexture(maxAniso));
@@ -595,11 +594,27 @@ export function createSceneContext(
   const charTextures = sharedCharAssets.charTextures;
 
   // --- Shared PBR Materials ---
-  const matafMat = track(new THREE.MeshStandardMaterial({ map: matafTex, roughness: 0.24, metalness: 0.05 }));
+  const matafMat = track(
+    new THREE.MeshStandardMaterial({
+      map: matafTex,
+      color: 0xf2f0eb,
+      roughness: 0.35,
+      metalness: 0.04,
+      envMapIntensity: 0.38,
+    })
+  );
   const masaFloorMat = track(
     new THREE.MeshStandardMaterial({ map: masaFloorTex, color: 0xffffff, roughness: 0.12, metalness: 0.08 })
   );
-  const plazaMat = track(new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.42, metalness: 0.04 }));
+  const plazaMat = track(
+    new THREE.MeshStandardMaterial({
+      map: matafTex,
+      color: 0xf2f0eb,
+      roughness: 0.35,
+      metalness: 0.04,
+      envMapIntensity: 0.38,
+    })
+  );
   const carpetMat = track(new THREE.MeshLambertMaterial({ map: carpetTex }));
   const stoneMat = track(
     new THREE.MeshLambertMaterial({ map: stoneTex, color: 0xf4ede0 })
@@ -1125,6 +1140,7 @@ export function createSceneContext(
     terrain: {} as HaramSceneContext['terrain'],
     lighting: {
       nightGlowLights: [],
+      currentPreset: 'day',
     } as unknown as HaramSceneContext['lighting'],
     rituals: {
       tawafRingCurves: [],

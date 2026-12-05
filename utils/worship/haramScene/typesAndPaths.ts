@@ -9,6 +9,7 @@ import type {
   FootwearStyle,
   HeroCharacterRig,
   HeroCharacterType,
+  HeroHairStyle,
   MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
@@ -20,6 +21,7 @@ export type {
   FemaleOutfitStyle,
   FootwearStyle,
   HeroCharacterType,
+  HeroHairStyle,
   MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
@@ -43,6 +45,7 @@ export interface TourHeroState {
   harwalah?: boolean;
   idtiba?: boolean;
   hairShort?: boolean;
+  hairStyle?: HeroHairStyle;
   trimmingHair?: boolean;
   wearingRegularClothes?: boolean;
   barefoot?: boolean;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, FC, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, FC, Suspense } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -645,41 +645,47 @@ const HomeScreen = ({ setScreen, onOpenHaram3D, onOpenUmrahTour3D, onOpenHajjTou
                 </h2>
             </button>
 
-            <button 
-                type="button"
-                onPointerDown={prefetchHaram3D}
-                onMouseEnter={prefetchHaram3D}
-                onClick={() => onOpenHaram3D('exterior')} 
-                className={`app-page-card border-0 relative flex flex-col items-center justify-center py-3 px-3 rounded-2xl transition-all cursor-pointer min-h-[52px] col-span-2 ${s3d.surfaceCardClass}`}
+            <div
+                className={`app-page-card border-0 relative col-span-2 rounded-3xl p-3.5 ${s3d.surfaceCardClass}`}
             >
-                <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${14.5 * cardTextScale}px` }}>
-                    {tHajj('cardHaram3D', language)}
-                </h2>
-            </button>
+                <div className="grid grid-cols-2 gap-3">
+                    <button
+                        type="button"
+                        onPointerDown={prefetchHaram3D}
+                        onMouseEnter={prefetchHaram3D}
+                        onClick={() => onOpenHaram3D('exterior')}
+                        className={`app-page-card tasbeeh-pressable border-0 relative flex flex-col items-center justify-center py-3.5 px-3 rounded-2xl transition-all cursor-pointer min-h-[54px] col-span-2 ${s3d.surfaceCardClass}`}
+                    >
+                        <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${14.5 * cardTextScale}px` }}>
+                            {tHajj('cardHaram3D', language)}
+                        </h2>
+                    </button>
 
-            <button 
-                type="button"
-                onPointerDown={prefetchHaram3D}
-                onMouseEnter={prefetchHaram3D}
-                onClick={onOpenUmrahTour3D} 
-                className={`app-page-card border-0 relative flex flex-col items-center justify-center py-3 px-2 rounded-2xl transition-all cursor-pointer min-h-[52px] ${s3d.surfaceCardClass}`}
-            >
-                <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
-                    {tHajj('cardUmrahTour3D', language)}
-                </h2>
-            </button>
+                    <button
+                        type="button"
+                        onPointerDown={prefetchHaram3D}
+                        onMouseEnter={prefetchHaram3D}
+                        onClick={onOpenUmrahTour3D}
+                        className={`app-page-card tasbeeh-pressable border-0 relative flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
+                    >
+                        <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
+                            {tHajj('cardUmrahTour3D', language)}
+                        </h2>
+                    </button>
 
-            <button 
-                type="button"
-                onPointerDown={prefetchHaram3D}
-                onMouseEnter={prefetchHaram3D}
-                onClick={onOpenHajjTour3D} 
-                className={`app-page-card border-0 relative flex flex-col items-center justify-center py-3 px-2 rounded-2xl transition-all cursor-pointer min-h-[52px] ${s3d.surfaceCardClass}`}
-            >
-                <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
-                    {tHajj('cardHajjTour3D', language)}
-                </h2>
-            </button>
+                    <button
+                        type="button"
+                        onPointerDown={prefetchHaram3D}
+                        onMouseEnter={prefetchHaram3D}
+                        onClick={onOpenHajjTour3D}
+                        className={`app-page-card tasbeeh-pressable border-0 relative flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
+                    >
+                        <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
+                            {tHajj('cardHajjTour3D', language)}
+                        </h2>
+                    </button>
+                </div>
+            </div>
         </div>
 
         {/* Content Cards - 3D Sculpted Tasbeeh Surface */}
@@ -1120,6 +1126,29 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
     });
     const [haram3DFocus, setHaram3DFocus] = useState<Haram3DFocus>('exterior');
     const [haram3DReturnTo, setHaram3DReturnTo] = useState<'home' | 'umrah'>('umrah');
+    const [exiting3DShield, setExiting3DShield] = useState(false);
+    const exit3DShieldTimerRef = useRef<number | null>(null);
+
+    const close3DViewer = useCallback(() => {
+        setExiting3DShield(true);
+        if (exit3DShieldTimerRef.current !== null) {
+            window.clearTimeout(exit3DShieldTimerRef.current);
+        }
+        exit3DShieldTimerRef.current = window.setTimeout(() => {
+            setExiting3DShield(false);
+            exit3DShieldTimerRef.current = null;
+        }, 460);
+        setScreen(haram3DReturnTo);
+    }, [haram3DReturnTo]);
+
+    useEffect(() => {
+        return () => {
+            if (exit3DShieldTimerRef.current !== null) {
+                window.clearTimeout(exit3DShieldTimerRef.current);
+            }
+        };
+    }, []);
+
     const openHaram3D = (focus: Haram3DFocus = 'exterior', returnTo: 'home' | 'umrah' = 'umrah') => {
         setHaram3DFocus(focus);
         setHaram3DReturnTo(returnTo);
@@ -1519,7 +1548,7 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
                 return false;
             }
             if (screen === 'haram3d' || screen === 'umrah3d' || screen === 'hajj3d') {
-                setScreen(haram3DReturnTo);
+                close3DViewer();
                 return true;
             }
             if (screen !== 'home') {
@@ -1531,13 +1560,13 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
 
         const unregister = registerBackInterceptor(interceptor);
         return unregister;
-    }, [screen, zoomedCard, directFromTawafCard, haram3DReturnTo]);
+    }, [screen, zoomedCard, directFromTawafCard, haram3DReturnTo, close3DViewer]);
 
     const handleBack = () => {
         if (zoomedCard) {
             closeZoomModal();
         } else if (screen === 'haram3d' || screen === 'umrah3d' || screen === 'hajj3d') {
-            setScreen(haram3DReturnTo);
+            close3DViewer();
         } else if (directFromTawafCard && screen === 'duaa') {
             try {
                 sessionStorage.setItem('main_menu_focus_card', 'tawaf');
@@ -1606,7 +1635,11 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
 
     if (screen === 'haram3d') {
         return (
-            <div className="fixed inset-0 z-[110] bg-[#0b1220]" dir={dir}>
+            <div
+                className="fixed inset-0 z-[110] bg-[#0b1220]"
+                dir={dir}
+                onClick={(e) => e.stopPropagation()}
+            >
                 <Suspense
                     fallback={
                         <div className="w-full h-full flex items-center justify-center bg-[#0f172a] text-white px-6 text-center">
@@ -1619,7 +1652,7 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
                     <MasjidHaram3DViewer
                         s3d={s3d}
                         initialFocus={haram3DFocus}
-                        onClose={() => setScreen(haram3DReturnTo)}
+                        onClose={close3DViewer}
                     />
                 </Suspense>
             </div>
@@ -1628,7 +1661,11 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
 
     if (screen === 'umrah3d') {
         return (
-            <div className="fixed inset-0 z-[110] bg-[#0b1220]" dir={dir}>
+            <div
+                className="fixed inset-0 z-[110] bg-[#0b1220]"
+                dir={dir}
+                onClick={(e) => e.stopPropagation()}
+            >
                 <Suspense
                     fallback={
                         <div className="w-full h-full flex items-center justify-center bg-[#0f172a] text-white px-6 text-center">
@@ -1640,7 +1677,7 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
                 >
                     <Umrah3DTourViewer
                         s3d={s3d}
-                        onClose={() => setScreen(haram3DReturnTo)}
+                        onClose={close3DViewer}
                     />
                 </Suspense>
             </div>
@@ -1649,7 +1686,11 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
 
     if (screen === 'hajj3d') {
         return (
-            <div className="fixed inset-0 z-[110] bg-[#0b1220]" dir={dir}>
+            <div
+                className="fixed inset-0 z-[110] bg-[#0b1220]"
+                dir={dir}
+                onClick={(e) => e.stopPropagation()}
+            >
                 <Suspense
                     fallback={
                         <div className="w-full h-full flex items-center justify-center bg-[#0f172a] text-white px-6 text-center">
@@ -1661,7 +1702,7 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
                 >
                     <Hajj3DTourViewer
                         s3d={s3d}
-                        onClose={() => setScreen(haram3DReturnTo)}
+                        onClose={close3DViewer}
                     />
                 </Suspense>
             </div>
@@ -1670,6 +1711,40 @@ const HajjUmrah: FC<{ onBack: () => void, onNavigate: (page: string) => void, na
 
     return (
         <div className="h-[100dvh] flex flex-col overflow-hidden" style={{ backgroundColor: s3d.pageBgColor, color: s3d.textColor, fontFamily: theme.font }} dir={dir}>
+            {exiting3DShield && (
+                <div
+                    aria-hidden="true"
+                    className="fixed inset-0 z-[200] bg-transparent touch-none"
+                    onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }}
+                    onPointerUp={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }}
+                    onTouchStart={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }}
+                    onTouchEnd={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }}
+                    onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }}
+                    onMouseUp={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }}
+                    onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }}
+                />
+            )}
             <header className="app-top-bar">
                 <div className="app-top-bar__inner">
                     <div className="relative flex items-center justify-center w-full min-h-[44px]">

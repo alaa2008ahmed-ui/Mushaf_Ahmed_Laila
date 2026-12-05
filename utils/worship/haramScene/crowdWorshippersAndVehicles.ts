@@ -97,6 +97,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     cArmGeo,
     cUpperSleeveGeo,
     cHandGeo,
+    cHandRGeo,
     cLegBareGeo: cLegGeo,
     cTaqiyahGeo,
     cShemaghGeo,
@@ -320,6 +321,17 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     if (m <= 8) return 'quran';
     return 'sit';
   };
+  [
+    [-1.9, -5.6], [-0.7, -6.2], [0.6, -6.3], [1.8, -5.7], [0.0, -7.4],
+  ].forEach(([hx, hz]) => {
+    addCarpetWorshipper('pray', hx, 0.12, hz, 0, seatSalt++, false, true, true);
+  });
+
+  addCarpetWorshipper('pray', 0, 0.09, 39.3, Math.PI, seatSalt++, false, true, true);
+  [-1.5, -0.5, 0.6, 1.6].forEach((mx) => {
+    addCarpetWorshipper('pray', mx, 0.09, 40.6, Math.PI, seatSalt++, false, true, true);
+  });
+
   const riwaqRows: Array<{ r: number; count: number; allowSleep: boolean }> = [
     { r: 45.5, count: 68, allowSleep: false },
     { r: 47.4, count: 72, allowSleep: false },
@@ -443,17 +455,6 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     addCarpetWorshipper(kind, gx, 0.085, gz, yaw, seatSalt++);
   });
 
-  [
-    [-1.9, -5.6], [-0.7, -6.2], [0.6, -6.3], [1.8, -5.7], [0.0, -7.4],
-  ].forEach(([hx, hz]) => {
-    addCarpetWorshipper('pray', hx, 0.12, hz, 0, seatSalt++, false, true, true);
-  });
-
-  addCarpetWorshipper('pray', 0, 0.09, 39.3, Math.PI, seatSalt++, false, true, true);
-  [-1.5, -0.5, 0.6, 1.6].forEach((mx) => {
-    addCarpetWorshipper('pray', mx, 0.09, 40.6, Math.PI, seatSalt++, false, true, true);
-  });
-
   const totalSeated = seatedSeeds.length;
   ctx.crowd.seatedSeeds = seatedSeeds;
   ctx.crowd.totalSeated = totalSeated;
@@ -542,7 +543,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   const seatShortSleeveLInst = new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalSeated);
   const seatShortSleeveRInst = new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalSeated);
   const seatHandLInst = new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalSeated);
-  const seatHandRInst = new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalSeated);
+  const seatHandRInst = new THREE.InstancedMesh(cHandRGeo, crowdClothBaseMat, totalSeated);
   const seatLegLInst = new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalSeated);
   const seatLegRInst = new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalSeated);
   const seatMushafCoverInst = new THREE.InstancedMesh(cMushafCoverGeo, crowdClothBaseMat, totalSeated);
@@ -1139,7 +1140,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
       const attArmR = new THREE.Mesh(cArmGeo, attSkinMat);
       attArmR.position.set(-0.192, 1.375, 0.03);
       attArmR.rotation.x = -0.92;
-      const attHandR = new THREE.Mesh(cHandGeo, attSkinMat);
+      const attHandR = new THREE.Mesh(cHandRGeo, attSkinMat);
       attHandR.position.set(-0.192, 1.375, 0.03);
       attHandR.rotation.x = -0.92;
 

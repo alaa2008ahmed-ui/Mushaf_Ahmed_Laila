@@ -154,30 +154,32 @@ export const HomePrayerCard: React.FC<HomePrayerCardProps> = ({
   <div className="w-full golden-3d-card p-4 sm:p-5 select-none">
     <div className="flex items-center justify-between gap-2 w-full mb-3">
       <div className="flex flex-col items-start min-w-0 max-w-[85%] text-start">
-        <div
-          id="home-prayer-location-section"
-          className="flex items-center gap-1.5 min-w-0 max-w-full text-start p-0.5 rounded-lg"
-        >
-          <button
-            type="button"
-            onClick={handleRefreshLocation}
-            disabled={isRefreshingLocation}
-            className="gold-accent-icon inline-flex items-center justify-center shrink-0 cursor-pointer bg-transparent border-none p-0 outline-none active:scale-95 transition-transform"
-            title={isEn ? 'Click to refresh location automatically' : 'انقر لتحديث الموقع تلقائياً'}
-            aria-label={isEn ? 'Refresh location' : 'تحديث الموقع'}
+        <div className="flex items-center gap-1.5 min-w-0 max-w-full text-start">
+          <div
+            id="home-prayer-location-section"
+            className="flex items-center gap-1.5 min-w-0 p-0.5 rounded-lg"
           >
-            <MapPin className={`w-3.5 h-3.5 text-amber-800 shrink-0 ${isRefreshingLocation ? 'animate-bounce' : ''}`} />
-          </button>
+            <button
+              type="button"
+              onClick={handleRefreshLocation}
+              disabled={isRefreshingLocation}
+              className="gold-accent-icon inline-flex items-center justify-center shrink-0 cursor-pointer bg-transparent border-none p-0 outline-none active:scale-95 transition-transform"
+              title={isEn ? 'Click to refresh location automatically' : 'انقر لتحديث الموقع تلقائياً'}
+              aria-label={isEn ? 'Refresh location' : 'تحديث الموقع'}
+            >
+              <MapPin className={`w-3.5 h-3.5 text-amber-800 shrink-0 ${isRefreshingLocation ? 'animate-bounce' : ''}`} />
+            </button>
 
-          <button
-            type="button"
-            onClick={handleRefreshLocation}
-            disabled={isRefreshingLocation}
-            className="inline-flex items-center text-xs font-bold text-amber-950 hover:text-amber-800 active:scale-95 transition-all cursor-pointer bg-transparent border-none p-0 outline-none max-w-full leading-snug text-start"
-            title={isEn ? 'Click to refresh location automatically' : 'انقر لتحديث الموقع تلقائياً'}
-          >
-            <span className="truncate">{cityDisplayName}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleRefreshLocation}
+              disabled={isRefreshingLocation}
+              className="inline-flex items-center text-xs font-bold text-amber-950 hover:text-amber-800 active:scale-95 transition-all cursor-pointer bg-transparent border-none p-0 outline-none min-w-0 max-w-full leading-snug text-start"
+              title={isEn ? 'Click to refresh location automatically' : 'انقر لتحديث الموقع تلقائياً'}
+            >
+              <span className="truncate">{cityDisplayName}</span>
+            </button>
+          </div>
           <OutdoorWeatherBadge
             lat={config.location?.lat}
             lng={config.location?.lng}
@@ -202,11 +204,11 @@ export const HomePrayerCard: React.FC<HomePrayerCardProps> = ({
         type="button"
         id="home-prayer-qibla-btn"
         onClick={() => onNavigate('qibla')}
-        className="p-1 sm:p-1.5 flex items-center justify-center shrink-0 cursor-pointer hover:scale-110 active:scale-90 transition-all bg-transparent border-none outline-none rounded-xl"
+        className="min-w-[48px] min-h-[48px] p-0.5 flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 active:scale-95 transition-transform bg-transparent border-none outline-none rounded-xl"
         title={isEn ? 'Qibla Direction' : 'تحديد اتجاه القبلة'}
         aria-label={isEn ? 'Qibla Direction' : 'تحديد اتجاه القبلة'}
       >
-        <QiblaIcon className="w-7 h-7 sm:w-8 sm:h-8 drop-shadow-sm transition-transform hover:scale-105" />
+        <QiblaIcon className="w-[50px] h-[50px] sm:w-14 sm:h-14" />
       </button>
     </div>
 

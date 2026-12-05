@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { Virtuoso, VirtuosoHandle } from 'react-virtuoso';
 import { ChevronUp, ChevronDown, BookOpen, Share2, Copy, Check, ZoomIn } from 'lucide-react';
-import { toArabic, SURAH_INFO, SURAH_NAMES_AR, SURAH_NAMES_EN, SAJDAH_LOCATIONS, getBilingualEnglishFont, getEffectiveWordHighlightColor, isDarkQuranTheme, resolveAdaptiveVerseColors } from './constants';
+import { toArabic, SURAH_INFO, SURAH_NAMES_AR, SURAH_NAMES_EN, SAJDAH_LOCATIONS, getBilingualEnglishFont, getEffectiveWordHighlightColor, isDarkQuranTheme, resolveAdaptiveVerseColors, resolveHighlightedVerseColors, hasCustomQuranTextColor } from './constants';
 import SurahHeader from './SurahHeader';
 import { getSurahHeaderDesignForFrame } from './madinahFrameDesigns';
 import { getClusterForLanguage, syncClusterSettings } from '../../utils/quran/quranClusterSync';
@@ -785,9 +785,17 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                                 style={(() => {
                                     const isDeepBlack = currentTheme?.id === 'deep_black';
                                     const isRichLightColor = currentTheme?.id === 'gold' || currentTheme?.id === 'night_sky' || currentTheme?.id === 'green' || currentTheme?.id === 'maroon';
+                                    const hasCustomText = hasCustomQuranTextColor(resolvedTextColor, currentTheme);
+                                    const adaptiveTranslationColors = resolveAdaptiveVerseColors(settings?.bgColor, currentTheme, { textColor: resolvedTextColor });
+                                    const highlightedTranslationColors = isHighlighted
+                                        ? resolveHighlightedVerseColors(settings?.bgColor, resolvedHighlightColor, currentTheme)
+                                        : null;
+                                    const unhighlightedAccent = hasCustomText
+                                        ? adaptiveTranslationColors.verseBracket
+                                        : (isDeepBlack ? '#ffffff' : (isRichLightColor && currentTheme?.id === 'gold' ? '#b45309' : currentTheme.accent));
                                     const badgeBg = isHighlighted
-                                        ? (isDeepBlack ? '#f59e0b' : currentTheme.accent)
-                                        : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${currentTheme.accent}${isRichLightColor ? '33' : '22'}`);
+                                        ? (highlightedTranslationColors?.verseBracket || resolvedHighlightColor)
+                                        : (isDeepBlack ? 'rgba(255,255,255,0.12)' : `${unhighlightedAccent}${isRichLightColor || hasCustomText ? '28' : '22'}`);
                                     let highlightedBadgeTextColor = isDeepBlack ? '#000000' : '#ffffff';
                                     if (isHighlighted && typeof badgeBg === 'string' && badgeBg.startsWith('#')) {
                                         const hex = badgeBg.slice(1);
@@ -803,8 +811,8 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                                     return {
                                         minWidth: '26px',
                                         backgroundColor: badgeBg,
-                                        color: isHighlighted ? highlightedBadgeTextColor : (isDeepBlack ? '#ffffff' : (isRichLightColor && currentTheme?.id === 'gold' ? '#b45309' : currentTheme.accent)),
-                                        border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${currentTheme.accent}${isRichLightColor ? '66' : '44'}`)}`,
+                                        color: isHighlighted ? highlightedBadgeTextColor : unhighlightedAccent,
+                                        border: `1px solid ${isHighlighted ? 'transparent' : (isDeepBlack ? 'rgba(255,255,255,0.25)' : `${unhighlightedAccent}${isRichLightColor || hasCustomText ? '66' : '44'}`)}`,
                                     };
                                 })()}
                                 onPointerDown={(e) => handleNumberPointerDown(item.surahNumber, item.ayahNumber, e)}
@@ -946,9 +954,16 @@ const VerticalReadingView: React.FC<VerticalReadingViewProps> = React.memo(({
                 {(() => {
                     const digitCount = String(item.ayahNumber).length;
                     const effectiveVerseBg = (readingMode === 'tafseer' || readingMode === 'meanings')
-                        ? (isDarkQuranTheme(currentTheme) ? '#141418' : '#ffffff')
+                        ? ((settings?.bgColor && settings.bgColor !== 'transparent')
+                            ? settings.bgColor
+                            : (isDarkQuranTheme(currentTheme) ? '#141418' : '#ffffff'))
                         : settings?.bgColor;
-                    const { verseBracket: bracketColor, verseNumber: numColor } = resolveAdaptiveVerseColors(effectiveVerseBg, currentTheme);
+                    const adaptiveVerseColors = resolveAdaptiveVerseColors(effectiveVerseBg, currentTheme, { textColor: resolvedTextColor });
+                    const highlightedVerseColors = isHighlighted
+                        ? resolveHighlightedVerseColors(effectiveVerseBg, resolvedHighlightColor, currentTheme)
+                        : null;
+                    const bracketColor = highlightedVerseColors ? highlightedVerseColors.verseBracket : adaptiveVerseColors.verseBracket;
+                    const numColor = highlightedVerseColors ? highlightedVerseColors.verseNumber : adaptiveVerseColors.verseNumber;
 
                     return (
                         <span className={`verse-container verse-digits-${digitCount} ${isHighlighted ? 'highlighted' : ''} cursor-pointer active:opacity-75 transition-opacity`}

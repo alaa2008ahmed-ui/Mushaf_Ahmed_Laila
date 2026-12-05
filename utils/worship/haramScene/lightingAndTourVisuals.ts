@@ -8,6 +8,7 @@ import {
   FemaleOutfitStyle,
   FootwearStyle,
   HeroCharacterType,
+  HeroHairStyle,
   MaleFacialHairStyle,
   MaleHeadgearStyle,
   MaleOutfitStyle,
@@ -108,6 +109,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
 
   const _skyColor = new THREE.Color();
   const applyLighting = (preset: LightingPreset, scene: THREE.Scene) => {
+    ctx.lighting.currentPreset = preset;
     if (preset === 'day') {
       _skyColor.setHex(0xdbeafe);
       scene.background = _skyColor;
@@ -123,8 +125,8 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       fillLight.color.setHex(0xbae6fd);
       fillLight.intensity = 0.72;
       emissiveGoldMat.emissiveIntensity = 0.25;
-      greenMasaMat.emissiveIntensity = 1.15;
-      greenNeonMat.emissiveIntensity = 1.85;
+      greenMasaMat.emissiveIntensity = 1.35;
+      greenNeonMat.emissiveIntensity = 2.05;
       lampGlowMat.emissiveIntensity = 0.7;
       kaabaFlood.intensity = 0.75;
       safaInteriorLight.intensity = 1.45;
@@ -172,16 +174,16 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       _skyColor.setHex(0x0b1220);
       scene.background = _skyColor;
       scene.fog = new THREE.FogExp2(0x0b1220, 0.0013);
-      ambientLight.color.setHex(0x1e293b);
-      ambientLight.intensity = 0.45;
-      hemiLight.color.setHex(0x334155);
-      hemiLight.groundColor.setHex(0x1e293b);
-      hemiLight.intensity = 0.92;
-      sunLight.color.setHex(0x93c5fd);
-      sunLight.intensity = 0.88;
+      ambientLight.color.setHex(0x64748b);
+      ambientLight.intensity = 0.72;
+      hemiLight.color.setHex(0x94a3b8);
+      hemiLight.groundColor.setHex(0x475569);
+      hemiLight.intensity = 1.18;
+      sunLight.color.setHex(0xc7d2fe);
+      sunLight.intensity = 1.15;
       sunLight.position.set(-70, 125, -60);
       fillLight.color.setHex(0xfde68a);
-      fillLight.intensity = 0.72;
+      fillLight.intensity = 0.96;
       emissiveGoldMat.emissiveIntensity = 1.38;
       greenMasaMat.emissiveIntensity = 1.85;
       greenNeonMat.emissiveIntensity = 2.65;
@@ -212,12 +214,22 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
         if (Array.isArray(mesh.material)) {
           mesh.material.forEach((mat) => {
             if ('transparent' in mat) {
-              mat.transparent = true;
+              const nextTransparent = !visible;
+              if (mat.transparent !== nextTransparent) {
+                mat.transparent = nextTransparent;
+                mat.needsUpdate = true;
+              }
+              mat.depthWrite = visible;
               mat.opacity = visible ? 1 : 0;
             }
           });
         } else if ('transparent' in mesh.material) {
-          mesh.material.transparent = true;
+          const nextTransparent = !visible;
+          if (mesh.material.transparent !== nextTransparent) {
+            mesh.material.transparent = nextTransparent;
+            mesh.material.needsUpdate = true;
+          }
+          mesh.material.depthWrite = visible;
           mesh.material.opacity = visible ? 1 : 0;
         }
       }
@@ -504,6 +516,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     maleHeadgear?: MaleHeadgearStyle;
     femaleStyle?: FemaleOutfitStyle;
     facialHair: MaleFacialHairStyle;
+    hairStyle?: HeroHairStyle;
     footwear?: FootwearStyle;
   } = {
     barefoot: true,
@@ -511,6 +524,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     maleHeadgear: undefined,
     femaleStyle: undefined,
     facialHair: 'full_beard',
+    hairStyle: undefined,
     footwear: undefined,
   };
 
@@ -543,6 +557,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     hero.state.harwalah = state.harwalah;
     hero.state.idtiba = state.idtiba;
     hero.state.hairShort = state.hairShort;
+    hero.state.hairStyle = state.hairStyle;
     hero.state.trimmingHair = state.trimmingHair;
     hero.state.wearingRegularClothes = state.wearingRegularClothes;
     hero.state.barefoot = state.barefoot;
@@ -569,7 +584,11 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
     _heroAppearanceOpts.maleHeadgear = state.maleHeadgear;
     _heroAppearanceOpts.femaleStyle = state.femaleStyle;
     _heroAppearanceOpts.facialHair = state.facialHair ?? 'full_beard';
-    _heroAppearanceOpts.footwear = state.footwear;
+    _heroAppearanceOpts.hairStyle =
+      state.characterType !== 'woman' && state.characterType !== 'child_f'
+        ? state.hairStyle
+        : 'long';
+    _heroAppearanceOpts.footwear = _heroAppearanceOpts.barefoot ? 'barefoot' : state.footwear;
 
     heroRig.setAppearance(
       state.characterType || 'man',

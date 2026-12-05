@@ -1085,16 +1085,42 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
   expInnerFloor.userData.ignoreCameraOcclusion = true;
   expGroup.add(expInnerFloor);
 
-  const expCentralAisle = new THREE.Mesh(track(new THREE.BoxGeometry(11.0, 0.05, 96)), matafMat);
+  const expCentralAisleGeo = track(new THREE.BoxGeometry(11.0, 0.05, 96));
+  const expAisleUv = expCentralAisleGeo.getAttribute('uv');
+  if (expAisleUv) {
+    for (let i = 0; i < expAisleUv.count; i++) {
+      expAisleUv.setXY(i, (expAisleUv.getX(i) * 11.0) / 86, (expAisleUv.getY(i) * 96) / 86);
+    }
+    expAisleUv.needsUpdate = true;
+  }
+  const expCentralAisle = new THREE.Mesh(expCentralAisleGeo, matafMat);
   expCentralAisle.position.set(0, 0.17, -107.5);
   expCentralAisle.userData.ignoreCameraOcclusion = true;
   expGroup.add(expCentralAisle);
 
   // Open North Forecourt Marble Plaza (z = -102..-133, x = -78..+54)
-  const forecourtFloor = new THREE.Mesh(
-    track(new THREE.BoxGeometry(132, 0.12, 34)),
-    plazaMat
-  );
+  const forecourtGeo = track(new THREE.BoxGeometry(132, 0.12, 34));
+  {
+    const fPos = forecourtGeo.getAttribute('position');
+    const fNorm = forecourtGeo.getAttribute('normal');
+    const fUv = forecourtGeo.getAttribute('uv');
+    if (fPos && fNorm && fUv) {
+      for (let i = 0; i < fUv.count; i++) {
+        const px = fPos.getX(i) - 12;
+        const py = fPos.getY(i) + 0.02;
+        const pz = fPos.getZ(i) - 118;
+        if (Math.abs(fNorm.getY(i)) > 0.5) {
+          fUv.setXY(i, px / 86, -pz / 86);
+        } else if (Math.abs(fNorm.getX(i)) > 0.5) {
+          fUv.setXY(i, pz / 86, py / 86);
+        } else {
+          fUv.setXY(i, px / 86, py / 86);
+        }
+      }
+      fUv.needsUpdate = true;
+    }
+  }
+  const forecourtFloor = new THREE.Mesh(forecourtGeo, plazaMat);
   forecourtFloor.position.set(-12, 0.02, -118);
   forecourtFloor.userData.ignoreCameraOcclusion = true;
   expGroup.add(forecourtFloor);

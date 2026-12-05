@@ -6,6 +6,9 @@ import {
     getAyahCountText,
     getEffectiveWordHighlightColor,
     isDarkQuranTheme,
+    hasCustomQuranTextColor,
+    resolveAdaptiveVerseColors,
+    resolveHighlightedVerseColors,
 } from './constants';
 import { getMadinahThemePalette } from './MadinahFrameSVG';
 import {
@@ -46,6 +49,7 @@ export interface MadinahPageContentProps {
     onSurahHeaderLongPress?: () => void;
     settings?: {
         textColor: string;
+        bgColor?: string;
         theme: string;
         surahHeaderDesign?: number;
         madinahFrameDesign?: number;
@@ -1312,45 +1316,39 @@ const MadinahPageContent: React.FC<MadinahPageContentProps> = React.memo(
             currentTheme?.id
         );
 
+        const resolvedPageBg = (settings?.bgColor && settings.bgColor !== 'transparent')
+            ? settings.bgColor
+            : (isDark ? (currentTheme?.bg || '#000000') : '#ffffff');
+
         const ayahEndColors = useMemo(() => {
             const themeId = currentTheme?.id;
-            const defaultColor =
+            const defaultThemeBg = (isDark ? (currentTheme?.bg || '#000000') : '#ffffff').trim().toLowerCase();
+            const hasCustomText = hasCustomQuranTextColor(textColor, currentTheme);
+            const hasCustomBg = resolvedPageBg.trim().toLowerCase() !== defaultThemeBg;
+            const themeDefaultColor =
                 isDark || themeId === 'deep_black' || themeId === 'black'
                     ? madinahPalette.gold
                     : madinahPalette.primary;
 
-            const isSameOrTooClose = (candidate: string, against: string): boolean => {
-                const c = candidate.trim().toLowerCase();
-                const a = against.trim().toLowerCase();
-                if (c === a) return true;
-                const isRed = (h: string) => /#(dc2626|b91c1c|ef4444|e11d48|f43f5e|991b1b|831843)/.test(h);
-                const isGreen = (h: string) => /#(15803d|16a34a|10b981|059669|047857|34d399)/.test(h);
-                const isBlue = (h: string) => /#(3573a8|3b82f6|2563eb|0284c7|38bdf8|1d4ed8)/.test(h);
-                const isAmberGold = (h: string) => /#(b45309|d4af37|d97706|f59e0b|fbbf24|c89b45)/.test(h);
-                return (
-                    (isRed(c) && isRed(a)) ||
-                    (isGreen(c) && isGreen(a)) ||
-                    (isBlue(c) && isBlue(a)) ||
-                    (isAmberGold(c) && isAmberGold(a))
-                );
-            };
+            const adaptive = resolveAdaptiveVerseColors(resolvedPageBg, currentTheme, { textColor });
+            const defaultColor = (hasCustomText || hasCustomBg)
+                ? adaptive.verseBracket
+                : themeDefaultColor;
 
-            const candidates =
-                isDark || themeId === 'deep_black'
-                    ? ['#38bdf8', '#f43f5e', '#34d399', '#fbbf24']
-                    : themeId === 'maroon'
-                        ? ['#059669', '#d97706', '#2563eb', '#dc2626']
-                        : ['#dc2626', '#2563eb', '#059669', '#9333ea'];
+            const highlighted = resolveHighlightedVerseColors(resolvedPageBg, ayahHighlightColor, currentTheme);
+            const defaultNorm = defaultColor.trim().toLowerCase();
+            const highlightNorm = ayahHighlightColor.trim().toLowerCase();
+            const bracketNorm = highlighted.verseBracket.trim().toLowerCase();
+            const numberNorm = highlighted.verseNumber.trim().toLowerCase();
 
-            const selectedColor =
-                candidates.find(
-                    (cand) =>
-                        !isSameOrTooClose(cand, defaultColor) &&
-                        !isSameOrTooClose(cand, ayahHighlightColor)
-                ) || candidates[0];
+            const selectedColor = (numberNorm !== defaultNorm && numberNorm !== highlightNorm)
+                ? highlighted.verseNumber
+                : (bracketNorm !== defaultNorm && bracketNorm !== highlightNorm)
+                    ? highlighted.verseBracket
+                    : highlighted.verseNumber;
 
             return { defaultColor, selectedColor };
-        }, [currentTheme?.id, isDark, madinahPalette.gold, madinahPalette.primary, ayahHighlightColor]);
+        }, [currentTheme, isDark, madinahPalette.gold, madinahPalette.primary, textColor, resolvedPageBg, ayahHighlightColor]);
 
         const isAyahHidden = (s: number, a: number, isHighlighted: boolean): boolean => {
             let shouldHide = Boolean(hideVerses && !isHighlighted);

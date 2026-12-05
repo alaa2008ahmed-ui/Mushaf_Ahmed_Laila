@@ -1388,19 +1388,24 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       }
 
       const bend = rukuAmt * 1.38 + 0.03 * qiyamFold + breathe * 0.6;
-      const waistY = 0.92 - 0.05 * rukuAmt;
-      const torsoY = waistY + 0.24 * Math.cos(bend);
-      const torsoZ = hipBackZ + 0.24 * Math.sin(bend);
+      const waistY = 0.91 - 0.07 * rukuAmt;
+      const waistZ = hipBackZ - 0.015 * rukuAmt;
+      const torsoDist = 0.23 - 0.01 * rukuAmt;
+      const torsoY = waistY + torsoDist * Math.cos(bend);
+      const torsoZ = waistZ + torsoDist * Math.sin(bend);
       placeSeatTorso(torsoY, torsoZ, bend, 0, false);
 
-      const headY = waistY + 0.64 * Math.cos(bend);
-      const headZ = hipBackZ + 0.64 * Math.sin(bend) + (s.isFemale ? 0.008 : 0);
-      const headRx = bend * 0.66 + 0.09 * qiyamFold;
+      const headRx = bend * 0.82 + 0.09 * qiyamFold;
+      const headY = waistY + 0.48 * Math.cos(bend) + 0.165 * Math.cos(headRx);
+      const headZ =
+        waistZ + 0.48 * Math.sin(bend) + 0.165 * Math.sin(headRx) + (s.isFemale ? 0.008 : 0);
       placeSeatHeadBlock(headY, headZ, headRx, 0, 0);
-      placeSeat(activeKhimarInst, 0, torsoY + 0.175, torsoZ + 0.01, bend * 0.65, 0, 0, showHijab, showHijab, showHijab);
+      const khimarY = waistY + 0.415 * Math.cos(bend);
+      const khimarZ = waistZ + 0.415 * Math.sin(bend);
+      placeSeat(activeKhimarInst, 0, khimarY, khimarZ, bend * 0.85, 0, 0, showHijab, showHijab, showHijab);
 
-      const shY = waistY + 0.44 * Math.cos(bend);
-      const shZ = hipBackZ + 0.44 * Math.sin(bend);
+      const shY = waistY + 0.425 * Math.cos(bend);
+      const shZ = waistZ + 0.425 * Math.sin(bend);
       const armSy = THREE.MathUtils.lerp(1.0, 0.72, qiyamFold);
       const armRx = -2.20 * takbirRaise - 0.62 * qiyamFold + 0.66 * rukuAmt;
       const neutralWeight = Math.max(0, 1 - takbirRaise - qiyamFold - rukuAmt);
@@ -1441,33 +1446,82 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       placeSeat(activeLegLInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       placeSeat(activeLegRInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
-      const hipZ = THREE.MathUtils.lerp(0, -0.22, sujoodAmt);
+      const hipY = THREE.MathUtils.lerp(0.28, 0.21, sujoodAmt);
+      const hipZ = THREE.MathUtils.lerp(0, -0.20, sujoodAmt);
       placeSeat(activeLowerInst, 0, 0, hipZ, 0, 0, 0, 1, 1, 1);
 
-      const bend = THREE.MathUtils.lerp(0.05 + breathe, 1.42 + breathe * 0.4, sujoodAmt);
-      const torsoY = 0.28 + 0.24 * Math.cos(bend);
-      const torsoZ = hipZ + 0.24 * Math.sin(bend);
+      const bend = THREE.MathUtils.lerp(0.05 + breathe, 1.78 + breathe * 0.2, sujoodAmt);
+      const torsoDist = THREE.MathUtils.lerp(0.24, 0.20, sujoodAmt);
+      const torsoY = hipY + torsoDist * Math.cos(bend);
+      const torsoZ = hipZ + torsoDist * Math.sin(bend);
       placeSeatTorso(torsoY, torsoZ, bend, 0);
 
-      const headY = THREE.MathUtils.lerp(0.89 + breathe, 0.17, sujoodAmt);
-      const headZ = THREE.MathUtils.lerp(0.02, 0.44, sujoodAmt) + (s.isFemale ? 0.008 : 0);
-      const headRx = THREE.MathUtils.lerp(0.14, 0.96, sujoodAmt);
+      const headRx = THREE.MathUtils.lerp(0.12, 1.48, sujoodAmt);
+      const neckDist = THREE.MathUtils.lerp(0.475, 0.45, sujoodAmt);
+      const headY = hipY + neckDist * Math.cos(bend) + 0.165 * Math.cos(headRx);
+      const headZ =
+        hipZ + neckDist * Math.sin(bend) + 0.165 * Math.sin(headRx) + (s.isFemale ? 0.008 : 0);
       placeSeatHeadBlock(headY, headZ, headRx, tasleemYaw, 0);
-      placeSeat(activeKhimarInst, 0, torsoY + 0.165, torsoZ + 0.02, bend * 0.6, tasleemYaw * 0.4, 0, showHijab, showHijab, showHijab);
+      const khimarY = hipY + 0.40 * Math.cos(bend);
+      const khimarZ = hipZ + 0.40 * Math.sin(bend);
+      placeSeat(activeKhimarInst, 0, khimarY, khimarZ, bend * 0.85, tasleemYaw * 0.4, 0, showHijab, showHijab, showHijab);
 
-      const shY = 0.28 + 0.43 * Math.cos(bend);
-      const shZ = hipZ + 0.43 * Math.sin(bend);
-      const armRx = THREE.MathUtils.lerp(-0.68, -1.32, sujoodAmt);
-      placeSeat(activeArmLInst, sArmSitX, shY, shZ, armRx, -0.06, 0.06, 1, 1, 1);
-      if (!isLow) placeSeat(seatShortSleeveLInst, sArmSitX, shY, shZ, armRx, -0.06, 0.06, ss, ss, ss);
-      placeSeat(activeHandLInst, sArmSitX, shY, shZ, armRx, -0.06, 0.06, 1, 1, 1);
-      placeSeat(activeArmRInst, -sArmSitX, shY, shZ, armRx, 0.06, -0.06, 1, 1, 1);
-      if (!isLow) placeSeat(seatShortSleeveRInst, -sArmSitX, shY, shZ, armRx, 0.06, -0.06, ss, ss, ss);
-      placeSeat(activeHandRInst, -sArmSitX, shY, shZ, armRx, 0.06, -0.06, 1, 1, 1);
+      const shDist = THREE.MathUtils.lerp(0.42, 0.40, sujoodAmt);
+      const shY = hipY + shDist * Math.cos(bend);
+      const shZ = hipZ + shDist * Math.sin(bend);
+      const armSy = THREE.MathUtils.lerp(1.0, 0.60, sujoodAmt);
+      const armRx = THREE.MathUtils.lerp(-0.62, -0.12, sujoodAmt);
+      const armRyL = -1.14 * sujoodAmt;
+      const armRyR = 1.14 * sujoodAmt;
+      const armRzL = 1.20 * sujoodAmt;
+      const armRzR = -1.20 * sujoodAmt;
+      placeSeat(activeArmLInst, sArmSitX, shY, shZ, armRx, armRyL, armRzL, 1, armSy, 1);
+      if (!isLow) placeSeat(seatShortSleeveLInst, sArmSitX, shY, shZ, armRx, armRyL, armRzL, ss, ss * armSy, ss);
+      placeSeat(activeHandLInst, sArmSitX, shY, shZ, armRx, armRyL, armRzL, 1, armSy, 1);
+      placeSeat(activeArmRInst, -sArmSitX, shY, shZ, armRx, armRyR, armRzR, 1, armSy, 1);
+      if (!isLow) placeSeat(seatShortSleeveRInst, -sArmSitX, shY, shZ, armRx, armRyR, armRzR, ss, ss * armSy, ss);
+      placeSeat(activeHandRInst, -sArmSitX, shY, shZ, armRx, armRyR, armRzR, 1, armSy, 1);
     }
   };
 
+  const findLastActiveIndexPlus1 = (flags: Uint8Array, targetVal: number, activeCount: number): number => {
+    if (activeCount <= 0) return 0;
+    for (let i = flags.length - 1; i >= 0; i--) {
+      if (flags[i] === targetVal) return i + 1;
+    }
+    return 0;
+  };
+
+  let walkHighEnd = 0;
+  let walkFaceEnd = 0;
+  let walkCupEnd = 0;
+  let walkCaneEnd = 0;
+  let walkLowEnd = 0;
+  let walkShadowEnd = 0;
+
+  let seatHighEnd = 0;
+  let seatFaceEnd = 0;
+  let seatMushafEnd = 0;
+  let seatRehalEnd = 0;
+  let seatLowEnd = 0;
+  let seatShadowEnd = 0;
+
   const flushWalkerUpdates = () => {
+    if (walkHighDirty) {
+      walkHighEnd = findLastActiveIndexPlus1(walkerActiveBucket, 1, walkHighCount);
+      walkCupEnd = findLastActiveIndexPlus1(walkerCupActive, 1, walkCupCount);
+      walkCaneEnd = findLastActiveIndexPlus1(walkerCaneActive, 1, walkCaneCount);
+    }
+    if (walkFaceDirty) {
+      walkFaceEnd = findLastActiveIndexPlus1(walkerFaceActive, 1, walkFaceCount);
+    }
+    if (walkLowDirty) {
+      walkLowEnd = findLastActiveIndexPlus1(walkerActiveBucket, 2, walkLowCount);
+    }
+    if (walkShadowDirty) {
+      walkShadowEnd = findLastActiveIndexPlus1(walkerShadowActive, 1, walkShadowCount);
+    }
+
     const hasHigh = walkHighCount > 0;
     const hasFace = walkFaceCount > 0;
     const hasLow = walkLowCount > 0;
@@ -1483,18 +1537,22 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       ) {
         const wasVis = im.visible;
         im.visible = hasFace;
+        im.count = walkFaceEnd;
         if (walkFaceDirty && (hasFace || wasVis)) im.instanceMatrix.needsUpdate = true;
       } else if (im === crowdCupInst) {
         const wasVis = im.visible;
         im.visible = hasCup;
+        im.count = walkCupEnd;
         if (walkHighDirty && (hasCup || wasVis)) im.instanceMatrix.needsUpdate = true;
       } else if (im === crowdCaneInst) {
         const wasVis = im.visible;
         im.visible = hasCane;
+        im.count = walkCaneEnd;
         if (walkHighDirty && (hasCane || wasVis)) im.instanceMatrix.needsUpdate = true;
       } else {
         const wasVis = im.visible;
         im.visible = hasHigh;
+        im.count = walkHighEnd;
         if (walkHighDirty && (hasHigh || wasVis)) im.instanceMatrix.needsUpdate = true;
       }
     }
@@ -1502,11 +1560,13 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       const im = crowdLowInstList[k];
       const wasVis = im.visible;
       im.visible = hasLow;
+      im.count = walkLowEnd;
       if (walkLowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
     }
     const hasWalkShadow = walkShadowCount > 0;
     const wasWalkShadowVis = crowdShadowInst.visible;
     crowdShadowInst.visible = hasWalkShadow;
+    crowdShadowInst.count = walkShadowEnd;
     if (walkShadowDirty && (hasWalkShadow || wasWalkShadowVis)) {
       crowdShadowInst.instanceMatrix.needsUpdate = true;
     }
@@ -1517,6 +1577,21 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
   };
 
   const flushSeatedUpdates = () => {
+    if (seatHighDirty) {
+      seatHighEnd = findLastActiveIndexPlus1(seatActiveBucket, 1, seatHighCount);
+      seatMushafEnd = findLastActiveIndexPlus1(seatMushafActive, 1, seatMushafCount);
+      seatRehalEnd = findLastActiveIndexPlus1(seatRehalActive, 1, seatRehalCount);
+    }
+    if (seatFaceDirty) {
+      seatFaceEnd = findLastActiveIndexPlus1(seatFaceActive, 1, seatFaceCount);
+    }
+    if (seatLowDirty) {
+      seatLowEnd = findLastActiveIndexPlus1(seatActiveBucket, 2, seatLowCount);
+    }
+    if (seatShadowDirty) {
+      seatShadowEnd = findLastActiveIndexPlus1(seatShadowActive, 1, seatShadowCount);
+    }
+
     const hasHigh = seatHighCount > 0;
     const hasFace = seatFaceCount > 0;
     const hasLow = seatLowCount > 0;
@@ -1532,18 +1607,22 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       ) {
         const wasVis = im.visible;
         im.visible = hasFace;
+        im.count = seatFaceEnd;
         if (seatFaceDirty && (hasFace || wasVis)) im.instanceMatrix.needsUpdate = true;
       } else if (im === seatMushafCoverInst || im === seatMushafPagesInst) {
         const wasVis = im.visible;
         im.visible = hasMushaf;
+        im.count = seatMushafEnd;
         if (seatHighDirty && (hasMushaf || wasVis)) im.instanceMatrix.needsUpdate = true;
       } else if (im === seatRehalInst) {
         const wasVis = im.visible;
         im.visible = hasRehal;
+        im.count = seatRehalEnd;
         if (seatHighDirty && (hasRehal || wasVis)) im.instanceMatrix.needsUpdate = true;
       } else {
         const wasVis = im.visible;
         im.visible = hasHigh;
+        im.count = seatHighEnd;
         if (seatHighDirty && (hasHigh || wasVis)) im.instanceMatrix.needsUpdate = true;
       }
     }
@@ -1551,11 +1630,13 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       const im = seatedLowInstList[k];
       const wasVis = im.visible;
       im.visible = hasLow;
+      im.count = seatLowEnd;
       if (seatLowDirty && (hasLow || wasVis)) im.instanceMatrix.needsUpdate = true;
     }
     const hasSeatShadow = seatShadowCount > 0;
     const wasSeatShadowVis = seatShadowInst.visible;
     seatShadowInst.visible = hasSeatShadow;
+    seatShadowInst.count = seatShadowEnd;
     if (seatShadowDirty && (hasSeatShadow || wasSeatShadowVis)) {
       seatShadowInst.instanceMatrix.needsUpdate = true;
     }

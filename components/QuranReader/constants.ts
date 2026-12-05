@@ -599,6 +599,17 @@ export const DEFAULT_SETTINGS = {
     wordHighlightColor: 'auto'
 };
 
+export const PREDEFINED_QURAN_COLORS: string[] = [
+    '#ffffff', '#f3f4f6', '#9ca3af', '#4b5563', '#000000', '#ef4444',
+    '#f97316', '#f59e0b', '#84cc16', '#22c55e', '#10b981', '#14b8a6',
+    '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7',
+    '#d946ef', '#ec4899', '#f43f5e', '#78716c', '#57534e', '#292524',
+    '#fdf6e3', '#fef3c7', '#ecfdf5', '#eff6ff', '#fdf2f8', '#e2e8f0',
+    '#991b1b', '#881337', '#9a3412', '#b45309', '#ca8a04', '#854d0e',
+    '#14532d', '#065f46', '#115e59', '#0369a1', '#1e3a8a', '#4338ca',
+    '#6b21a8', '#be185d', '#451a03', '#1e293b', '#0f172a', 'transparent'
+];
+
 export const getCurrentLayoutContext = (_navParams?: any): 'modern' => {
     return 'modern';
 };
@@ -976,6 +987,213 @@ const pickContrastCandidate = (
     return bestHex;
 };
 
+const rgbToHsl = (r: number, g: number, b: number): [number, number, number] => {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const d = max - min;
+    let h = 0;
+    const l = (max + min) / 2;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    if (d !== 0) {
+        if (max === rn) h = ((gn - bn) / d) % 6;
+        else if (max === gn) h = (bn - rn) / d + 2;
+        else h = (rn - gn) / d + 4;
+        h *= 60;
+        if (h < 0) h += 360;
+    }
+    return [h, s, l];
+};
+
+const hslToRgb = (h: number, s: number, l: number): [number, number, number] => {
+    const hh = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+    const m = l - c / 2;
+    let rp = 0, gp = 0, bp = 0;
+    if (hh < 60) { rp = c; gp = x; }
+    else if (hh < 120) { rp = x; gp = c; }
+    else if (hh < 180) { gp = c; bp = x; }
+    else if (hh < 240) { gp = x; bp = c; }
+    else if (hh < 300) { rp = x; bp = c; }
+    else { rp = c; bp = x; }
+    return [
+        Math.round((rp + m) * 255),
+        Math.round((gp + m) * 255),
+        Math.round((bp + m) * 255),
+    ];
+};
+
+const rgbToHex = (r: number, g: number, b: number): string =>
+    '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+
+const pickHarmoniousTone = (
+    targetHue: number,
+    targetSat: number,
+    preferLightInk: boolean,
+    bgRgb: [number, number, number],
+    bgLum: number,
+    minContrast: number,
+    avoidRgbs: [number, number, number][],
+    minAvoidDist: number
+): string => {
+    const lightnessSteps = preferLightInk
+        ? [0.68, 0.74, 0.62, 0.80, 0.56, 0.86, 0.92]
+        : [0.34, 0.28, 0.40, 0.22, 0.46, 0.16, 0.12];
+    const satSteps = [
+        Math.min(0.92, Math.max(0.45, targetSat)),
+        Math.min(0.88, Math.max(0.32, targetSat * 0.85)),
+        0.65,
+        0.48,
+    ];
+    const hueOffsets = [0, 12, -12, 24, -24];
+
+    let bestHex = preferLightInk ? '#fbbf24' : '#0f766e';
+    let bestScore = -Infinity;
+
+    for (const hOff of hueOffsets) {
+        for (const sVal of satSteps) {
+            for (const lVal of lightnessSteps) {
+                const candRgb = hslToRgb(targetHue + hOff, sVal, lVal);
+                const candLum = getRelativeLuminance(candRgb);
+                const matchesPolarity = preferLightInk ? candLum > bgLum : candLum < bgLum;
+                const contrast = getContrastRatio(candRgb, bgRgb);
+                const bgDist = getAdaptiveRgbDistance(candRgb, bgRgb);
+                const minDistToAvoid = avoidRgbs.length
+                    ? Math.min(...avoidRgbs.map((a) => getAdaptiveRgbDistance(candRgb, a)))
+                    : 999;
+
+                if (
+                    matchesPolarity &&
+                    contrast >= minContrast &&
+                    bgDist >= 95 &&
+                    minDistToAvoid >= minAvoidDist
+                ) {
+                    return rgbToHex(candRgb[0], candRgb[1], candRgb[2]);
+                }
+
+                const polarityPenalty = matchesPolarity ? 0 : -400;
+                const avoidPenalty = minDistToAvoid < minAvoidDist ? -(minAvoidDist - minDistToAvoid) * 4 : 0;
+                const huePenalty = Math.abs(hOff) * 0.6;
+                const score = contrast * 60 + Math.min(bgDist, 240) * 0.25 + Math.min(minDistToAvoid, 120) * 0.6 + polarityPenalty + avoidPenalty - huePenalty;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestHex = rgbToHex(candRgb[0], candRgb[1], candRgb[2]);
+                }
+            }
+        }
+    }
+
+    return bestHex;
+};
+
+const resolveHarmoniousVersePair = (
+    anchorHex: string,
+    bgRgb: [number, number, number],
+    bgLum: number,
+    preferLightInk: boolean
+): { verseBracket: string; verseNumber: string; markerColor: string } => {
+    const anchorRgb = parseHexRgb(anchorHex);
+    if (!anchorRgb) {
+        return preferLightInk
+            ? { verseBracket: '#fbbf24', verseNumber: '#38bdf8', markerColor: '#fbbf24' }
+            : { verseBracket: '#059669', verseNumber: '#b91c1c', markerColor: '#d97706' };
+    }
+
+    const [h, s] = rgbToHsl(anchorRgb[0], anchorRgb[1], anchorRgb[2]);
+    let bracketHue: number;
+    let bracketSat: number;
+    let numberHue: number;
+    let numberSat: number;
+
+    if (s < 0.05) {
+        // Pure neutral (gray / white / black)
+        bracketHue = preferLightInk ? 42 : 172;
+        bracketSat = preferLightInk ? 0.90 : 0.72;
+        numberHue = preferLightInk ? 199 : 226;
+        numberSat = preferLightInk ? 0.88 : 0.72;
+    } else if (s < 0.14) {
+        // Warm stone / slate tint
+        const isWarmTint = h < 75 || h > 300;
+        bracketHue = isWarmTint ? 36 : 184;
+        bracketSat = 0.75;
+        numberHue = isWarmTint ? 12 : 232;
+        numberSat = 0.72;
+    } else if (h >= 330 || h < 22) {
+        // Reds / roses -> warm amber-gold bracket & deep ruby/plum number
+        bracketHue = 38;
+        bracketSat = Math.max(0.76, s * 0.9);
+        numberHue = h >= 330 ? (h - 24) : 340;
+        numberSat = Math.max(0.68, s * 0.85);
+    } else if (h >= 22 && h < 66) {
+        // Oranges / ambers / golds -> deep bronze/olive bracket & ruby-terracotta number
+        bracketHue = (h + 14) % 360;
+        bracketSat = Math.max(0.72, s * 0.88);
+        numberHue = 348;
+        numberSat = Math.max(0.70, s * 0.85);
+    } else if (h >= 66 && h < 172) {
+        // Limes / greens / emeralds -> olive-gold bracket & deep teal-cyan number
+        bracketHue = h > 110 ? 44 : 162;
+        bracketSat = Math.max(0.72, s * 0.85);
+        numberHue = (h + 44) % 360;
+        numberSat = Math.max(0.72, s * 0.85);
+    } else if (h >= 172 && h < 252) {
+        // Teals / cyans / blues -> seafoam-teal & royal-indigo
+        bracketHue = h > 205 ? (h - 36) : (h + 36);
+        bracketSat = Math.max(0.70, s * 0.86);
+        numberHue = h > 205 ? (h + 38) : (h - 36);
+        numberSat = Math.max(0.68, s * 0.84);
+    } else {
+        // Indigos / violets / magentas -> cobalt-indigo & plum-rose
+        bracketHue = (h + 42) % 360;
+        bracketSat = Math.max(0.68, s * 0.84);
+        numberHue = (h - 42 + 360) % 360;
+        numberSat = Math.max(0.68, s * 0.84);
+    }
+
+    const verseBracket = pickHarmoniousTone(
+        bracketHue,
+        bracketSat,
+        preferLightInk,
+        bgRgb,
+        bgLum,
+        preferLightInk ? 3.8 : 4.0,
+        [anchorRgb],
+        58
+    );
+
+    const bracketRgb = parseHexRgb(verseBracket);
+    const avoidForNumber: [number, number, number][] = bracketRgb ? [anchorRgb, bracketRgb] : [anchorRgb];
+
+    const verseNumber = pickHarmoniousTone(
+        numberHue,
+        numberSat,
+        preferLightInk,
+        bgRgb,
+        bgLum,
+        preferLightInk ? 4.5 : 4.6,
+        avoidForNumber,
+        58
+    );
+
+    return {
+        verseBracket,
+        verseNumber,
+        markerColor: verseBracket,
+    };
+};
+
+export const hasCustomQuranTextColor = (textColor: string | undefined, currentTheme: any): boolean => {
+    if (!textColor || textColor === 'transparent') return false;
+    const normalized = textColor.trim().toLowerCase();
+    if (!parseHexRgb(normalized)) return false;
+    const isDarkTheme = isDarkQuranTheme(currentTheme);
+    const defaultThemeText = (isDarkTheme ? (currentTheme?.text || '#ffffff') : (currentTheme?.text || '#000000')).trim().toLowerCase();
+    return normalized !== defaultThemeText;
+};
+
 export interface AdaptiveVerseColors {
     verseBracket: string;
     verseNumber: string;
@@ -985,11 +1203,39 @@ export interface AdaptiveVerseColors {
     bismillahColor: string;
 }
 
-export const resolveAdaptiveVerseColors = (bgColor: string | undefined, currentTheme: any): AdaptiveVerseColors => {
+export interface AdaptiveVerseColorOptions {
+    textColor?: string;
+}
+
+export const resolveHighlightedVerseColors = (
+    bgColor: string | undefined,
+    highlightColor: string | undefined,
+    currentTheme: any
+): { verseBracket: string; verseNumber: string; markerColor: string } => {
+    const isDarkTheme = isDarkQuranTheme(currentTheme);
+    const defaultThemeBg = isDarkTheme ? (currentTheme?.bg || '#000000') : '#ffffff';
+    const effectiveBg = (bgColor && bgColor !== 'transparent') ? bgColor : defaultThemeBg;
+    const bgRgb = parseHexRgb(effectiveBg) || [isDarkTheme ? 0 : 255, isDarkTheme ? 0 : 255, isDarkTheme ? 0 : 255];
+    const bgLum = getRelativeLuminance(bgRgb);
+    const preferLightInk = bgLum < 0.30;
+
+    const effectiveHighlight = (highlightColor && highlightColor !== 'transparent' && parseHexRgb(highlightColor))
+        ? highlightColor
+        : (currentTheme?.highlightText || currentTheme?.accent || (isDarkTheme ? '#f59e0b' : '#d97706'));
+
+    return resolveHarmoniousVersePair(effectiveHighlight, bgRgb, bgLum, preferLightInk);
+};
+
+export const resolveAdaptiveVerseColors = (
+    bgColor: string | undefined,
+    currentTheme: any,
+    options?: AdaptiveVerseColorOptions
+): AdaptiveVerseColors => {
     const themeId = currentTheme?.id || 'black';
     const isDarkTheme = isDarkQuranTheme(currentTheme);
     const defaultThemeBg = isDarkTheme ? (currentTheme?.bg || '#000000') : '#ffffff';
     const effectiveBg = (bgColor && bgColor !== 'transparent') ? bgColor : defaultThemeBg;
+    const hasCustomText = hasCustomQuranTextColor(options?.textColor, currentTheme);
 
     const defaultVerseBracket = currentTheme?.verseBracket || (
         themeId === 'deep_black'
@@ -1035,32 +1281,85 @@ export const resolveAdaptiveVerseColors = (bgColor: string | undefined, currentT
     const defaultBismillahColor = isDarkTheme ? '#ffffff' : (currentTheme?.accent || '#6d28d9');
 
     const bgRgb = parseHexRgb(effectiveBg);
-    if (!bgRgb || effectiveBg.trim().toLowerCase() === defaultThemeBg.trim().toLowerCase()) {
-        return {
-            verseBracket: defaultVerseBracket,
-            verseNumber: defaultVerseNumber,
-            footerBracket: defaultFooterBracket,
-            footerNumber: defaultFooterNumber,
-            markerColor: defaultMarkerColor,
-            bismillahColor: defaultBismillahColor,
-        };
-    }
-
-    const bgLum = getRelativeLuminance(bgRgb);
-
-    // Keep exact light-theme aesthetic on white / near-white backgrounds
-    if (!isDarkTheme && bgLum >= 0.85) {
-        return {
-            verseBracket: defaultVerseBracket,
-            verseNumber: defaultVerseNumber,
-            footerBracket: defaultFooterBracket,
-            footerNumber: defaultFooterNumber,
-            markerColor: defaultMarkerColor,
-            bismillahColor: defaultBismillahColor,
-        };
-    }
-
+    const effectiveBgRgb: [number, number, number] = bgRgb || (isDarkTheme ? [0, 0, 0] : [255, 255, 255]);
+    const bgLum = getRelativeLuminance(effectiveBgRgb);
     const preferLightInk = bgLum < 0.30;
+
+    if (!bgRgb || effectiveBg.trim().toLowerCase() === defaultThemeBg.trim().toLowerCase()) {
+        if (hasCustomText && options?.textColor) {
+            const harmonized = resolveHarmoniousVersePair(options.textColor, effectiveBgRgb, bgLum, preferLightInk);
+            return {
+                verseBracket: harmonized.verseBracket,
+                verseNumber: harmonized.verseNumber,
+                footerBracket: defaultFooterBracket,
+                footerNumber: defaultFooterNumber,
+                markerColor: harmonized.markerColor,
+                bismillahColor: defaultBismillahColor,
+            };
+        }
+        return {
+            verseBracket: defaultVerseBracket,
+            verseNumber: defaultVerseNumber,
+            footerBracket: defaultFooterBracket,
+            footerNumber: defaultFooterNumber,
+            markerColor: defaultMarkerColor,
+            bismillahColor: defaultBismillahColor,
+        };
+    }
+
+    // Keep exact light-theme aesthetic on white / near-white backgrounds unless text color is customized
+    if (!isDarkTheme && bgLum >= 0.85) {
+        if (hasCustomText && options?.textColor) {
+            const harmonized = resolveHarmoniousVersePair(options.textColor, effectiveBgRgb, bgLum, preferLightInk);
+            return {
+                verseBracket: harmonized.verseBracket,
+                verseNumber: harmonized.verseNumber,
+                footerBracket: defaultFooterBracket,
+                footerNumber: defaultFooterNumber,
+                markerColor: harmonized.markerColor,
+                bismillahColor: defaultBismillahColor,
+            };
+        }
+        return {
+            verseBracket: defaultVerseBracket,
+            verseNumber: defaultVerseNumber,
+            footerBracket: defaultFooterBracket,
+            footerNumber: defaultFooterNumber,
+            markerColor: defaultMarkerColor,
+            bismillahColor: defaultBismillahColor,
+        };
+    }
+
+    if (hasCustomText && options?.textColor) {
+        const harmonized = resolveHarmoniousVersePair(options.textColor, bgRgb, bgLum, preferLightInk);
+        const footerCandidatesBracket = preferLightInk
+            ? (bgLum < 0.04 ? ['#fbbf24', '#fde047', '#34d399', '#ffffff'] : ['#fde047', '#fef08a', '#ffffff', '#67e8f9', '#6ee7b7'])
+            : (bgLum >= 0.65 ? ['#059669', '#b45309', '#1d4ed8', '#78350f', '#0f172a'] : ['#0f172a', '#7f1d1d', '#064e3b', '#1e1b4b', '#78350f', '#000000']);
+        const footerCandidatesNumber = preferLightInk
+            ? (bgLum < 0.04 ? ['#38bdf8', '#ffffff', '#fde047', '#f8fafc'] : ['#ffffff', '#f8fafc', '#fde047', '#67e8f9'])
+            : (bgLum >= 0.65 ? ['#b91c1c', '#0f172a', '#1e3a8a', '#065f46', '#000000'] : ['#000000', '#0f172a', '#7f1d1d', '#1e1b4b', '#064e3b']);
+
+        const footerBracket = pickContrastCandidate(defaultFooterBracket, footerCandidatesBracket, bgRgb, bgLum, preferLightInk, preferLightInk ? 3.8 : 4.2, preferLightInk ? 120 : 135);
+        const footerNumber = pickContrastCandidate(defaultFooterNumber, footerCandidatesNumber, bgRgb, bgLum, preferLightInk, preferLightInk ? 4.5 : 4.8, preferLightInk ? 130 : 145, footerBracket);
+        const bismillahColor = pickContrastCandidate(
+            preferLightInk ? '#ffffff' : defaultBismillahColor,
+            preferLightInk ? ['#ffffff', '#fde047', '#67e8f9'] : ['#4c1d95', '#0f172a', '#78350f', '#000000'],
+            bgRgb,
+            bgLum,
+            preferLightInk,
+            4.5,
+            preferLightInk ? 130 : 135
+        );
+
+        return {
+            verseBracket: harmonized.verseBracket,
+            verseNumber: harmonized.verseNumber,
+            footerBracket,
+            footerNumber,
+            markerColor: harmonized.markerColor,
+            bismillahColor,
+        };
+    }
 
     if (preferLightInk) {
         const isVeryDark = bgLum < 0.04;

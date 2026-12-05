@@ -978,6 +978,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     cArmGeo,
     cUpperSleeveGeo,
     cHandGeo,
+    cHandRGeo,
     cLegBareGeo: cLegGeo,
     cSandalGeo,
     cSneakerGeo,
@@ -1051,7 +1052,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   const crowdShortSleeveLInst = track(new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalWalkers));
   const crowdShortSleeveRInst = track(new THREE.InstancedMesh(cUpperSleeveGeo, crowdClothBaseMat, totalWalkers));
   const crowdHandLInst = track(new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalWalkers));
-  const crowdHandRInst = track(new THREE.InstancedMesh(cHandGeo, crowdClothBaseMat, totalWalkers));
+  const crowdHandRInst = track(new THREE.InstancedMesh(cHandRGeo, crowdClothBaseMat, totalWalkers));
   const crowdLegLInst = track(new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalWalkers));
   const crowdLegRInst = track(new THREE.InstancedMesh(cLegGeo, crowdClothBaseMat, totalWalkers));
   const crowdSandalLInst = track(new THREE.InstancedMesh(cSandalGeo, crowdSandalMat, totalWalkers));

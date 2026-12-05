@@ -417,93 +417,139 @@ export function createKaabaRoofTexture(maxAnisotropy = 4): THREE.CanvasTexture {
 }
 
 /**
- * Cooling white Thassos marble texture for Mataf floor with subtle radial Tawaf rings.
+ * Cooling warm off-white Thassos marble tile texture for Mataf floor
+ * featuring large square marble slabs, delicate natural veining, and crisp
+ * warm grey-gold grout joints sized proportionally for the 86m Mataf courtyard.
  */
 export function createMatafMarbleTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const canvas = getOrCreateCanvas('matafMarble', 512, 512, (ctx) => {
-    ctx.fillStyle = '#f3f5f8';
-    ctx.fillRect(0, 0, 512, 512);
+  const S = 512;
+  const tiles = 4;
+  const tile = S / tiles; // 128px per marble slab -> 16 repeats = 64 tiles across 86m (~1.34m/slab)
 
-    // Subtle marble veins
-    ctx.strokeStyle = 'rgba(165, 180, 198, 0.24)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 28; i++) {
+  const canvas = getOrCreateCanvas('matafMarbleV2', S, S, (ctx) => {
+    ctx.fillStyle = '#f2f0eb';
+    ctx.fillRect(0, 0, S, S);
+
+    const slabTones = ['#f3f1ec', '#eeebe4', '#f0ede7', '#eae6de'];
+
+    for (let row = 0; row < tiles; row++) {
+      for (let col = 0; col < tiles; col++) {
+        const x = col * tile;
+        const y = row * tile;
+        const seed = (row * 7 + col * 11) % 13;
+
+        // Subtle per-slab warm marble shade variation
+        ctx.fillStyle = slabTones[(row * 3 + col * 5) % slabTones.length];
+        ctx.fillRect(x, y, tile, tile);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 2, y + 2, tile - 4, tile - 4);
+        ctx.clip();
+
+        // Delicate natural Thassos/Carrara marble veining per slab
+        ctx.strokeStyle = 'rgba(162, 152, 134, 0.24)';
+        ctx.lineWidth = 1.4;
+        for (let v = 0; v < 2; v++) {
+          const yOff = 24 + ((seed * 19 + v * 53) % 82);
+          const sweep = ((seed + v) % 2 === 0 ? 1 : -1) * (18 + (seed % 14));
+          ctx.beginPath();
+          ctx.moveTo(x - 6, y + yOff);
+          ctx.bezierCurveTo(
+            x + tile * 0.34,
+            y + yOff + sweep,
+            x + tile * 0.68,
+            y + yOff - sweep * 0.85,
+            x + tile + 6,
+            y + yOff + sweep * 0.35
+          );
+          ctx.stroke();
+        }
+
+        // Secondary whisper vein with subtle warm gold mineral tint
+        ctx.strokeStyle = 'rgba(184, 166, 128, 0.16)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(x + 14 + (seed % 28), y - 4);
+        ctx.bezierCurveTo(
+          x + tile * 0.45,
+          y + tile * 0.35,
+          x + tile * 0.55,
+          y + tile * 0.7,
+          x + tile - 16 - (seed % 24),
+          y + tile + 4
+        );
+        ctx.stroke();
+
+        // Subtle architectural bevel highlight (top/left) and edge depth (bottom/right)
+        ctx.strokeStyle = 'rgba(255, 253, 249, 0.52)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x + 2.5, y + tile - 2.5);
+        ctx.lineTo(x + 2.5, y + 2.5);
+        ctx.lineTo(x + tile - 2.5, y + 2.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(168, 158, 140, 0.24)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x + tile - 2.5, y + 2.5);
+        ctx.lineTo(x + tile - 2.5, y + tile - 2.5);
+        ctx.lineTo(x + 2.5, y + tile - 2.5);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    // Outer warm champagne-grey joint bed
+    ctx.strokeStyle = 'rgba(166, 150, 116, 0.54)';
+    ctx.lineWidth = 4.4;
+    for (let i = 0; i <= tiles; i++) {
+      const p = i * tile;
       ctx.beginPath();
-      const y0 = (i * 27) % 512;
-      ctx.moveTo(0, y0);
-      ctx.bezierCurveTo(170, y0 + 18, 340, y0 - 16, 512, (y0 + 12) % 512);
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, S);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(S, p);
       ctx.stroke();
     }
 
-    // Concentric Tawaf alignment rings
-    const cx = 256;
-    const cy = 256;
-    ctx.strokeStyle = 'rgba(182, 162, 120, 0.34)';
-    ctx.lineWidth = 1.6;
-    for (let r = 46; r <= 248; r += 20) {
+    // Crisp central joint line so tile divisions remain distinct up close and from orbit
+    ctx.strokeStyle = 'rgba(128, 116, 94, 0.66)';
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i <= tiles; i++) {
+      const p = i * tile;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, S);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(S, p);
       ctx.stroke();
     }
 
-    // Radial marble joint rays
-    ctx.strokeStyle = 'rgba(188, 178, 158, 0.22)';
-    ctx.lineWidth = 1;
-    for (let a = 0; a < 24; a++) {
-      const ang = (a / 24) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * 44, cy + Math.sin(ang) * 44);
-      ctx.lineTo(cx + Math.cos(ang) * 252, cy + Math.sin(ang) * 252);
-      ctx.stroke();
+    // Subtle warm-gold corner tie dots at slab intersections (wraps cleanly across 0/S)
+    ctx.fillStyle = 'rgba(182, 154, 96, 0.42)';
+    for (let r = 0; r <= tiles; r++) {
+      for (let c = 0; c <= tiles; c++) {
+        ctx.fillRect(c * tile - 2.2, r * tile - 2.2, 4.4, 4.4);
+      }
     }
   });
 
-  return finalizeTexture(canvas, 1, 1, maxAnisotropy);
+  return finalizeTexture(canvas, 16, 16, maxAnisotropy);
 }
 
 /**
- * Exterior Makkah plaza marble tile texture with Islamic geometric star medallions.
+ * Exterior Makkah plaza marble tile texture matching the interior Mataf
+ * Thassos marble ceramic tiles (same slab veining, bevels, and crisp grout joints).
  */
 export function createPlazaMarbleTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const canvas = getOrCreateCanvas('plazaMarble', 256, 256, (ctx) => {
-    ctx.fillStyle = '#ece8df';
-    ctx.fillRect(0, 0, 256, 256);
-
-  // Tile grid
-  ctx.strokeStyle = 'rgba(145, 134, 112, 0.28)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 256; i += 64) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 256);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(256, i);
-    ctx.stroke();
-  }
-
-  // Warm granite geometric star accents
-  ctx.fillStyle = 'rgba(192, 166, 118, 0.28)';
-  for (let x = 32; x < 256; x += 64) {
-    for (let y = 32; y < 256; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(x, y - 11);
-      ctx.lineTo(x + 11, y);
-      ctx.lineTo(x, y + 11);
-      ctx.lineTo(x - 11, y);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(168, 140, 88, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x - 8, y - 8, 16, 16);
-    }
-  }
-  });
-
-  return finalizeTexture(canvas, 18, 22, maxAnisotropy);
+  return createMatafMarbleTexture(maxAnisotropy);
 }
 
 /**
@@ -1703,10 +1749,15 @@ export function createContactShadowTexture(maxAnisotropy = 4): THREE.CanvasTextu
 }
 
 /**
- * Exterior Makkah Pilgrims' Barber Shop (محل حلاقة المعتمرين) illuminated signboard texture.
+ * Exterior Pilgrims' Barber Shop (محل حلاقة المعتمرين / الحجاج) illuminated signboard texture.
  */
-export function createBarberShopSignTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const canvas = getOrCreateCanvas('barberShopSign', 768, 192, (ctx) => {
+export function createBarberShopSignTexture(
+  maxAnisotropy = 4,
+  variant: 'umrah' | 'hajj' = 'umrah'
+): THREE.CanvasTexture {
+  const isHajj = variant === 'hajj';
+  const cacheKey = isHajj ? 'barberShopSignHajj' : 'barberShopSign';
+  const canvas = getOrCreateCanvas(cacheKey, 768, 192, (ctx) => {
     const grad = ctx.createLinearGradient(0, 0, 768, 192);
     grad.addColorStop(0, '#072e22');
     grad.addColorStop(0.5, '#0b4433');
@@ -1746,11 +1797,21 @@ export function createBarberShopSignTexture(maxAnisotropy = 4): THREE.CanvasText
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 46px Cairo, Amiri, serif';
-    ctx.fillText('حلاقة المعتمرين · الحلق والتقصير', 384, 74);
+    ctx.fillText(
+      isHajj ? 'حلاقة الحجاج · الحلق والتقصير' : 'حلاقة المعتمرين · الحلق والتقصير',
+      384,
+      74
+    );
 
     ctx.fillStyle = '#e2f8ef';
     ctx.font = 'bold 22px Cairo, sans-serif';
-    ctx.fillText('PILGRIMS BARBER SHOP · SHAVING & TRIMMING', 384, 134);
+    ctx.fillText(
+      isHajj
+        ? 'HAJJ BARBER SHOP · SHAVING & TRIMMING'
+        : 'PILGRIMS BARBER SHOP · SHAVING & TRIMMING',
+      384,
+      134
+    );
   });
 
   return finalizeTexture(canvas, 1, 1, maxAnisotropy);

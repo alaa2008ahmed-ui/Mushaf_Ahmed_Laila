@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { SAJDAH_LOCATIONS, toArabic, SURAH_INFO, SURAH_NAMES_AR, getEffectiveWordHighlightColor, isDarkQuranTheme, resolveAdaptiveVerseColors } from './constants';
+import { SAJDAH_LOCATIONS, toArabic, SURAH_INFO, SURAH_NAMES_AR, getEffectiveWordHighlightColor, isDarkQuranTheme, resolveAdaptiveVerseColors, resolveHighlightedVerseColors } from './constants';
 import SurahHeader from './SurahHeader';
 import { getSurahHeaderDesignForFrame } from './madinahFrameDesigns';
 
@@ -146,7 +146,8 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
         textRendering: 'optimizeLegibility' as const
     };
 
-    const adaptiveColors = resolveAdaptiveVerseColors(resolvedPageBg, currentTheme);
+    const adaptiveColors = resolveAdaptiveVerseColors(resolvedPageBg, currentTheme, { textColor: resolvedTextColor });
+    const highlightedVerseColors = resolveHighlightedVerseColors(resolvedPageBg, resolvedHighlightColor, currentTheme);
 
     const headerStyle = {
         fontSize: settings ? `${settings.fontSize * 0.94}rem` : `${(1.45 * 0.94).toFixed(2)}rem`,
@@ -325,12 +326,12 @@ const MushafPage: React.FC<MushafPageProps> = React.memo(({ pageNum, pageData, h
                                         />
                                     );
                                 })()}
-                                 {isSajdah && <span className="sajdah-icon-inline" style={{ color: adaptiveColors.markerColor }}>۩</span>}
+                                 {isSajdah && <span className="sajdah-icon-inline" style={{ color: highlightedAyahId === id ? highlightedVerseColors.verseBracket : adaptiveColors.markerColor }}>۩</span>}
                                  {(() => {
                                      const digitCount = String(ayah.numberInSurah).length;
                                      const isHighlighted = highlightedAyahId === id;
-                                     const verseBracketColor = adaptiveColors.verseBracket;
-                                     const numColor = adaptiveColors.verseNumber;
+                                     const verseBracketColor = isHighlighted ? highlightedVerseColors.verseBracket : adaptiveColors.verseBracket;
+                                     const numColor = isHighlighted ? highlightedVerseColors.verseNumber : adaptiveColors.verseNumber;
 
                                      return (
                                          <span className={`verse-container verse-digits-${digitCount} ${isHighlighted ? 'highlighted' : ''}`} 

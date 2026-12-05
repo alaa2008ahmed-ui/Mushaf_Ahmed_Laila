@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
-import { ReadingMode, DEFAULT_SETTINGS } from '../components/QuranReader/constants';
+import { ReadingMode, DEFAULT_SETTINGS, PREDEFINED_QURAN_COLORS } from '../components/QuranReader/constants';
 import { preloadMadinahPagesForInput } from '../utils/quran/qpcMadinahData';
 import { markQuranMicroHintUsed } from '../components/QuranReader/QuranMicroHints';
 import type { AutoScrollState } from './useQuranAutoScroll';
@@ -19,13 +19,7 @@ interface UseQuranPageInputsAndMenusParams {
     stopAudioRef: React.MutableRefObject<() => void>;
 }
 
-const PREDEFINED_COLORS = [
-    '#ffffff', '#f3f4f6', '#9ca3af', '#4b5563', '#000000',
-    '#ef4444', '#f97316', '#f59e0b', '#84cc16', '#22c55e',
-    '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9', '#3b82f6',
-    '#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899',
-    '#f43f5e', '#78716c', '#57534e', 'transparent'
-];
+const PREDEFINED_COLORS = PREDEFINED_QURAN_COLORS;
 
 const renderCheckerboard = (color: string) => {
     if (color === 'transparent' || color === 'rgba(0, 0, 0, 0)') {
