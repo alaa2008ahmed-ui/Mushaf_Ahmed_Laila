@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Kaaba3DIcon } from './Qibla3DIcons';
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
 const toDeg = (rad: number) => (rad * 180) / Math.PI;
@@ -79,7 +80,7 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
     alignedColor = '#10b981',
     style,
 }) => {
-    const rotatingRef = useRef<HTMLDivElement>(null);
+    const arrowOrbitRef = useRef<HTMLDivElement>(null);
     const hasAbsoluteRef = useRef(false);
     const unwrappedHeadingRef = useRef<number | null>(null);
     const alignedStateRef = useRef(false);
@@ -94,8 +95,8 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
 
     useEffect(() => {
         if (!liveCompass || disableSensor || typeof window === 'undefined') {
-            if (rotatingRef.current) {
-                rotatingRef.current.style.transform = '';
+            if (arrowOrbitRef.current) {
+                arrowOrbitRef.current.style.transform = 'rotate(0deg)';
             }
             if (alignedStateRef.current) {
                 alignedStateRef.current = false;
@@ -106,6 +107,11 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
 
         hasAbsoluteRef.current = false;
         unwrappedHeadingRef.current = null;
+
+        if (arrowOrbitRef.current) {
+            const initialDeg = qiblaBearing ?? 0;
+            arrowOrbitRef.current.style.transform = `rotate(${initialDeg.toFixed(1)}deg)`;
+        }
 
         const applyHeading = (rawAngle: number) => {
             let screenAngle = 0;
@@ -126,11 +132,12 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
                 unwrappedHeadingRef.current += delta * 0.35;
             }
 
+            // 0° points straight up (forward, directly ahead of the phone when facing Qibla)
             const targetBearing = qiblaBearing ?? 0;
             const rotationDeg = targetBearing - unwrappedHeadingRef.current;
 
-            if (rotatingRef.current) {
-                rotatingRef.current.style.transform = `rotate(${rotationDeg.toFixed(1)}deg)`;
+            if (arrowOrbitRef.current) {
+                arrowOrbitRef.current.style.transform = `rotate(${rotationDeg.toFixed(1)}deg)`;
             }
 
             if (qiblaBearing !== null) {
@@ -199,6 +206,9 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
     }
 
     const isGoldAligned = alignedColor.toLowerCase() === '#f59e0b';
+    const arrowFill = isAligned ? alignedColor : '#b45309';
+    const arrowHighlight = isAligned ? (isGoldAligned ? '#fef08a' : '#6ee7b7') : '#f59e0b';
+    const ringBorder = isAligned ? alignedColor : 'rgba(180, 83, 9, 0.28)';
 
     return (
         <div
@@ -207,33 +217,64 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
                 ...iconStyle,
                 background: isAligned
                     ? isGoldAligned
-                        ? 'radial-gradient(circle, rgba(245,158,11,0.34) 0%, rgba(245,158,11,0.12) 60%, transparent 100%)'
-                        : 'radial-gradient(circle, rgba(16,185,129,0.34) 0%, rgba(16,185,129,0.12) 60%, transparent 100%)'
-                    : 'transparent',
-                boxShadow: isAligned ? `0 0 0 2px ${alignedColor}, 0 0 14px ${alignedColor}88` : undefined,
+                        ? 'radial-gradient(circle, rgba(245,158,11,0.32) 0%, rgba(245,158,11,0.10) 65%, transparent 100%)'
+                        : 'radial-gradient(circle, rgba(16,185,129,0.32) 0%, rgba(16,185,129,0.10) 65%, transparent 100%)'
+                    : 'radial-gradient(circle, rgba(180,83,9,0.06) 0%, transparent 72%)',
+                boxShadow: isAligned
+                    ? `inset 0 0 0 1.5px ${ringBorder}, 0 0 14px ${alignedColor}80`
+                    : `inset 0 0 0 1.25px ${ringBorder}`,
             }}
         >
+            {/* Stationary upright 3D Kaaba in center */}
+            <Kaaba3DIcon
+                size={36}
+                tone={isAligned && !isGoldAligned ? 'emerald' : 'realistic'}
+                className="w-[62%] h-[62%] transition-all duration-300"
+                style={{
+                    filter: isAligned
+                        ? isGoldAligned
+                            ? `drop-shadow(0 0 6px ${alignedColor}) drop-shadow(0 3px 5px rgba(0,0,0,0.28)) sepia(0.45) saturate(2) brightness(1.12)`
+                            : `drop-shadow(0 0 6px ${alignedColor}) drop-shadow(0 3px 5px rgba(0,0,0,0.25))`
+                        : 'drop-shadow(0 3px 5px rgba(0,0,0,0.26))',
+                }}
+            />
+
+            {/* Orbiting directional compass arrow (0° = straight ahead / top when facing Qibla) */}
             <div
-                ref={rotatingRef}
-                className="w-full h-full flex items-center justify-center will-change-transform"
+                ref={arrowOrbitRef}
+                className="absolute inset-0 will-change-transform"
+                style={{ transform: `rotate(${(qiblaBearing ?? 0).toFixed(1)}deg)` }}
             >
-                <img
-                    src="/assets/3d_icons/icon_qibla.png"
-                    alt=""
-                    aria-hidden="true"
-                    className="w-full h-full object-contain pointer-events-none select-none transition-[filter] duration-300"
-                    style={{
-                        filter: isAligned
-                            ? isGoldAligned
-                                ? `drop-shadow(0 0 6px ${alignedColor}) drop-shadow(0 2px 6px rgba(0,0,0,0.28)) sepia(0.55) saturate(2.1) hue-rotate(-10deg) brightness(1.12)`
-                                : `drop-shadow(0 0 7px ${alignedColor}) drop-shadow(0 2px 6px rgba(0,0,0,0.26)) sepia(0.45) saturate(2.4) hue-rotate(95deg) brightness(1.1)`
-                            : 'drop-shadow(0 4px 8px rgba(0,0,0,0.2))',
-                    }}
-                />
+                <svg
+                    viewBox="0 0 64 64"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="w-full h-full overflow-visible"
+                >
+                    <g
+                        style={{
+                            filter: isAligned
+                                ? `drop-shadow(0 0 4px ${alignedColor}) drop-shadow(0 1px 2px rgba(0,0,0,0.35))`
+                                : 'drop-shadow(0 1px 2px rgba(0,0,0,0.32))',
+                        }}
+                    >
+                        {/* Pointed 3D compass arrow at top (12 o'clock) */}
+                        <polygon
+                            points="32,-2 38,10 32,7.2 26,10"
+                            fill={arrowFill}
+                            stroke="#ffffff"
+                            strokeWidth="1.2"
+                            strokeLinejoin="round"
+                        />
+                        {/* Lit right facet for subtle 3D depth */}
+                        <polygon points="32,-1.2 37.2,9.2 32,6.8" fill={arrowHighlight} opacity="0.7" />
+                    </g>
+                </svg>
             </div>
         </div>
     );
 };
 
 export default QiblaIcon;
+
 

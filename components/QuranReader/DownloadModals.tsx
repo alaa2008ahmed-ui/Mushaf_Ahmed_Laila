@@ -1275,6 +1275,7 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                                 {availableSurahsList.map((s: any) => {
                                     const isDownloaded = downloadedSurahs.includes(s.number.toString());
                                     const isSelected = selectedSurahs.includes(s.number.toString());
+                                    const surahNumDisplay = formatListenNumber(s.number, language);
                                     const surahNameDisplay = isEn ? getSurahDisplayName(s.number, 'en') : s.name.replace('سورة', '').trim();
                                     return (
                                         <button
@@ -1287,9 +1288,10 @@ export const QuranDownloadModal: React.FC<DownloadModalProps> = ({
                                                 color: isSelected ? 'var(--qr-accent-text, #fff)' : (isDownloaded ? fgAccent : cardTextColor),
                                                 border: 'none'
                                             }}
-                                            title={surahNameDisplay}
+                                            title={`${surahNumDisplay}. ${surahNameDisplay}`}
                                         >
-                                            {isDownloaded && <i className="fa-solid fa-check text-[10px] quran-3d-icon"></i>}
+                                            {isDownloaded && <i className="fa-solid fa-check text-[10px] shrink-0 quran-3d-icon"></i>}
+                                            <span className="shrink-0 opacity-80 tabular-nums">{surahNumDisplay}.</span>
                                             <span className="truncate">{surahNameDisplay}</span>
                                         </button>
                                     );
@@ -1882,6 +1884,7 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                                 {baseSurahsList.map((s: any) => {
                                     const isDownloaded = downloadedSurahs.includes(s.number.toString());
                                     const isSelected = selectedSurahs.includes(s.number.toString()) || selectedSurahs.includes('all');
+                                    const surahNumDisplay = formatListenNumber(s.number, language);
                                     const surahNameDisplay = isEn ? getSurahDisplayName(s.number, 'en') : s.name.replace('سورة', '').trim();
                                     return (
                                         <button
@@ -1894,9 +1897,10 @@ export const TafsirDownloadModal: React.FC<DownloadModalProps> = ({
                                                 color: isSelected ? 'var(--qr-accent-text, #fff)' : (isDownloaded ? fgAccent : cardTextColor),
                                                 border: 'none'
                                             }}
-                                            title={surahNameDisplay}
+                                            title={`${surahNumDisplay}. ${surahNameDisplay}`}
                                         >
-                                            {isDownloaded && <i className="fa-solid fa-check text-[10px] quran-3d-icon"></i>}
+                                            {isDownloaded && <i className="fa-solid fa-check text-[10px] shrink-0 quran-3d-icon"></i>}
+                                            <span className="shrink-0 opacity-80 tabular-nums">{surahNumDisplay}.</span>
                                             <span className="truncate">{surahNameDisplay}</span>
                                         </button>
                                     );
