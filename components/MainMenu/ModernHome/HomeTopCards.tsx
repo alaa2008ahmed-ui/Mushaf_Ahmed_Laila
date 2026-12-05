@@ -208,7 +208,13 @@ export const HomePrayerCard: React.FC<HomePrayerCardProps> = ({
         title={isEn ? 'Qibla Direction' : 'تحديد اتجاه القبلة'}
         aria-label={isEn ? 'Qibla Direction' : 'تحديد اتجاه القبلة'}
       >
-        <QiblaIcon className="w-[50px] h-[50px] sm:w-14 sm:h-14" />
+        <QiblaIcon
+          className="w-[50px] h-[50px] sm:w-14 sm:h-14"
+          liveCompass
+          lat={config.location?.lat}
+          lng={config.location?.lng}
+          alignedColor={isEmeraldTheme && !isNightMode ? '#f59e0b' : '#10b981'}
+        />
       </button>
     </div>
 
