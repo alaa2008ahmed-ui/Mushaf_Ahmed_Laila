@@ -341,7 +341,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 </div>
 
                 {/* Surah Column */}
-                <div className="flex-[2.55] min-w-0 flex flex-col border-0">
+                <div className="flex-[2.00] min-w-0 flex flex-col border-0">
                     <div
                         className={`${isLandscape ? 'py-1.5 px-1 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0`}
                         style={{ color: p.headerAccent }}
@@ -409,9 +409,9 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 </div>
 
                 {/* Hizb Quarter Column */}
-                <div className="flex-[1.28] min-w-[78px] flex flex-col border-0">
+                <div className="flex-[1.83] min-w-[104px] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'py-1.5 px-1 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0`}
+                        className={`${isLandscape ? 'py-1.5 px-1 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0 whitespace-nowrap`}
                         style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Hizb" : "الحزب"}
@@ -423,7 +423,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                 id={hq === 1 ? 'hizb-item-1' : undefined}
                                 ref={el => { hizbRefs.current[hq] = el; }}
                                 onClick={() => handleHizbQuarterClick(hq)}
-                                className={getRowClass(selectedHizbQuarter === hq, `w-full ${isLandscape ? 'py-1.5 px-1 text-[10.5px] leading-tight rounded-lg' : 'py-2.5 px-1 text-[11.5px] sm:text-xs leading-tight rounded-xl'} font-bold transition border-0 ${hq === 1 ? 'surah-juz-first-row-item' : ''}`)}
+                                className={getRowClass(selectedHizbQuarter === hq, `w-full ${isLandscape ? 'py-1.5 px-1 text-[10.5px] leading-tight rounded-lg' : 'py-2.5 px-1 text-[11px] sm:text-xs leading-tight rounded-xl'} font-bold whitespace-nowrap transition border-0 ${hq === 1 ? 'surah-juz-first-row-item' : ''}`)}
                                 style={getRowStyle(selectedHizbQuarter === hq)}
                             >
                                 {formatHizbQuarter(hq)}

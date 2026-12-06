@@ -29,6 +29,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
       lampGlowMat,
       domeMat,
       canopyMat,
+      desertGroundMat,
       roofMatStandard,
       roofMatAccent,
     },
@@ -92,6 +93,16 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   );
   plinthLower.position.set(6, -2.1, -27);
   exteriorGroup.add(plinthLower);
+
+  // Continuous 360-degree empty Makkah valley desert ground around Masjid al-Haram
+  const makkahValleyGround = new THREE.Mesh(
+    track(new THREE.CircleGeometry(1220, 64)),
+    desertGroundMat
+  );
+  makkahValleyGround.rotation.x = -Math.PI / 2;
+  makkahValleyGround.position.set(0, -1.55, 0);
+  makkahValleyGround.userData.ignoreCameraOcclusion = true;
+  exteriorGroup.add(makkahValleyGround);
 
   // Perimeter Plaza Balustrade Walls (segmented around plaza borders with entrance staircases)
   const plazaMinX = -113;

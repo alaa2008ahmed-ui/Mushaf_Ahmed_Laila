@@ -1017,6 +1017,50 @@ export function createGraniteRockTexture(maxAnisotropy = 4): THREE.CanvasTexture
 }
 
 /**
+ * Rich earthy Makkah valley desert sand & natural crushed granite ground texture
+ * completely distinct from white plaza marble and every sky lighting mode.
+ */
+export function createMakkahDesertGroundTexture(
+  repeat = 64,
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const canvas = getOrCreateCanvas('makkahDesertGround', 512, 512, (ctx) => {
+    ctx.fillStyle = '#b99f7d';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Soft organic terrain dunes/strata patches
+    for (let p = 0; p < 36; p++) {
+      const px = ((Math.sin(p * 19.31) * 43758.5453) % 1 + 1) % 1 * 512;
+      const py = ((Math.cos(p * 47.17) * 29384.12) % 1 + 1) % 1 * 512;
+      const rx = 44 + (p % 5) * 22;
+      const gr = ctx.createRadialGradient(px, py, 6, px, py, rx);
+      gr.addColorStop(0, p % 2 === 0 ? 'rgba(148, 122, 92, 0.24)' : 'rgba(210, 186, 152, 0.22)');
+      gr.addColorStop(1, 'rgba(185, 159, 125, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(px, py, rx, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp gravel & natural mineral speckles
+    for (let i = 0; i < 6500; i++) {
+      const x = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1 * 512;
+      const y = ((Math.cos(i * 78.233) * 19842.73) % 1 + 1) % 1 * 512;
+      const r = 0.7 + (i % 4) * 0.65;
+      ctx.fillStyle =
+        i % 3 === 0 ? '#d8c3a5' : i % 3 === 1 ? '#8b7358' : '#705a43';
+      ctx.globalAlpha = 0.24 + (i % 5) * 0.08;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  });
+
+  return finalizeTexture(canvas, repeat, repeat, maxAnisotropy);
+}
+
+/**
  * Iconic Makkah Royal Clock Tower (Abraj Al-Bait) dial face texture:
  * Deep forest-emerald Islamic mosaic spandrels with gold filigree corners,
  * pearlescent white-ivory dial, golden-champagne arabesque star backing,
@@ -1834,6 +1878,7 @@ export function prewarmHaramTextureCanvases(): void {
     createMashrabiyaTexture(1);
     createMasaFloorTexture(1);
     createGraniteRockTexture(1);
+    createMakkahDesertGroundTexture(64, 1);
     createZamzamSignTexture(1);
     createBarberShopSignTexture(1);
     createClockFaceTexture(1);

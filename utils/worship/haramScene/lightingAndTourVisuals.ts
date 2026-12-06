@@ -28,6 +28,7 @@ import {
   TourHeroState,
 } from './typesAndPaths';
 import type { HaramSceneContext } from './materialsAndContext';
+import { createRealisticSkyDome } from '../realisticSkyDome';
 
 export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
   const {
@@ -107,13 +108,18 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
   root.add(expInteriorLight);
   nightGlowLights.push(expInteriorLight);
 
+  const skySystem = createRealisticSkyDome(track, 740);
+  root.add(skySystem.group);
+  ctx.lighting.sky = skySystem;
+
   const _skyColor = new THREE.Color();
   const applyLighting = (preset: LightingPreset, scene: THREE.Scene) => {
     ctx.lighting.currentPreset = preset;
     if (preset === 'day') {
-      _skyColor.setHex(0xdbeafe);
+      const horizonHex = skySystem.horizonColors.day;
+      _skyColor.setHex(horizonHex);
       scene.background = _skyColor;
-      scene.fog = new THREE.FogExp2(0xdbeafe, 0.0012);
+      scene.fog = new THREE.FogExp2(horizonHex, 0.00055);
       ambientLight.color.setHex(0xfffdf8);
       ambientLight.intensity = 0.42;
       hemiLight.color.setHex(0xe0f2fe);
@@ -141,20 +147,21 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       clockBandMat.emissiveIntensity = 0.26;
       clockMashrabiyaMat.emissiveIntensity = 0.14;
     } else if (preset === 'sunset') {
-      _skyColor.setHex(0xfdba74);
+      const horizonHex = skySystem.horizonColors.sunset;
+      _skyColor.setHex(horizonHex);
       scene.background = _skyColor;
-      scene.fog = new THREE.FogExp2(0xf3a678, 0.0014);
-      ambientLight.color.setHex(0xfee2c5);
-      ambientLight.intensity = 0.38;
-      hemiLight.color.setHex(0xfed7aa);
-      hemiLight.groundColor.setHex(0x5b4636);
-      hemiLight.intensity = 0.82;
-      sunLight.color.setHex(0xff9e54);
-      sunLight.intensity = 2.15;
-      sunLight.position.set(-140, 42, 65);
-      fillLight.color.setHex(0x818cf8);
-      fillLight.intensity = 0.58;
-      emissiveGoldMat.emissiveIntensity = 0.78;
+      scene.fog = new THREE.FogExp2(horizonHex, 0.00062);
+      ambientLight.color.setHex(0xd6deed);
+      ambientLight.intensity = 0.42;
+      hemiLight.color.setHex(0x8ea4cc);
+      hemiLight.groundColor.setHex(0x5c4738);
+      hemiLight.intensity = 0.84;
+      sunLight.color.setHex(0xffb35c);
+      sunLight.intensity = 1.92;
+      sunLight.position.set(-155, 22, -75);
+      fillLight.color.setHex(0x738bb8);
+      fillLight.intensity = 0.66;
+      emissiveGoldMat.emissiveIntensity = 0.82;
       greenMasaMat.emissiveIntensity = 1.45;
       greenNeonMat.emissiveIntensity = 2.25;
       lampGlowMat.emissiveIntensity = 1.15;
@@ -171,9 +178,10 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       clockBandMat.emissiveIntensity = 0.68;
       clockMashrabiyaMat.emissiveIntensity = 0.42;
     } else {
-      _skyColor.setHex(0x0b1220);
+      const horizonHex = skySystem.horizonColors.night;
+      _skyColor.setHex(horizonHex);
       scene.background = _skyColor;
-      scene.fog = new THREE.FogExp2(0x0b1220, 0.0013);
+      scene.fog = new THREE.FogExp2(horizonHex, 0.00068);
       ambientLight.color.setHex(0x64748b);
       ambientLight.intensity = 0.72;
       hemiLight.color.setHex(0x94a3b8);
@@ -201,6 +209,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       clockBandMat.emissiveIntensity = 1.18;
       clockMashrabiyaMat.emissiveIntensity = 0.78;
     }
+    skySystem.setPreset(preset, sunLight.position);
   };
 
   const setCutawayObjectVisibility = (obj: THREE.Object3D, visible: boolean) => {

@@ -35,6 +35,7 @@ import {
   StaticMergeAccumulator,
   type AdaptiveQualityState,
 } from './threePerformanceOptimizer';
+import { createRealisticSkyDome } from './realisticSkyDome';
 
 export type MashairOutsideId = Exclude<MasharSiteId, 'haram'>;
 
@@ -257,47 +258,8 @@ export function buildHajjMashairScenes(
   fillLight.position.set(-90, 75, -110);
   root.add(ambientLight, hemiLight, sunLight, fillLight);
 
-  // Warm Sunset Sun Orb (visible during sunset preset)
-  const sunOrbMat = trackRoot(
-    new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.92 })
-  );
-  const sunOrb = new THREE.Mesh(trackRoot(new THREE.SphereGeometry(12, 18, 14)), sunOrbMat);
-  sunOrb.position.set(-220, 48, -140);
-  sunOrb.visible = false;
-  root.add(sunOrb);
-
-  // Starry Night Sky Canopy + Glowing 3D Crescent Moon (shared across sites)
-  const starCount = 750;
-  const starPositions = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    const theta = ((Math.sin(i * 19.31) * 43758.5) % 1) * Math.PI * 2;
-    const phi = 0.14 + Math.abs((Math.cos(i * 41.73) * 19842.1) % 1) * (Math.PI * 0.42);
-    const r = 210;
-    starPositions[i * 3] = Math.cos(theta) * Math.cos(phi) * r;
-    starPositions[i * 3 + 1] = Math.sin(phi) * r;
-    starPositions[i * 3 + 2] = Math.sin(theta) * Math.cos(phi) * r;
-  }
-  const starGeo = trackRoot(new THREE.BufferGeometry());
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-  const starMat = trackRoot(
-    new THREE.PointsMaterial({ color: 0xfef9c3, size: 1.7, sizeAttenuation: true, transparent: true, opacity: 0.94 })
-  );
-  const starField = new THREE.Points(starGeo, starMat);
-  starField.visible = false;
-  root.add(starField);
-
-  const moonGroup = new THREE.Group();
-  moonGroup.position.set(-68, 96, -135);
-  const moonShape = new THREE.Shape();
-  moonShape.absarc(0, 0, 9.5, 0.4, Math.PI * 1.65, false);
-  moonShape.absarc(3.8, 1.2, 7.6, Math.PI * 1.55, 0.5, true);
-  const moonMesh = new THREE.Mesh(
-    trackRoot(new THREE.ShapeGeometry(moonShape, 18)),
-    trackRoot(new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide }))
-  );
-  moonGroup.add(moonMesh);
-  moonGroup.visible = false;
-  root.add(moonGroup);
+  const skySystem = createRealisticSkyDome(trackRoot, 680);
+  root.add(skySystem.group);
 
   // Shared Textures & Materials
   const stoneTex = track(createFacadeStoneTexture(maxAniso));
@@ -306,8 +268,8 @@ export function buildHajjMashairScenes(
   const mashrabiyaTex = track(createMashrabiyaTexture(maxAniso));
   const carpetTex = track(createPrayerCarpetTexture(maxAniso));
   const tentTex = track(makeTentFabricTexture(maxAniso));
-  const desertSandTex = track(makeGravelFloorTexture('#d9c29c', '#ead9ba', '#bfa57c', 36, maxAniso));
-  const muzdalifahGravelTex = track(makeGravelFloorTexture('#968c7e', '#bab0a2', '#756c60', 38, maxAniso));
+  const desertSandTex = track(makeGravelFloorTexture('#cfb58d', '#e4d1b0', '#b2976e', 76, maxAniso));
+  const muzdalifahGravelTex = track(makeGravelFloorTexture('#928779', '#b5aa9c', '#70675b', 80, maxAniso));
 
   const stoneMat = track(
     new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xf1e6d2, roughness: 0.72, metalness: 0.04 })
@@ -495,7 +457,8 @@ export function buildHajjMashairScenes(
   // Helper to build a natural jagged mountain ridge cluster (360° seamless perimeter)
   const buildMountainRange = (
     parent: THREE.Group,
-    peaks: Array<{ x: number; z: number; rx: number; rz: number; h: number; rot?: number }>
+    peaks: Array<{ x: number; z: number; rx: number; rz: number; h: number; rot?: number }>,
+    baseY = 0
   ) => {
     const baseCone = track(new THREE.ConeGeometry(1, 1, 7, 2));
     const pos = baseCone.getAttribute('position');
@@ -515,7 +478,7 @@ export function buildHajjMashairScenes(
     const inst = track(new THREE.InstancedMesh(baseCone, mountainMat, peaks.length));
     const dummy = new THREE.Object3D();
     peaks.forEach((p, idx) => {
-      dummy.position.set(p.x, p.h * 0.46, p.z);
+      dummy.position.set(p.x, baseY + p.h * 0.46, p.z);
       dummy.rotation.set(0, p.rot ?? idx * 0.7, 0);
       dummy.scale.set(p.rx, p.h, p.rz);
       dummy.updateMatrix();
@@ -685,6 +648,18 @@ export function buildHajjMashairScenes(
   const M_SNEAKER_TONES = [0xf1f5f9, 0x334155, 0x1e293b, 0x64748b];
   const M_DRESS_SHOE_TONES = [0x18181b, 0x3f2718, 0x1e293b];
 
+  interface PrayerCycleSpec {
+    cycleDuration: number;
+    timeOffset: number;
+    prayDuration: number;
+    arriveWaypoints: ReadonlyArray<readonly [number, number]>;
+    departWaypoints: ReadonlyArray<readonly [number, number]>;
+    arriveWalkSec: number;
+    departWalkSec: number;
+    groundY?: (x: number, z: number) => number;
+    isBarefootAt?: (x: number, z: number) => boolean;
+  }
+
   interface MashairCrowdSeed {
     x: number;
     y: number;
@@ -698,7 +673,59 @@ export function buildHajjMashairScenes(
     walkRadius?: number;
     speed?: number;
     allowCivilian?: boolean;
+    cullGroupId?: number;
+    prayerCycle?: PrayerCycleSpec;
   }
+
+  interface PrecomputedPrayerPath {
+    arriveCum: number[];
+    arriveTotal: number;
+    arriveEndYaw: number;
+    departCum: number[];
+    departTotal: number;
+    departStartYaw: number;
+  }
+
+  const buildCrowdPathDist = (
+    pts: ReadonlyArray<readonly [number, number]>
+  ): { cum: number[]; total: number } => {
+    const cum: number[] = [0];
+    let total = 0;
+    for (let k = 1; k < pts.length; k++) {
+      total += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+      cum.push(total);
+    }
+    return { cum, total: Math.max(0.001, total) };
+  };
+
+  const sampleCrowdPolyline = (
+    pts: ReadonlyArray<readonly [number, number]>,
+    cum: number[],
+    totalDist: number,
+    uRaw: number,
+    out: { x: number; z: number }
+  ) => {
+    const u = THREE.MathUtils.clamp(uRaw, 0, 1);
+    const targetDist = u * totalDist;
+    let segIdx = 0;
+    for (let k = 0; k < cum.length - 1; k++) {
+      if (targetDist >= cum[k]) segIdx = k;
+    }
+    const d0 = cum[segIdx];
+    const d1 = cum[segIdx + 1] ?? d0 + 0.001;
+    const segT = THREE.MathUtils.clamp((targetDist - d0) / Math.max(0.0001, d1 - d0), 0, 1);
+    const p0 = pts[segIdx];
+    const p1 = pts[segIdx + 1] ?? p0;
+    out.x = THREE.MathUtils.lerp(p0[0], p1[0], segT);
+    out.z = THREE.MathUtils.lerp(p0[1], p1[1], segT);
+  };
+
+  const lerpAngleShort = (a: number, b: number, t: number): number => {
+    let diff = b - a;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return a + diff * THREE.MathUtils.clamp(t, 0, 1);
+  };
 
   interface ResolvedCrowdTraits {
     isFemale: boolean;
@@ -739,6 +766,36 @@ export function buildHajjMashairScenes(
     ) => void;
   } => {
     const count = seeds.length;
+    const prayerPaths: Array<PrecomputedPrayerPath | null> = seeds.map((s) => {
+      const pc = s.prayerCycle;
+      if (!pc) return null;
+      const arr = buildCrowdPathDist(pc.arriveWaypoints);
+      const dep = buildCrowdPathDist(pc.departWaypoints);
+      const nA = pc.arriveWaypoints.length;
+      const aPrev = pc.arriveWaypoints[Math.max(0, nA - 2)];
+      const aLast = pc.arriveWaypoints[nA - 1];
+      const arriveEndYaw =
+        Math.hypot(aLast[0] - aPrev[0], aLast[1] - aPrev[1]) > 1e-4
+          ? Math.atan2(aLast[0] - aPrev[0], aLast[1] - aPrev[1])
+          : s.yaw;
+      const d0 = pc.departWaypoints[0];
+      const d1 = pc.departWaypoints[Math.min(1, pc.departWaypoints.length - 1)];
+      const departStartYaw =
+        Math.hypot(d1[0] - d0[0], d1[1] - d0[1]) > 1e-4
+          ? Math.atan2(d1[0] - d0[0], d1[1] - d0[1])
+          : s.yaw;
+      return {
+        arriveCum: arr.cum,
+        arriveTotal: arr.total,
+        arriveEndYaw,
+        departCum: dep.cum,
+        departTotal: dep.total,
+        departStartYaw,
+      };
+    });
+    const _pcPos = { x: 0, z: 0 };
+    const _pcBack = { x: 0, z: 0 };
+    const _pcFront = { x: 0, z: 0 };
     let femaleStyleCursor = 0;
     const traits: ResolvedCrowdTraits[] = seeds.map((s, idx) => {
       const salt = idx * 17 + 13;
@@ -1339,10 +1396,13 @@ export function buildHajjMashairScenes(
       for (let i = 0; i < count; i++) {
         const s = seeds[i];
         const tr = traits[i];
+        const pc = s.prayerCycle;
+        const pPath = prayerPaths[i];
         const prevLod = lodState[i];
         const prevBucket = activeBucket[i];
+        const cullKey = s.cullGroupId ?? i;
 
-        if (densityPct < 100 && ((i * 37 + 13) % 100) >= densityPct) {
+        if (densityPct < 100 && ((cullKey * 37 + 13) % 100) >= densityPct) {
           if (prevBucket === 1) {
             clearList(hiOnlyInst, i);
             hiCount--;
@@ -1370,15 +1430,97 @@ export function buildHajjMashairScenes(
           continue;
         }
 
-        const walkR = s.praying ? 0 : (s.walkRadius ?? 0);
-        const isAnimated = walkR > 0 || Boolean(s.praying) || Boolean(s.raisingHands);
-        const ang = walkR > 0 ? t * (s.speed ?? 0.3) + s.phase : 0;
-        const wx = walkR > 0 ? s.x + Math.cos(ang) * walkR : s.x;
-        const wz = walkR > 0 ? s.z + Math.sin(ang) * walkR : s.z;
-        const wy = s.y;
+        let wx = s.x;
+        let wy = s.y;
+        let wz = s.z;
+        let yaw = s.yaw;
+        let swing = 0;
+        let isPrayingNow = Boolean(s.praying);
+        let prayCyclePhase = 0;
+        let isOffstage = false;
+        let isAnimated = false;
 
-        let lodMode: 0 | 1 | 2 = 0;
-        if (hasFrustum) {
+        if (pc && pPath) {
+          isAnimated = true;
+          const rawMod = (t + pc.timeOffset) % pc.cycleDuration;
+          const u = rawMod < 0 ? rawMod + pc.cycleDuration : rawMod;
+          const tArriveEnd = pc.arriveWalkSec;
+          const tTurnInEnd = tArriveEnd + 0.8;
+          const tPrayEnd = tTurnInEnd + pc.prayDuration;
+          const tStandPauseEnd = tPrayEnd + 0.65;
+          const tTurnOutEnd = tStandPauseEnd + 0.8;
+          const tDepartEnd = tTurnOutEnd + pc.departWalkSec;
+
+          if (u >= tDepartEnd) {
+            isOffstage = true;
+            isPrayingNow = false;
+          } else if (u < tArriveEnd) {
+            isPrayingNow = false;
+            const walkFrac = u / Math.max(0.01, pc.arriveWalkSec);
+            sampleCrowdPolyline(pc.arriveWaypoints, pPath.arriveCum, pPath.arriveTotal, walkFrac, _pcPos);
+            sampleCrowdPolyline(pc.arriveWaypoints, pPath.arriveCum, pPath.arriveTotal, walkFrac - 0.03, _pcBack);
+            sampleCrowdPolyline(pc.arriveWaypoints, pPath.arriveCum, pPath.arriveTotal, walkFrac + 0.03, _pcFront);
+            wx = _pcPos.x;
+            wz = _pcPos.z;
+            wy = pc.groundY ? pc.groundY(wx, wz) : s.y;
+            const dx = _pcFront.x - _pcBack.x;
+            const dz = _pcFront.z - _pcBack.z;
+            yaw = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : pPath.arriveEndYaw;
+            const walkFade =
+              THREE.MathUtils.smoothstep(walkFrac, 0, 0.06) *
+              (1 - THREE.MathUtils.smoothstep(walkFrac, 0.94, 1));
+            swing = Math.sin(t * 4.8 + s.phase) * 0.28 * walkFade;
+          } else if (u < tTurnInEnd) {
+            isPrayingNow = false;
+            yaw = lerpAngleShort(
+              pPath.arriveEndYaw,
+              s.yaw,
+              THREE.MathUtils.smoothstep(u, tArriveEnd, tTurnInEnd)
+            );
+          } else if (u < tPrayEnd) {
+            isPrayingNow = true;
+            prayCyclePhase = THREE.MathUtils.clamp((u - tTurnInEnd) / Math.max(0.01, pc.prayDuration), 0, 1);
+          } else if (u < tStandPauseEnd) {
+            isPrayingNow = false;
+          } else if (u < tTurnOutEnd) {
+            isPrayingNow = false;
+            yaw = lerpAngleShort(
+              s.yaw,
+              pPath.departStartYaw,
+              THREE.MathUtils.smoothstep(u, tStandPauseEnd, tTurnOutEnd)
+            );
+          } else {
+            isPrayingNow = false;
+            const walkFrac = (u - tTurnOutEnd) / Math.max(0.01, pc.departWalkSec);
+            sampleCrowdPolyline(pc.departWaypoints, pPath.departCum, pPath.departTotal, walkFrac, _pcPos);
+            sampleCrowdPolyline(pc.departWaypoints, pPath.departCum, pPath.departTotal, walkFrac - 0.03, _pcBack);
+            sampleCrowdPolyline(pc.departWaypoints, pPath.departCum, pPath.departTotal, walkFrac + 0.03, _pcFront);
+            wx = _pcPos.x;
+            wz = _pcPos.z;
+            wy = pc.groundY ? pc.groundY(wx, wz) : s.y;
+            const dx = _pcFront.x - _pcBack.x;
+            const dz = _pcFront.z - _pcBack.z;
+            yaw = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : pPath.departStartYaw;
+            const walkFade =
+              THREE.MathUtils.smoothstep(walkFrac, 0, 0.06) *
+              (1 - THREE.MathUtils.smoothstep(walkFrac, 0.94, 1));
+            swing = Math.sin(t * 4.8 + s.phase) * 0.28 * walkFade;
+          }
+        } else {
+          const walkR = s.praying ? 0 : (s.walkRadius ?? 0);
+          isAnimated = walkR > 0 || Boolean(s.praying) || Boolean(s.raisingHands);
+          const ang = walkR > 0 ? t * (s.speed ?? 0.3) + s.phase : 0;
+          wx = walkR > 0 ? s.x + Math.cos(ang) * walkR : s.x;
+          wz = walkR > 0 ? s.z + Math.sin(ang) * walkR : s.z;
+          yaw = walkR > 0 ? Math.atan2(-Math.sin(ang), Math.cos(ang)) : s.yaw;
+          swing = walkR > 0 ? Math.sin(t * 4.5 + s.phase) * 0.25 : 0;
+          if (isPrayingNow) {
+            prayCyclePhase = ((t * (s.speed ?? 1) + s.phase * 26) % 26) / 26;
+          }
+        }
+
+        let lodMode: 0 | 1 | 2 = isOffstage ? 2 : 0;
+        if (lodMode !== 2 && hasFrustum) {
           _crowdSphere.center.set(wx, wy + 0.9, wz);
           if (!frustum.intersectsSphere(_crowdSphere)) {
             lodMode = 2;
@@ -1421,7 +1563,7 @@ export function buildHajjMashairScenes(
         }
 
         const isLow = lodMode === 1;
-        if (prevLod === lodMode && (!isAnimated || (isLow && !s.praying && (i + curFrame) % q.remoteAnimStride !== 0))) {
+        if (prevLod === lodMode && (!isAnimated || (isLow && !isPrayingNow && (i + curFrame) % q.remoteAnimStride !== 0))) {
           continue;
         }
 
@@ -1469,10 +1611,8 @@ export function buildHajjMashairScenes(
         const activeLegL = isLow ? legLLowInst : legLInst;
         const activeLegR = isLow ? legRLowInst : legRInst;
 
-        const yaw = walkR > 0 ? Math.atan2(-Math.sin(ang), Math.cos(ang)) : s.yaw;
         const cosY = Math.cos(yaw);
         const sinY = Math.sin(yaw);
-        const swing = walkR > 0 ? Math.sin(t * 4.5 + s.phase) * 0.25 : 0;
 
         const usesShirtTorso = !tr.isFemale && tr.maleOutfit === 'shirt_trousers';
         const usesSuitJacket = !tr.isFemale && tr.maleOutfit === 'formal_suit';
@@ -1515,8 +1655,12 @@ export function buildHajjMashairScenes(
         }
         shadowDirty = true;
 
-        if (s.praying) {
-          const cyc = ((t * (s.speed ?? 1) + s.phase * 26) % 26) / 26;
+        const isBarefootNow =
+          pc?.isBarefootAt !== undefined
+            ? isPrayingNow || pc.isBarefootAt(wx, wz)
+            : Boolean(s.onCarpet) || wy >= 0.7;
+
+        if (isPrayingNow) {
           const {
             takbirRaise,
             qiyamFold,
@@ -1524,7 +1668,7 @@ export function buildHajjMashairScenes(
             kneelAmt,
             sujoodAmt,
             tasleemYaw,
-          } = evaluateSalahCycle(cyc, _mashairSalahPose);
+          } = evaluateSalahCycle(prayCyclePhase, _mashairSalahPose);
 
           if (kneelAmt < 0.45) {
             place(shadowInst, 0, 0.018, 0.16 * rukuAmt, 0, 0, 0, 0.76, 1, 0.80 + 0.34 * rukuAmt);
@@ -1556,7 +1700,7 @@ export function buildHajjMashairScenes(
             const nw = Math.max(0, 1 - takbirRaise - qiyamFold - rukuAmt);
             const armRzL = 0.06 * nw + 0.16 * takbirRaise - 0.60 * qiyamFold - 0.18 * rukuAmt;
             const armRzR = -0.06 * nw - 0.16 * takbirRaise + 0.60 * qiyamFold + 0.18 * rukuAmt;
-            const isIndoorMosqueCarpet = Boolean(s.onCarpet) || s.y >= 0.7;
+            const isIndoorMosqueCarpet = isBarefootNow;
 
             if (tr.isFemale) {
               place(activeTorso, 0, torsoY, torsoZ, bend, 0, 0);
@@ -1787,7 +1931,7 @@ export function buildHajjMashairScenes(
         const duaLift = s.raisingHands ? -1.05 + Math.sin(t * 1.4 + s.phase) * 0.032 : 0;
         const armRxL = s.raisingHands ? duaLift : -swing * 0.65;
         const armRxR = s.raisingHands ? duaLift : swing * 0.65;
-        const standingOnCarpet = Boolean(s.onCarpet);
+        const standingOnCarpet = isBarefootNow;
 
         if (tr.isFemale) {
           placeHeadBlock(0, 1.56, 0.010);
@@ -2017,7 +2161,7 @@ export function buildHajjMashairScenes(
   // SITE 1: مِشعر منى (MINA VALLEY + MASJID AL-KHAYF, + SEPARATED HADY & HALQ VALLEYS)
   // =========================================================================
   const buildMinaSite = () => {
-    const minaFloor = new THREE.Mesh(track(new THREE.CircleGeometry(660, 48)), desertFloorMat);
+    const minaFloor = new THREE.Mesh(track(new THREE.CircleGeometry(1200, 64)), desertFloorMat);
     minaFloor.rotation.x = -Math.PI / 2;
     minaFloor.userData.noCameraOcclusion = true;
     minaGroup.add(minaFloor);
@@ -2609,42 +2753,101 @@ export function buildHajjMashairScenes(
         walkRadius: 0,
       });
     }
-    // Independent barefoot worshippers inside Masjid Al-Khayf courtyard carpet (each praying at their own pace & phase)
-    let minaPrayIdx = 0;
-    [-13, -9.5, -6, 6, 9.5, 13].forEach((kx) => {
-      const idx1 = minaPrayIdx++;
-      minaCrowdSeeds.push({
-        x: kx,
-        y: 0.75,
-        z: -62.8,
-        yaw: Math.PI,
-        isFemale: false,
-        praying: true,
-        onCarpet: true,
-        phase: (idx1 * 0.37 + 0.11) % 1,
-        speed: 0.84 + ((idx1 * 5) % 5) * 0.08,
-      });
-      const idx2 = minaPrayIdx++;
-      minaCrowdSeeds.push({
-        x: kx,
-        y: 0.75,
-        z: -59.5,
-        yaw: Math.PI,
-        isFemale: false,
-        praying: true,
-        onCarpet: true,
-        phase: (idx2 * 0.37 + 0.11) % 1,
-        speed: 0.84 + ((idx2 * 5) % 5) * 0.08,
-      });
-    });
-    minaCrowd = createStaticOrGentleCrowd(minaGroup, minaCrowdSeeds, true);
+    // Worshippers inside Masjid Al-Khayf courtyard carpet (Stage 9):
+    // Each spot alternates 2 distinct worshippers who arrive, pray 2 full Rak'ahs, stand up, depart, and are replaced continuously.
+    const minaKhayfGroundY = (x: number, z: number): number => {
+      const stepUpPlinth =
+        THREE.MathUtils.smoothstep(-z, 53.4, 54.4) *
+        THREE.MathUtils.smoothstep(28.2 - Math.abs(x), 0, 0.8);
+      const stepOnCarpet =
+        THREE.MathUtils.smoothstep(-z, 55.1, 55.7) *
+        THREE.MathUtils.smoothstep(19.2 - Math.abs(x), 0, 0.5);
+      return 0.08 + stepUpPlinth * 0.62 + stepOnCarpet * 0.05;
+    };
+    const minaIsOnCarpet = (x: number, z: number): boolean =>
+      Math.abs(x) <= 19.0 && z <= -55.45 && z >= -66.95;
+
+    let minaSpotIdx = 0;
+    const minaRowZs = [-62.8, -59.5];
+    const minaColXs = [-13, -9.5, -6, 6, 9.5, 13];
+    for (let r = 0; r < minaRowZs.length; r++) {
+      const kz = minaRowZs[r];
+      const isBackRow = r === 0;
+      for (let c = 0; c < minaColXs.length; c++) {
+        const kx = minaColXs[c];
+        const side = kx < 0 ? -1 : 1;
+        const laneX = kx + side * 1.65;
+        const arriveWaypoints: Array<[number, number]> = isBackRow
+          ? [
+              [side * 36.0, -37.2],
+              [side * 25.0, -39.5],
+              [laneX, -52.2],
+              [laneX, -60.5],
+              [kx, kz],
+            ]
+          : [
+              [side * 36.0, -37.2],
+              [side * 25.0, -39.5],
+              [kx + side * 1.35, -52.2],
+              [kx, kz],
+            ];
+        const departWaypoints: Array<[number, number]> = isBackRow
+          ? [
+              [kx, kz],
+              [laneX, -61.5],
+              [laneX, -56.8],
+              [laneX, -51.5],
+              [side * 26.2, -42.5],
+              [side * 26.2, -22.0],
+              [side * 26.2, -8.0],
+            ]
+          : [
+              [kx, kz],
+              [kx + side * 1.35, -51.5],
+              [side * 26.2, -42.5],
+              [side * 26.2, -22.0],
+              [side * 26.2, -8.0],
+            ];
+        const spotId = minaSpotIdx++;
+        const prayDuration = 21.8 + ((spotId * 3) % 5) * 0.65;
+        const halfCycle = Math.ceil(prayDuration + 6.5);
+        const cycleDuration = halfCycle * 2;
+        const offset0 = ((spotId * 0.381966 + 0.09) % 1) * halfCycle;
+        const cullGroupId = 1000 + spotId;
+
+        for (let slot = 0; slot < 2; slot++) {
+          minaCrowdSeeds.push({
+            x: kx,
+            y: 0.75,
+            z: kz,
+            yaw: Math.PI,
+            isFemale: false,
+            onCarpet: true,
+            phase: ((spotId * 0.37 + slot * 0.53) % 1) * Math.PI * 2,
+            cullGroupId,
+            prayerCycle: {
+              cycleDuration,
+              timeOffset: (offset0 + slot * halfCycle) % cycleDuration,
+              prayDuration,
+              arriveWaypoints,
+              departWaypoints,
+              arriveWalkSec: 7.0,
+              departWalkSec: 8.5,
+              groundY: minaKhayfGroundY,
+              isBarefootAt: minaIsOnCarpet,
+            },
+          });
+        }
+      }
+    }
+    minaCrowd = createStaticOrGentleCrowd(minaGroup, minaCrowdSeeds, false);
   }; // end buildMinaSite
 
   // =========================================================================
   // SITE 2: مِشعر عرفات (ARAFAT PLAIN + JABAL AL-RAHMAH + MASJID NAMIRAH + BOUNDARY)
   // =========================================================================
   const buildArafatSite = () => {
-  const arafatFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
+  const arafatFloor = new THREE.Mesh(track(new THREE.CircleGeometry(1100, 64)), desertFloorMat);
   arafatFloor.rotation.x = -Math.PI / 2;
   arafatFloor.userData.noCameraOcclusion = true;
   arafatGroup.add(arafatFloor);
@@ -2937,7 +3140,7 @@ export function buildHajjMashairScenes(
   // SITE 3: مِشعر مزدلفة (MUZDALIFAH NIGHT VALLEY + CRESCENT MOON + PEBBLES)
   // =========================================================================
   const buildMuzdalifahSite = () => {
-  const muzFloor = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), muzdalifahFloorMat);
+  const muzFloor = new THREE.Mesh(track(new THREE.CircleGeometry(1100, 64)), muzdalifahFloorMat);
   muzFloor.rotation.x = -Math.PI / 2;
   muzFloor.userData.noCameraOcclusion = true;
   muzdalifahGroup.add(muzFloor);
@@ -3089,44 +3292,123 @@ export function buildHajjMashairScenes(
   ]);
 
   const muzCrowdSeeds: MashairCrowdSeed[] = [];
-  // Individual barefoot worshippers atop Muzdalifah prayer carpets, each praying independently (like Maqam Ibrahim)
-  let muzPrayIdx = 0;
+  // Worshippers atop Muzdalifah prayer carpets (Stage 11):
+  // Each spot alternates 2 distinct worshippers who arrive, pray 2 full Rak'ahs, stand up, depart, and are replaced continuously.
+  const muzPrayerGroundY = (x: number, z: number): number => {
+    const onCarpetBand =
+      THREE.MathUtils.smoothstep(15.8 - Math.abs(x), 0, 0.4) *
+      Math.max(
+        THREE.MathUtils.smoothstep(1.9 - Math.abs(z + 12), 0, 0.35),
+        THREE.MathUtils.smoothstep(1.9 - Math.abs(z + 3), 0, 0.35),
+        THREE.MathUtils.smoothstep(1.9 - Math.abs(z - 6), 0, 0.35)
+      );
+    return 0.005 + onCarpetBand * 0.05;
+  };
+  const muzIsOnCarpet = (x: number, z: number): boolean =>
+    Math.abs(x) <= 15.8 &&
+    (Math.abs(z + 12) <= 1.9 || Math.abs(z + 3) <= 1.9 || Math.abs(z - 6) <= 1.9);
+
+  let muzSpotIdx = 0;
   const muzRowZs = [-12, -3, 6];
   const muzColXs = [-14.2, -11.8, -7.7, -5.3, -1.2, 1.2, 5.3, 7.7, 11.8, 14.2];
   for (let r = 0; r < muzRowZs.length; r++) {
     const cz = muzRowZs[r];
+    const zDepartAisle = cz === 6 ? 8.6 : cz + 2.8;
+    const zArriveAisle = cz === 6 ? 9.3 : cz + 3.8;
     for (let c = 0; c < muzColXs.length; c++) {
       const cx = muzColXs[c];
       // Reserve center mat (0, 6) for the Hero pilgrim
       if (cz === 6 && Math.abs(cx) < 2.2) continue;
-      const pIdx = muzPrayIdx++;
-      muzCrowdSeeds.push({
-        x: cx,
-        y: 0.055,
-        z: cz,
-        yaw: Math.PI,
-        isFemale: false,
-        praying: true,
-        onCarpet: true,
-        phase: (pIdx * 0.37 + 0.17) % 1,
-        speed: 0.84 + ((pIdx * 7) % 5) * 0.08,
-      });
+      const side = cx < 0 ? -1 : 1;
+      const arriveWaypoints: Array<[number, number]> = [
+        [side * 25.5, zArriveAisle],
+        [side * 19.5, zArriveAisle],
+        [cx, zArriveAisle],
+        [cx, cz + 1.6],
+        [cx, cz],
+      ];
+      const departWaypoints: Array<[number, number]> = [
+        [cx, cz],
+        [cx, zDepartAisle],
+        [side * 20.5, zDepartAisle],
+        [side * 25.5, Math.min(24.0, zDepartAisle + 10.0)],
+      ];
+      const spotId = muzSpotIdx++;
+      const prayDuration = 21.4 + ((spotId * 7) % 5) * 0.65;
+      const halfCycle = Math.ceil(prayDuration + 6.5);
+      const cycleDuration = halfCycle * 2;
+      const offset0 = ((spotId * 0.381966 + 0.14) % 1) * halfCycle;
+      const cullGroupId = 2000 + spotId;
+
+      for (let slot = 0; slot < 2; slot++) {
+        muzCrowdSeeds.push({
+          x: cx,
+          y: 0.055,
+          z: cz,
+          yaw: Math.PI,
+          isFemale: false,
+          onCarpet: true,
+          phase: ((spotId * 0.37 + slot * 0.53) % 1) * Math.PI * 2,
+          cullGroupId,
+          prayerCycle: {
+            cycleDuration,
+            timeOffset: (offset0 + slot * halfCycle) % cycleDuration,
+            prayDuration,
+            arriveWaypoints,
+            departWaypoints,
+            arriveWalkSec: 7.0,
+            departWalkSec: 8.0,
+            groundY: muzPrayerGroundY,
+            isBarefootAt: muzIsOnCarpet,
+          },
+        });
+      }
     }
   }
-  // Ordered side row of women worshippers each praying independently behind/west
+  // Ordered side row of women worshippers each performing 2 Rak'ahs, departing, and replaced continuously
   [-14.2, -11.8, -7.7, -5.3].forEach((fx) => {
-    const pIdx = muzPrayIdx++;
-    muzCrowdSeeds.push({
-      x: fx,
-      y: 0.055,
-      z: 14.5,
-      yaw: Math.PI,
-      isFemale: true,
-      praying: true,
-      onCarpet: true,
-      phase: (pIdx * 0.37 + 0.17) % 1,
-      speed: 0.84 + ((pIdx * 7) % 5) * 0.08,
-    });
+    const arriveWaypoints: Array<[number, number]> = [
+      [-25.5, 11.5],
+      [-19.5, 11.5],
+      [fx, 11.8],
+      [fx, 14.5],
+    ];
+    const departWaypoints: Array<[number, number]> = [
+      [fx, 14.5],
+      [fx, 16.5],
+      [-21.0, 15.8],
+      [-26.0, 22.0],
+    ];
+    const spotId = muzSpotIdx++;
+    const prayDuration = 21.6 + ((spotId * 7) % 5) * 0.65;
+    const halfCycle = Math.ceil(prayDuration + 6.5);
+    const cycleDuration = halfCycle * 2;
+    const offset0 = ((spotId * 0.381966 + 0.14) % 1) * halfCycle;
+    const cullGroupId = 2000 + spotId;
+
+    for (let slot = 0; slot < 2; slot++) {
+      muzCrowdSeeds.push({
+        x: fx,
+        y: 0.005,
+        z: 14.5,
+        yaw: Math.PI,
+        isFemale: true,
+        onCarpet: true,
+        phase: ((spotId * 0.37 + slot * 0.53) % 1) * Math.PI * 2,
+        cullGroupId,
+        prayerCycle: {
+          cycleDuration,
+          timeOffset: (offset0 + slot * halfCycle) % cycleDuration,
+          prayDuration,
+          arriveWaypoints,
+          departWaypoints,
+          arriveWalkSec: 6.5,
+          departWalkSec: 7.5,
+          groundY: muzPrayerGroundY,
+          isBarefootAt: muzIsOnCarpet,
+        },
+      });
+    }
   });
   muzCrowd = createStaticOrGentleCrowd(muzdalifahGroup, muzCrowdSeeds);
   }; // end buildMuzdalifahSite
@@ -3135,7 +3417,7 @@ export function buildHajjMashairScenes(
   // SITE 4: منشأة الجمرات بمنى (COMPLETE MULTI-LEVEL BRIDGE + RAMPS + 3 BASINS)
   // =========================================================================
   const buildJamaratSite = () => {
-  const jamaratValleyGround = new THREE.Mesh(track(new THREE.CircleGeometry(460, 48)), desertFloorMat);
+  const jamaratValleyGround = new THREE.Mesh(track(new THREE.CircleGeometry(1100, 64)), desertFloorMat);
   jamaratValleyGround.rotation.x = -Math.PI / 2;
   jamaratValleyGround.position.y = -11;
   jamaratValleyGround.userData.noCameraOcclusion = true;
@@ -3440,19 +3722,23 @@ export function buildHajjMashairScenes(
   });
   jamaratCrowd = createStaticOrGentleCrowd(jamaratGroup, jamaratCrowdSeeds, true);
 
-  // Full 360° Mountains framing Jamarat corridor outside the bridge
-  buildMountainRange(jamaratGroup, [
-    { x: -105, z: -85, rx: 45, rz: 50, h: 64 },
-    { x: -105, z: 0, rx: 48, rz: 56, h: 72 },
-    { x: -105, z: 85, rx: 46, rz: 52, h: 64 },
-    { x: 105, z: -85, rx: 46, rz: 50, h: 66 },
-    { x: 105, z: 0, rx: 48, rz: 56, h: 70 },
-    { x: 105, z: 85, rx: 46, rz: 52, h: 62 },
-    { x: -55, z: -165, rx: 56, rz: 46, h: 62 },
-    { x: 55, z: -165, rx: 56, rz: 46, h: 62 },
-    { x: -55, z: 165, rx: 56, rz: 46, h: 60 },
-    { x: 55, z: 165, rx: 56, rz: 46, h: 60 },
-  ]);
+  // Full 360° Mountains framing Jamarat corridor outside the bridge, seated flush into valley floor
+  buildMountainRange(
+    jamaratGroup,
+    [
+      { x: -105, z: -85, rx: 45, rz: 50, h: 76 },
+      { x: -105, z: 0, rx: 48, rz: 56, h: 84 },
+      { x: -105, z: 85, rx: 46, rz: 52, h: 76 },
+      { x: 105, z: -85, rx: 46, rz: 50, h: 78 },
+      { x: 105, z: 0, rx: 48, rz: 56, h: 82 },
+      { x: 105, z: 85, rx: 46, rz: 52, h: 74 },
+      { x: -55, z: -165, rx: 56, rz: 46, h: 74 },
+      { x: 55, z: -165, rx: 56, rz: 46, h: 74 },
+      { x: -55, z: 165, rx: 56, rz: 46, h: 72 },
+      { x: 55, z: 165, rx: 56, rz: 46, h: 72 },
+    ],
+    -11.5
+  );
   }; // end buildJamaratSite
 
   const siteOccluders: Record<MashairOutsideId, THREE.Object3D[]> = {
@@ -3574,6 +3860,9 @@ export function buildHajjMashairScenes(
   };
 
   const setActiveSite = (site: MashairOutsideId | null) => {
+    if (currentSite !== site) {
+      mashairCrowdTime = 0;
+    }
     currentSite = site;
     (Object.keys(siteGroups) as MashairOutsideId[]).forEach((k) => {
       if (k !== site) {
@@ -3787,9 +4076,10 @@ export function buildHajjMashairScenes(
       minaBarberInteriorLight.intensity = effectivePreset === 'day' ? 2.6 : 3.2;
     }
     if (effectivePreset === 'day') {
-      _mashairSkyColor.setHex(0xdbeafe);
+      const horizonHex = skySystem.horizonColors.day;
+      _mashairSkyColor.setHex(horizonHex);
       scene.background = _mashairSkyColor;
-      scene.fog = new THREE.FogExp2(0xdbeafe, 0.0016);
+      scene.fog = new THREE.FogExp2(horizonHex, 0.00062);
       ambientLight.color.setHex(0xfffdf8);
       ambientLight.intensity = 0.42;
       hemiLight.color.setHex(0xe0f2fe);
@@ -3805,35 +4095,31 @@ export function buildHajjMashairScenes(
       tentMat.emissiveIntensity = 0.03;
       if (minaWarmLight) minaWarmLight.intensity = 0.4;
       if (mhLight) mhLight.intensity = 0.5;
-      starField.visible = false;
-      moonGroup.visible = false;
-      sunOrb.visible = false;
     } else if (effectivePreset === 'sunset') {
-      _mashairSkyColor.setHex(0xfdba74);
+      const horizonHex = skySystem.horizonColors.sunset;
+      _mashairSkyColor.setHex(horizonHex);
       scene.background = _mashairSkyColor;
-      scene.fog = new THREE.FogExp2(0xf3a678, 0.0018);
-      ambientLight.color.setHex(0xfee2c5);
-      ambientLight.intensity = 0.38;
-      hemiLight.color.setHex(0xfed7aa);
-      hemiLight.groundColor.setHex(0x5b4636);
+      scene.fog = new THREE.FogExp2(horizonHex, 0.00068);
+      ambientLight.color.setHex(0xd6deed);
+      ambientLight.intensity = 0.42;
+      hemiLight.color.setHex(0x8ea4cc);
+      hemiLight.groundColor.setHex(0x5c4738);
       hemiLight.intensity = 0.88;
-      sunLight.color.setHex(0xff9e54);
-      sunLight.intensity = 2.25;
-      sunLight.position.set(-140, 42, 65);
-      fillLight.color.setHex(0x818cf8);
-      fillLight.intensity = 0.58;
-      fillLight.position.set(-90, 75, -110);
+      sunLight.color.setHex(0xffb35c);
+      sunLight.intensity = 1.98;
+      sunLight.position.set(-155, 22, -75);
+      fillLight.color.setHex(0x738bb8);
+      fillLight.intensity = 0.64;
+      fillLight.position.set(90, 75, 110);
       lampGlowMat.emissiveIntensity = 1.15;
       tentMat.emissiveIntensity = 0.14;
       if (minaWarmLight) minaWarmLight.intensity = 1.6;
       if (mhLight) mhLight.intensity = 1.8;
-      starField.visible = false;
-      moonGroup.visible = false;
-      sunOrb.visible = true;
     } else {
-      _mashairSkyColor.setHex(0x0d1b33);
+      const horizonHex = skySystem.horizonColors.night;
+      _mashairSkyColor.setHex(horizonHex);
       scene.background = _mashairSkyColor;
-      scene.fog = new THREE.FogExp2(0x0d1b33, 0.0012);
+      scene.fog = new THREE.FogExp2(horizonHex, 0.00068);
       ambientLight.color.setHex(0xb8c7dc);
       ambientLight.intensity = 0.94;
       hemiLight.color.setHex(0xcbe0f8);
@@ -3849,10 +4135,8 @@ export function buildHajjMashairScenes(
       tentMat.emissiveIntensity = 0.28;
       if (minaWarmLight) minaWarmLight.intensity = 3.8;
       if (mhLight) mhLight.intensity = 4.6;
-      starField.visible = true;
-      moonGroup.visible = true;
-      sunOrb.visible = false;
     }
+    skySystem.setPreset(effectivePreset, sunLight.position);
   };
 
   const getCameraPreset = (
@@ -4134,6 +4418,8 @@ export function buildHajjMashairScenes(
   let _lastDensityRatio = -1;
   let _lastCrowdSite: MashairOutsideId | null = null;
   let _lastP0c = NaN;
+  let _lastCrowdRitualKind = '';
+  let mashairCrowdTime = 0;
 
   const update = (
     delta: number,
@@ -4147,6 +4433,18 @@ export function buildHajjMashairScenes(
     isOverheadView?: boolean
   ) => {
     if (!currentSite) return;
+    void speed;
+    skySystem.update(elapsed, cameraPos);
+
+    const ritualKindStr = ritualKind ?? '';
+    const ritualKindChanged = ritualKindStr !== _lastCrowdRitualKind;
+    if (ritualKindChanged && (ritualKindStr === 'mina_tarwiyah' || ritualKindStr === 'muzdalifah_night')) {
+      mashairCrowdTime = 0;
+    }
+    _lastCrowdRitualKind = ritualKindStr;
+    if (playing) {
+      mashairCrowdTime += delta;
+    }
 
     let throwingPhase = 0;
     if (throwAnimTimer > 0) {
@@ -4236,6 +4534,7 @@ export function buildHajjMashairScenes(
     const p0c = frustum ? frustum.planes[0].constant : NaN;
     const camOrStateChanged =
       currentSite !== _lastCrowdSite ||
+      ritualKindChanged ||
       q.lodMidDist !== _lastMidDist ||
       q.crowdDensityRatio !== _lastDensityRatio ||
       (cameraPos !== undefined &&
@@ -4245,7 +4544,7 @@ export function buildHajjMashairScenes(
       (frustum !== undefined && Math.abs(p0c - _lastP0c) > 0.2);
 
     if (playing || camOrStateChanged) {
-      const crowdT = playing ? elapsed * speed : 0;
+      const crowdT = mashairCrowdTime;
       if (currentSite === 'mina' && minaCrowd) minaCrowd.updateCrowd(crowdT, cameraPos, qualityState, frustum);
       if (currentSite === 'arafat' && arafatCrowd) arafatCrowd.updateCrowd(crowdT, cameraPos, qualityState, frustum);
       if (currentSite === 'muzdalifah' && muzCrowd) muzCrowd.updateCrowd(crowdT, cameraPos, qualityState, frustum);

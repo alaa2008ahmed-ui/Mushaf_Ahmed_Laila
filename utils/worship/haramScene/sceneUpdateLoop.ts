@@ -196,6 +196,8 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
   let _pausedSettledFrames = 0;
   let _lastSeatedSimTime = -1;
   let _lastShowMasaOverhead: boolean | null = null;
+  let _prevRitualMode = '';
+  let _prevRitualProgress = -1;
   const _frustumSphere = new THREE.Sphere(new THREE.Vector3(), 2.6);
 
   const update = (
@@ -212,6 +214,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
   ) => {
     void lapTimeFrac;
     _frameCount++;
+    ctx.lighting.sky?.update(elapsed, cameraPos);
     const q = qualityState ?? DEFAULT_QUALITY_STATE;
     const hasCam = cameraPos !== undefined;
     const hasFrustum = frustum !== undefined;
@@ -340,6 +343,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
             ritualMode === 'marwah-tahallul' ||
             ritualMode === 'haram_tahallul_umrah' ||
             ritualMode === 'zamzam' ||
+            ritualMode === 'haram_zamzam' ||
             ritualMode === 'gate-entry'));
       showMasaOverhead = !hideMasaOverhead;
       for (let i = 0; i < masaOverheadMeshes.length; i++) {
@@ -372,7 +376,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     const avoidStationaryHero = heroState.visible && !heroState.walking;
     const crowdAvoidMatafHero =
       heroState.visible &&
-      (!heroState.walking || ritualMode === 'zamzam' || isNearBsEntry);
+      (!heroState.walking || ritualMode === 'zamzam' || ritualMode === 'haram_zamzam' || isNearBsEntry);
     const walkerHeroClearance = !heroState.walking ? (isOverheadRitual ? 2.45 : 1.55) : 1.15;
     const wcHeroClearance = !heroState.walking ? (isOverheadRitual ? 3.25 : 2.15) : 1.45;
     const isMoving = crowdSpeedScale > 0;
@@ -397,7 +401,9 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       tourCrowdOnly !== _prevTourCrowdOnly ||
       midDistSq !== _prevMidDistSq ||
       densityPct !== _prevDensityPct ||
-      showMasaOverhead !== _lastShowMasaOverhead;
+      showMasaOverhead !== _lastShowMasaOverhead ||
+      ritualMode !== _prevRitualMode ||
+      Math.abs(ritualProgress - _prevRitualProgress) > 1e-5;
     const heroMoved =
       heroState.visible !== _prevHeroVisible ||
       Math.abs(heroState.x - _prevHeroX) > 0.05 ||
@@ -1003,8 +1009,8 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       trackedCount++;
     }
 
-    const isMaqamPrayer = ritualMode === 'maqam-prayer';
-    const isZamzamAfterMaqam = ritualMode === 'zamzam';
+    const isMaqamPrayer = ritualMode === 'maqam-prayer' || ritualMode === 'haram_maqam';
+    const isZamzamAfterMaqam = ritualMode === 'zamzam' || ritualMode === 'haram_zamzam';
     const showMaqamWorshippers = isMaqamPrayer || isZamzamAfterMaqam;
     const mp = isMaqamPrayer
       ? THREE.MathUtils.clamp(ritualProgress, 0, 1)
@@ -1314,6 +1320,8 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     _prevHeroZ = heroState.z;
     _prevHeroVisible = heroState.visible;
     _lastShowMasaOverhead = showMasaOverhead;
+    _prevRitualMode = ritualMode;
+    _prevRitualProgress = ritualProgress;
     void totalDynamicCount;
 
     if (heroGroup.visible) {

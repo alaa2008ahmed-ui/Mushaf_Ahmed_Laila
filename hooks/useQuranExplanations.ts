@@ -28,8 +28,6 @@ interface AutoScrollState {
 
 interface UseQuranExplanationsParams {
     quranData: any;
-    page: string;
-    setCurrentPage: (page: string) => void;
     readingMode: ReadingMode;
     readingModeRef: React.MutableRefObject<ReadingMode>;
     settings: any;
@@ -51,8 +49,6 @@ interface UseQuranExplanationsParams {
 
 export const useQuranExplanations = ({
     quranData,
-    page,
-    setCurrentPage,
     readingMode,
     readingModeRef,
     settings,
@@ -174,17 +170,6 @@ export const useQuranExplanations = ({
         });
         recordSmartInterest('tafseer', 1);
     }, [readingMode, readingModeRef, isFloatingMenuOpenRef, lastFloatingMenuCloseTimeRef, setIsFloatingMenuOpen, autoScrollStateRef, autoScrollPausedRef, setAutoScrollStateRef]);
-
-    useEffect(() => {
-        const updateCurrentPage = () => {
-            if (tafseerInfo.isOpen) setCurrentPage('tafseer');
-            else if (quranMeaningsInfo.isOpen) setCurrentPage('meanings');
-            else if (quranTranslationInfo.isOpen) setCurrentPage('translation');
-            else setCurrentPage(page);
-        };
-        const timer = setTimeout(updateCurrentPage, 0);
-        return () => clearTimeout(timer);
-    }, [tafseerInfo.isOpen, quranMeaningsInfo.isOpen, quranTranslationInfo.isOpen, page, setCurrentPage]);
 
     // Pre-warm local Tafseer, Word Meanings (O(1) map), and English Translation quietly after mount
     useEffect(() => {

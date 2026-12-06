@@ -92,6 +92,13 @@ export interface HaramSceneHandles {
     targetPoint: THREE.Vector3,
     clearanceMargin?: number
   ) => boolean;
+  raycastHaramStructure: (
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    nearDist?: number,
+    farDist?: number,
+    outPoint?: THREE.Vector3
+  ) => number;
   resolveTourCameraOcclusion: (
     focusPoint: THREE.Vector3,
     desiredCamPos: THREE.Vector3,
@@ -107,6 +114,7 @@ export interface HaramSceneHandles {
     out?: THREE.Vector3
   ) => THREE.Vector3;
   setTourCrowdFilter: (tourOnly: boolean) => void;
+  setKaabaInteriorMode: (enabled: boolean, scene?: THREE.Scene) => void;
   update: (
     elapsed: number,
     tourPlaying?: boolean,

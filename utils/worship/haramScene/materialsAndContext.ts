@@ -13,6 +13,7 @@ import {
   createGraniteRockTexture,
   createKaabaRoofTexture,
   createKiswahTexture,
+  createMakkahDesertGroundTexture,
   createMasaFloorTexture,
   createMashrabiyaTexture,
   createMatafMarbleTexture,
@@ -38,6 +39,7 @@ import type {
   WheelchairAgent,
 } from './typesAndPaths';
 import { detectLowEndDevice } from '../threePerformanceOptimizer';
+import type { RealisticSkySystem } from '../realisticSkyDome';
 
 export interface GateJambObb {
   cx: number;
@@ -124,6 +126,8 @@ export interface HaramSceneContext {
     roofMatStandard: THREE.MeshLambertMaterial;
     roofMatAccent: THREE.MeshLambertMaterial;
     contactShadowMat: THREE.MeshBasicMaterial;
+    desertGroundMat: THREE.MeshLambertMaterial;
+    exteriorRoadMat: THREE.MeshLambertMaterial;
   };
 
   archCtx: HaramArchContext;
@@ -253,6 +257,13 @@ export interface HaramSceneContext {
       targetPoint: THREE.Vector3,
       clearanceMargin?: number
     ) => boolean;
+    raycastHaramStructure: (
+      origin: THREE.Vector3,
+      dir: THREE.Vector3,
+      nearDist?: number,
+      farDist?: number,
+      outPoint?: THREE.Vector3
+    ) => number;
     resolveTourCameraOcclusion: (
       focusPoint: THREE.Vector3,
       desiredCamPos: THREE.Vector3,
@@ -271,6 +282,7 @@ export interface HaramSceneContext {
     currentPreset: LightingPreset;
     applyLighting: (preset: LightingPreset, scene: THREE.Scene) => void;
     setRoofCutaway: (cutaway: boolean | number) => void;
+    sky?: RealisticSkySystem;
   };
 
   rituals: {
@@ -563,6 +575,7 @@ export function createSceneContext(
   const mashrabiyaTex = track(createMashrabiyaTexture(maxAniso));
   const masaFloorTex = track(createMasaFloorTexture(maxAniso));
   const rockTex = track(createGraniteRockTexture(maxAniso));
+  const desertGroundTex = track(createMakkahDesertGroundTexture(72, maxAniso));
   const safaPlaqueTex = track(
     createCalligraphyPlaqueTexture('جبل الصفا', 'إِنَّ الصَّفَا وَالْمَرْوَةَ مِن شَعَائِرِ اللَّهِ', '#0a3d2e', maxAniso)
   );
@@ -716,6 +729,17 @@ export function createSceneContext(
       map: rockTex,
       color: 0x877764,
       flatShading: true,
+    })
+  );
+  const desertGroundMat = track(
+    new THREE.MeshLambertMaterial({
+      map: desertGroundTex,
+      color: 0xd6bfa2,
+    })
+  );
+  const exteriorRoadMat = track(
+    new THREE.MeshLambertMaterial({
+      color: 0x57524c,
     })
   );
   const towerGlassMat = track(new THREE.MeshStandardMaterial({ color: 0x22495e, roughness: 0.14, metalness: 0.78 }));
@@ -1089,6 +1113,8 @@ export function createSceneContext(
       roofMatStandard,
       roofMatAccent,
       contactShadowMat,
+      desertGroundMat,
+      exteriorRoadMat,
     },
     archCtx,
     createPointedArchBayGeometry,

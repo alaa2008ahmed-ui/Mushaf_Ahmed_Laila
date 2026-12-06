@@ -10,6 +10,7 @@ import { buildCrowdWalkers } from './crowdWalkers';
 import { buildCrowdWorshippersAndVehicles } from './crowdWorshippersAndVehicles';
 import { initCrowdPoses } from './crowdPoses';
 import { createSceneUpdateLoop } from './sceneUpdateLoop';
+import { buildKaabaInteriorGroup } from './kaabaInteriorBuilder';
 
 export {
   BARBER_CENTER_X,
@@ -59,6 +60,53 @@ export function buildMasjidHaramScene(
 
   const { update, dispose } = createSceneUpdateLoop(ctx);
 
+  let kaabaInteriorGroup: THREE.Group | null = null;
+  let isInteriorActive = false;
+  const savedChildVisibility = new Map<THREE.Object3D, boolean>();
+  const _interiorBgColor = new THREE.Color(0x05140d);
+
+  const setKaabaInteriorMode = (enabled: boolean, scene?: THREE.Scene) => {
+    if (enabled) {
+      if (!kaabaInteriorGroup) {
+        kaabaInteriorGroup = buildKaabaInteriorGroup(ctx);
+        ctx.root.add(kaabaInteriorGroup);
+      }
+      if (!isInteriorActive) {
+        savedChildVisibility.clear();
+        for (let i = 0; i < ctx.root.children.length; i++) {
+          const child = ctx.root.children[i];
+          if (child === kaabaInteriorGroup) continue;
+          savedChildVisibility.set(child, child.visible);
+          child.visible = false;
+        }
+        isInteriorActive = true;
+      }
+      kaabaInteriorGroup.visible = true;
+      if (scene) {
+        scene.fog = null;
+        scene.background = _interiorBgColor;
+      }
+    } else {
+      if (kaabaInteriorGroup) {
+        kaabaInteriorGroup.visible = false;
+      }
+      if (isInteriorActive) {
+        for (let i = 0; i < ctx.root.children.length; i++) {
+          const child = ctx.root.children[i];
+          if (child === kaabaInteriorGroup) continue;
+          if (savedChildVisibility.has(child)) {
+            child.visible = savedChildVisibility.get(child)!;
+          }
+        }
+        savedChildVisibility.clear();
+        isInteriorActive = false;
+      }
+      if (scene) {
+        ctx.lighting.applyLighting(ctx.lighting.currentPreset, scene);
+      }
+    }
+  };
+
   return {
     root: ctx.root,
     roofMeshes: ctx.roof.roofMeshes,
@@ -83,11 +131,13 @@ export function buildMasjidHaramScene(
     setTourHeroState: ctx.hero.setTourHeroState,
     getTourHeroPosition: ctx.hero.getTourHeroPosition,
     isWorldPointVisible: ctx.terrain.isWorldPointVisible,
+    raycastHaramStructure: ctx.terrain.raycastHaramStructure,
     resolveTourCameraOcclusion: ctx.terrain.resolveTourCameraOcclusion,
     resolveWalkCollision: ctx.terrain.resolveWalkCollision,
     setTourCrowdFilter: (tourOnly: boolean) => {
       ctx.crowd.tourCrowdOnly = tourOnly;
     },
+    setKaabaInteriorMode,
     update,
     dispose,
   };

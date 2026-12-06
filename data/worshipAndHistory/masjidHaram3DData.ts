@@ -1360,3 +1360,90 @@ export const UMRAH_3D_TOUR_STOPS: TourStop3D[] = [
   },
 ];
 
+export interface KaabaInteriorHotspot {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  position: [number, number, number];
+}
+
+export const KAABA_INTERIOR_HOTSPOTS: KaabaInteriorHotspot[] = [
+  {
+    id: 'interior-columns',
+    titleAr: 'الأعمدة الخشبية الثلاثة',
+    titleEn: 'The Three Teak Columns',
+    subtitleAr: 'حاملة سقف الكعبة المشرفة',
+    subtitleEn: 'Central structural columns of the Kaaba',
+    descriptionAr:
+      'ثلاثة أعمدة أسطوانية من خشب الساج البورمي تتوسط الكعبة على صف مستقيم، تزينها قواعد خشبية محفورة ومخددات سفلية وأطواق وتيجان مذهّبة، ويعود أصل وضعها إلى الصحابي عبد الله بن الزبير رضي الله عنهما وجُدِّدت في عهد الملك فهد.',
+    descriptionEn:
+      'Three monumental Burmese teakwood columns standing in a straight line down the center of the Kaaba on carved pedestals with fluted bases and gilded collars, originally placed by Abdullah ibn al-Zubayr (RA).',
+    position: [0, 3.25, 0],
+  },
+  {
+    id: 'interior-qandils',
+    titleAr: 'القناديل والبواخر المعلقة',
+    titleEn: 'Hanging Qandils & Historic Vessels',
+    subtitleAr: 'هدايا الملوك والسلاطين عبر العصور',
+    subtitleEn: 'Antique gold, silver & copper vessels',
+    descriptionAr:
+      'مجموعة من البواخر والأواني والقناديل الأثرية المصنوعة من النحاس والفضة والذهب المزخرفة بآيات قرآنية، معلقة على حامل معدني يمتد بين الأعمدة الثلاثة عبر العصور.',
+    descriptionEn:
+      'Antique copper, silver, and gold censers, ewers, and lanterns engraved with Quranic verses, suspended along the horizontal bar spanning the three teak columns.',
+    position: [0, 6.25, -1.65],
+  },
+  {
+    id: 'interior-chest',
+    titleAr: 'صندوق الطيب والبخور',
+    titleEn: 'Incense & Perfume Chest',
+    subtitleAr: 'خزانة العطور النادرة والأواني',
+    subtitleEn: 'Octagonal marble-topped fragrance chest',
+    descriptionAr:
+      'صندوق رخامي أبيض مثمّن الزوايا يعلوه رخام أخضر ومبخرة نحاسية وقوارير الطيب والبخور والعود والمسك التي تُطيَّب وتُبخَّر بها الكعبة المشرفة من الداخل.',
+    descriptionEn:
+      'The signature white chamfered chest with a dark-green marble top holding rare oud, musk, incense bowls, and perfume flasks used to fragrance the interior of the Sacred House.',
+    position: [0.55, 1.38, 1.62],
+  },
+  {
+    id: 'interior-prophet-prayer',
+    titleAr: 'موضع صلاة النبي ﷺ',
+    titleEn: 'Prophet’s ﷺ Prayer Spot',
+    subtitleAr: 'البلاطة الرخامية الخضراء مقابل الباب',
+    subtitleEn: 'Rounded green marble slab opposite the Door',
+    descriptionAr:
+      'بلاطة رخامية مميزة ذات طرف مقوّس ولون أخضر فاتح على أرضية الكعبة المقابلة للباب، تُشير إلى الموضع الذي صلى فيه النبي محمد ﷺ داخل البيت الحرام يوم فتح مكة.',
+    descriptionEn:
+      'A distinctive rounded pale-green marble floor slab opposite the Kaaba door along the western wall, marking the spot where Prophet Muhammad ﷺ prayed on the Conquest of Makkah.',
+    position: [-4.85, 0.45, -0.55],
+  },
+  {
+    id: 'interior-bab-tawbah',
+    titleAr: 'باب التوبة والأحجار المنقوشة',
+    titleEn: 'Bab al-Tawbah & Commemorative Stones',
+    subtitleAr: 'الركن الشامي — مدخل سطح الكعبة',
+    subtitleEn: 'Shami corner — Stairwell door & tablets',
+    descriptionAr:
+      'باب التوبة المذهّب بمزلاجه الأفقي وشمسيتيه في الركن الشامي يؤدي إلى سطح الكعبة المشرفة، وتجاوره على الجدران عشرة أحجار ولوحات رخامية منقوشة بأسماء الخلفاء والملوك الذين عمّروا الكعبة.',
+    descriptionEn:
+      'The gilded Bab al-Tawbah with its twin sunburst medallions and horizontal latch leading to the Kaaba roof, flanked across the walls by 10 carved tablets naming rulers who restored the Kaaba.',
+    position: [-2.72, 1.85, -6.1],
+  },
+  {
+    id: 'interior-kiswah',
+    titleAr: 'الكسوة الداخلية',
+    titleEn: 'Interior Emerald Silk Kiswah',
+    subtitleAr: 'الستارة الخضراء والسقف',
+    subtitleEn: 'Emerald chevron silk & calligraphy',
+    descriptionAr:
+      'كسوة من الحرير الأخضر المنقوش تغطي النصف العلوي من الجدران الأربعة والسقف، مطرزة بعبارات التوحيد والتسبيح: «لا إله إلا الله محمد رسول الله» و«يا حنّان يا منّان».',
+    descriptionEn:
+      'Woven emerald-green chevron silk drapery covering the upper walls and ceiling, embroidered with delicate bands and medallions bearing the Shahadah and praises of Allah.',
+    position: [-5.15, 6.4, 1.9],
+  },
+];
+
+

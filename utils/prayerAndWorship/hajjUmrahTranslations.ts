@@ -30,6 +30,10 @@ export const HAJJ_UMRAH_STRINGS: Record<string, { ar: string; en: string }> = {
     ar: 'المجسم ثلاثي الأبعاد للمسجد الحرام',
     en: '3D Masjid al-Haram'
   },
+  screenNabawi3DTitle: {
+    ar: 'المجسم ثلاثي الأبعاد للمسجد النبوي',
+    en: '3D Al-Masjid an-Nabawi'
+  },
   screenUmrahTour3DTitle: {
     ar: 'جولة مجسمة للعمرة',
     en: '3D Umrah Tour'
@@ -99,6 +103,10 @@ export const HAJJ_UMRAH_STRINGS: Record<string, { ar: string; en: string }> = {
   cardHaram3D: {
     ar: 'مجسم الحرم المكي',
     en: 'Masjid al-Haram Model'
+  },
+  cardNabawi3D: {
+    ar: 'مجسم المسجد النبوى',
+    en: 'Masjid an-Nabawi Model'
   },
   cardUmrahTour3D: {
     ar: 'جولة مجسمة للعمرة',

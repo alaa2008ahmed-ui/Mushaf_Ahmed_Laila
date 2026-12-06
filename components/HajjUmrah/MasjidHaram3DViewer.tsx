@@ -3,12 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  Compass,
   DoorOpen,
   Eye,
-  EyeOff,
   Footprints,
-  MapPin,
   Moon,
   RotateCcw,
   Sun,
@@ -19,12 +16,8 @@ import {
   ChevronUp,
   Navigation,
   X,
-  ArrowRight,
-  ArrowLeft,
   Play,
   Pause,
-  Route,
-  Settings,
   SkipForward,
   Home,
   Gauge,
@@ -39,6 +32,8 @@ import {
   HaramGateDirection,
   HaramGateInfo,
   HaramLandmarkInfo,
+  KAABA_INTERIOR_HOTSPOTS,
+  KaabaInteriorHotspot,
   TOUR_EXTERIOR_ORIGINS,
   TourExteriorLandmarkOrigin,
   UMRAH_3D_TOUR_STOPS,
@@ -121,6 +116,20 @@ const _tourCamTarget = new THREE.Vector3();
 const _camOffsetVec = new THREE.Vector3();
 const _visTestVec = new THREE.Vector3();
 const _heroFocusVec = new THREE.Vector3();
+const _pinchRaycaster = new THREE.Raycaster();
+const _pinchNdc = new THREE.Vector2();
+const _pinchHitTmp = new THREE.Vector3();
+const _pinchTargetAnchor = new THREE.Vector3();
+const _pinchToTargetTmp = new THREE.Vector3();
+const _camForwardVec = new THREE.Vector3();
+const _pushDirVec = new THREE.Vector3();
+const _prevCamPos = new THREE.Vector3();
+const _camMoveVec = new THREE.Vector3();
+const _pushDeltaVec = new THREE.Vector3();
+const KAABA_INTERIOR_CAM_POS = new THREE.Vector3(3.15, 1.75, 2.45);
+const KAABA_INTERIOR_MIN_FOV = 35;
+const KAABA_INTERIOR_MAX_FOV = 75;
+const KAABA_INTERIOR_DEFAULT_FOV = 64;
 
 const EXTERIOR_TOUR_LANDMARK_SET = new Set(TOUR_EXTERIOR_ORIGINS.map((o) => o.landmarkId));
 const EXPLORE_LANDMARK_SET = new Set([
@@ -132,16 +141,6 @@ const EXPLORE_LANDMARK_SET = new Set([
   'safa-marwah',
   'safa-mount',
   'marwah-mount',
-  'clock-tower',
-  'jabal-omar',
-  'al-safwah',
-  'shamiyah-towers',
-  'makkah-hilton',
-  'ghazzah-towers',
-  'dar-al-tawhid',
-  'ibrahim-khalil-hotels',
-  'safa-palace',
-  'eastern-tunnels-plazas',
 ]);
 const TOUR_RITUAL_LANDMARK_SETS: Record<string, Set<string>> = {
   'gate-entry': new Set(['kaaba']),
@@ -440,11 +439,15 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
   );
   const [qualityMenuOpen, setQualityMenuOpen] = useState<boolean>(false);
   const qualityMenuRef = useRef<HTMLDivElement | null>(null);
+  const [insideKaaba, setInsideKaaba] = useState<boolean>(false);
+  const [selectedInteriorHotspot, setSelectedInteriorHotspot] =
+    useState<KaabaInteriorHotspot | null>(null);
 
   // Mutable refs for 60fps Three.js loop without tearing down WebGL
   const modeRef = useRef<ViewerMode>(mode);
   const lightingRef = useRef<LightingPreset>(lighting);
   const dockTabRef = useRef<DockTab>(dockTab);
+  const dockExpandedRef = useRef<boolean>(dockExpanded);
   const showLabelsRef = useRef<boolean>(showLabels);
   const roofCutawayRef = useRef<number>(roofCutaway);
   const selectedGateRef = useRef<HaramGateInfo | null>(selectedGate);
@@ -484,6 +487,47 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
   const onCloseRef = useRef<(() => void) | undefined>(onClose);
   const triggerSafeCloseRef = useRef<(fromPointerUp?: boolean) => void>(() => {});
   const closingGuardTimerRef = useRef<number | null>(null);
+  const insideKaabaRef = useRef<boolean>(false);
+  const kaabaFadeRef = useRef<{
+    active: boolean;
+    mode: 'enter' | 'exit';
+    elapsed: number;
+    swapped: boolean;
+  }>({
+    active: false,
+    mode: 'enter',
+    elapsed: 0,
+    swapped: false,
+  });
+  const interiorCamStateRef = useRef<{
+    yaw: number;
+    pitch: number;
+    targetYaw: number;
+    targetPitch: number;
+    fov: number;
+    targetFov: number;
+    looking: boolean;
+    lookPointerId: number | null;
+    lastX: number;
+    lastY: number;
+    savedCamPos: THREE.Vector3;
+    savedTarget: THREE.Vector3;
+    savedMode: ViewerMode;
+  }>({
+    yaw: 0,
+    pitch: 0,
+    targetYaw: 0,
+    targetPitch: 0,
+    fov: KAABA_INTERIOR_DEFAULT_FOV,
+    targetFov: KAABA_INTERIOR_DEFAULT_FOV,
+    looking: false,
+    lookPointerId: null,
+    lastX: 0,
+    lastY: 0,
+    savedCamPos: new THREE.Vector3(21, 14, 22),
+    savedTarget: new THREE.Vector3(0, 3.8, 0),
+    savedMode: 'orbit',
+  });
 
   // Camera smooth transition state (exponentially damped, cancelled on user touch)
   const camAnimRef = useRef<{
@@ -577,6 +621,9 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     triggerSafeCloseRef.current = triggerSafeClose;
     const unregisterBack = onClose
       ? registerBackInterceptor(() => {
+          if (insideKaabaRef.current || kaabaFadeRef.current.active) {
+            return true;
+          }
           triggerSafeClose(false);
           return true;
         })
@@ -584,6 +631,9 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && onClose) {
+        if (insideKaabaRef.current || kaabaFadeRef.current.active) {
+          return;
+        }
         triggerSafeClose(false);
       }
     };
@@ -634,6 +684,10 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
   useEffect(() => {
     dockTabRef.current = dockTab;
   }, [dockTab]);
+
+  useEffect(() => {
+    dockExpandedRef.current = dockExpanded;
+  }, [dockExpanded]);
 
   useEffect(() => {
     activeTourIdxRef.current = activeTourIdx;
@@ -688,7 +742,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
 
   useEffect(() => {
     lightingRef.current = lighting;
-    if (sceneHandlesRef.current && threeSceneRef.current) {
+    if (sceneHandlesRef.current && threeSceneRef.current && !insideKaabaRef.current) {
       sceneHandlesRef.current.applyLighting(lighting, threeSceneRef.current);
     }
   }, [lighting]);
@@ -938,6 +992,30 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     }
   }, [selectedLandmark, flyToView]);
 
+  const handleEnterKaabaInterior = useCallback(() => {
+    if (tourOnly || insideKaabaRef.current || kaabaFadeRef.current.active) return;
+    stopGateRouteTour(false);
+    camAnimRef.current.active = false;
+    kaabaFadeRef.current = {
+      active: true,
+      mode: 'enter',
+      elapsed: 0,
+      swapped: false,
+    };
+    bumpActivityRef.current?.();
+  }, [tourOnly, stopGateRouteTour]);
+
+  const handleExitKaabaInterior = useCallback(() => {
+    if (!insideKaabaRef.current || kaabaFadeRef.current.active) return;
+    kaabaFadeRef.current = {
+      active: true,
+      mode: 'exit',
+      elapsed: 0,
+      swapped: false,
+    };
+    bumpActivityRef.current?.();
+  }, []);
+
   const handleTourStop = useCallback(
     (idx: number, autoPlay = true) => {
       const clamped = Math.max(0, Math.min(UMRAH_3D_TOUR_STOPS.length - 1, idx));
@@ -1074,7 +1152,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       };
       scene.environment = qualityCtrl.state.enableEnvMap ? ensureEnvRT().texture : null;
 
-      const camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 1400);
+      const camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 1900);
       const startLm =
         HARAM_LANDMARKS.find((l) =>
           initialFocus === 'kaaba'
@@ -1095,18 +1173,30 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       }
       cameraRef.current = camera;
 
+      const ORBIT_MIN_DISTANCE = 3;
+      const ORBIT_MAX_DISTANCE = 280;
+      const ORBIT_ZOOM_SPEED = 1.2;
+      const ORBIT_DAMPING_FACTOR = 0.08;
+      const CAM_WALL_CLEARANCE = 2.5;
+      const CAM_MIN_FLOOR_Y = 1.8;
+      const TARGET_MIN_Y = 1.5;
+      const TARGET_MAX_Y = 45;
+
       const controls = new OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = !isSoftwareGl;
-      controls.dampingFactor = 0.06;
+      controls.enableDamping = true;
+      controls.dampingFactor = ORBIT_DAMPING_FACTOR;
+      controls.zoomSpeed = ORBIT_ZOOM_SPEED;
       controls.screenSpacePanning = false;
-      controls.minDistance = 4.5;
-      controls.maxDistance = 380;
-      controls.maxPolarAngle = Math.PI / 2 - 0.035;
+      controls.minDistance = ORBIT_MIN_DISTANCE;
+      controls.maxDistance = ORBIT_MAX_DISTANCE;
+      controls.maxPolarAngle = Math.PI * 0.72;
       if (tourOnly || initialFocus === 'tour') {
         controls.target.set(0, 12, 0);
       } else {
         controls.target.set(...startLm.targetOffset);
       }
+      controls.target.y = THREE.MathUtils.clamp(controls.target.y, TARGET_MIN_Y, TARGET_MAX_Y);
+      camera.position.y = Math.max(camera.position.y, CAM_MIN_FLOOR_Y);
       controls.enabled = modeRef.current === 'orbit';
       controlsRef.current = controls;
 
@@ -1181,6 +1271,49 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       raycaster.layers.set(1);
     const pointerNdc = new THREE.Vector2();
     const activePointers = new Set<number>();
+    const activePointerCoords = new Map<number, { x: number; y: number }>();
+    let pinchPrevDist = 0;
+    let pinchFocusActive = false;
+    let pinchTargetSteerPulse = 0;
+    let zoomInPushPulse = 0;
+    let isZoomingInInput = false;
+    let isZoomingOutInput = false;
+
+    const raycastPinchPointToTarget = (clientX: number, clientY: number): boolean => {
+      if (modeRef.current !== 'orbit') return false;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+      _pinchNdc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      _pinchRaycaster.layers.set(0);
+      _pinchRaycaster.setFromCamera(_pinchNdc, camera);
+      const hitDist = handles.raycastHaramStructure(
+        _pinchRaycaster.ray.origin,
+        _pinchRaycaster.ray.direction,
+        0.5,
+        650,
+        _pinchHitTmp
+      );
+      if (hitDist < Infinity) {
+        _pinchTargetAnchor.copy(_pinchHitTmp);
+        _pinchTargetAnchor.y = THREE.MathUtils.clamp(_pinchTargetAnchor.y, TARGET_MIN_Y, TARGET_MAX_Y);
+        return true;
+      }
+      if (_pinchRaycaster.ray.direction.y < -0.02) {
+        const planeT = (0.15 - _pinchRaycaster.ray.origin.y) / _pinchRaycaster.ray.direction.y;
+        if (planeT > 0.5 && planeT <= 650) {
+          _pinchTargetAnchor
+            .copy(_pinchRaycaster.ray.origin)
+            .addScaledVector(_pinchRaycaster.ray.direction, planeT);
+          _pinchTargetAnchor.y = THREE.MathUtils.clamp(_pinchTargetAnchor.y, TARGET_MIN_Y, TARGET_MAX_Y);
+          return true;
+        }
+      }
+      return false;
+    };
+
     let pointerDownXY = {
       x: 0,
       y: 0,
@@ -1194,11 +1327,51 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     const onPointerDown = (e: PointerEvent) => {
       markActive();
       activePointers.add(e.pointerId);
+      activePointerCoords.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (insideKaabaRef.current) {
+        const ics = interiorCamStateRef.current;
+        if (activePointerCoords.size === 1) {
+          ics.looking = true;
+          ics.lookPointerId = e.pointerId;
+          ics.lastX = e.clientX;
+          ics.lastY = e.clientY;
+        } else if (activePointerCoords.size === 2) {
+          ics.looking = false;
+          ics.lookPointerId = null;
+          const pts = Array.from(activePointerCoords.values());
+          pinchPrevDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        }
+        pointerDownXY = {
+          x: e.clientX,
+          y: e.clientY,
+          time: performance.now(),
+          onCanvas: true,
+          pointerId: e.pointerId,
+          hadMultiTouch: activePointers.size > 1,
+          wasDetached: false,
+        };
+        return;
+      }
+
       if (activePointers.size > 1) {
         pointerDownXY.hadMultiTouch = true;
         tourCamDetachedRef.current = true;
         tourFollowCamRef.current = false;
         tourFollowTrackRef.current.active = false;
+        if (activePointerCoords.size === 2 && modeRef.current === 'orbit') {
+          const pts = Array.from(activePointerCoords.values());
+          const p0 = pts[0];
+          const p1 = pts[1];
+          pinchPrevDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          pinchTargetSteerPulse = 0;
+          zoomInPushPulse = 0;
+          isZoomingInInput = false;
+          isZoomingOutInput = false;
+          const midX = (p0.x + p1.x) * 0.5;
+          const midY = (p0.y + p1.y) * 0.5;
+          pinchFocusActive = raycastPinchPointToTarget(midX, midY);
+        }
         return;
       }
       pointerDownXY = {
@@ -1220,8 +1393,72 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (activePointers.size > 0 || walkStateRef.current.looking) {
+      if (activePointers.size > 0 || walkStateRef.current.looking || interiorCamStateRef.current.looking) {
         markActive();
+      }
+      if (activePointerCoords.has(e.pointerId)) {
+        activePointerCoords.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (insideKaabaRef.current) {
+        const ics = interiorCamStateRef.current;
+        if (activePointerCoords.size === 2) {
+          const pts = Array.from(activePointerCoords.values());
+          const curDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (pinchPrevDist > 0) {
+            const deltaDist = curDist - pinchPrevDist;
+            ics.targetFov = THREE.MathUtils.clamp(
+              ics.targetFov - deltaDist * 0.14,
+              KAABA_INTERIOR_MIN_FOV,
+              KAABA_INTERIOR_MAX_FOV
+            );
+          }
+          pinchPrevDist = curDist;
+        } else if (
+          activePointerCoords.size === 1 &&
+          ics.looking &&
+          ics.lookPointerId === e.pointerId
+        ) {
+          const dx = e.clientX - ics.lastX;
+          const dy = e.clientY - ics.lastY;
+          ics.lastX = e.clientX;
+          ics.lastY = e.clientY;
+          ics.targetYaw -= dx * 0.0048;
+          ics.targetPitch = THREE.MathUtils.clamp(
+            ics.targetPitch - dy * 0.0042,
+            -1.42,
+            1.42
+          );
+        }
+        return;
+      }
+
+      if (activePointerCoords.size === 2 && modeRef.current === 'orbit') {
+        const pts = Array.from(activePointerCoords.values());
+        const p0 = pts[0];
+        const p1 = pts[1];
+        const curDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        if (pinchPrevDist > 0) {
+          const deltaDist = curDist - pinchPrevDist;
+          const normScale = Math.max(
+            110,
+            Math.min(container.clientWidth || 360, container.clientHeight || 640) * 0.28
+          );
+          if (deltaDist > 0.35) {
+            const gain = deltaDist / normScale;
+            pinchTargetSteerPulse = Math.min(1.5, pinchTargetSteerPulse + gain);
+            zoomInPushPulse = Math.min(1.5, zoomInPushPulse + gain);
+            isZoomingInInput = true;
+            isZoomingOutInput = false;
+          } else if (deltaDist < -0.5) {
+            pinchTargetSteerPulse = 0;
+            zoomInPushPulse = 0;
+            pinchFocusActive = false;
+            isZoomingInInput = false;
+            isZoomingOutInput = true;
+          }
+        }
+        pinchPrevDist = curDist;
       }
       if (pointerDownXY.onCanvas && e.pointerId === pointerDownXY.pointerId) {
         if (Math.hypot(e.clientX - pointerDownXY.x, e.clientY - pointerDownXY.y) >= 10) {
@@ -1249,6 +1486,17 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
 
     const onPointerCancel = (e: PointerEvent) => {
       activePointers.delete(e.pointerId);
+      activePointerCoords.delete(e.pointerId);
+      if (interiorCamStateRef.current.lookPointerId === e.pointerId) {
+        interiorCamStateRef.current.looking = false;
+        interiorCamStateRef.current.lookPointerId = null;
+      }
+      if (activePointerCoords.size < 2) {
+        pinchPrevDist = 0;
+        pinchFocusActive = false;
+        isZoomingInInput = false;
+        isZoomingOutInput = false;
+      }
       if (walkStateRef.current.lookPointerId === e.pointerId) {
         walkStateRef.current.looking = false;
         walkStateRef.current.lookPointerId = null;
@@ -1258,15 +1506,53 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       }
     };
 
-    const onWheel = () => {
+    const onWheel = (e: WheelEvent) => {
       markActive();
+      if (insideKaabaRef.current) {
+        const ics = interiorCamStateRef.current;
+        ics.targetFov = THREE.MathUtils.clamp(
+          ics.targetFov + e.deltaY * 0.035,
+          KAABA_INTERIOR_MIN_FOV,
+          KAABA_INTERIOR_MAX_FOV
+        );
+        return;
+      }
       tourCamDetachedRef.current = true;
       tourFollowCamRef.current = false;
       tourFollowTrackRef.current.active = false;
+      if (modeRef.current === 'orbit') {
+        if (e.deltaY < 0) {
+          if (!pinchFocusActive) {
+            pinchFocusActive = raycastPinchPointToTarget(e.clientX, e.clientY);
+          }
+          const wheelGain = Math.min(0.45, Math.abs(e.deltaY) / 360);
+          pinchTargetSteerPulse = Math.min(1.2, pinchTargetSteerPulse + wheelGain);
+          zoomInPushPulse = Math.min(1.2, zoomInPushPulse + wheelGain);
+          isZoomingInInput = true;
+          isZoomingOutInput = false;
+        } else if (e.deltaY > 0) {
+          pinchTargetSteerPulse = 0;
+          zoomInPushPulse = 0;
+          pinchFocusActive = false;
+          isZoomingInInput = false;
+          isZoomingOutInput = true;
+        }
+      }
     };
 
     const onPointerUp = (e: PointerEvent) => {
       activePointers.delete(e.pointerId);
+      activePointerCoords.delete(e.pointerId);
+      if (interiorCamStateRef.current.lookPointerId === e.pointerId) {
+        interiorCamStateRef.current.looking = false;
+        interiorCamStateRef.current.lookPointerId = null;
+      }
+      if (activePointerCoords.size < 2) {
+        pinchPrevDist = 0;
+        pinchFocusActive = false;
+        isZoomingInInput = false;
+        isZoomingOutInput = false;
+      }
       if (walkStateRef.current.lookPointerId === e.pointerId) {
         walkStateRef.current.looking = false;
         walkStateRef.current.lookPointerId = null;
@@ -1274,6 +1560,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       if (!pointerDownXY.onCanvas || e.pointerId !== pointerDownXY.pointerId) return;
       pointerDownXY.onCanvas = false;
       if (pointerDownXY.hadMultiTouch) return;
+      if (insideKaabaRef.current) return;
 
       const dist = Math.hypot(e.clientX - pointerDownXY.x, e.clientY - pointerDownXY.y);
       const dt = performance.now() - pointerDownXY.time;
@@ -1357,6 +1644,12 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         return;
       }
 
+      if (!dockExpandedRef.current) {
+        dockExpandedRef.current = true;
+        setDockExpanded(true);
+        return;
+      }
+
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1367,8 +1660,12 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         const gate = HARAM_GATES.find((g) => g.id === gateId);
         if (gate) {
           handleSelectGate(gate, false);
+          return;
         }
       }
+
+      dockExpandedRef.current = false;
+      setDockExpanded(false);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1450,7 +1747,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
 
       const isTourTab = dockTabRef.current === 'tour';
 
-      if (!showLabelsRef.current && !isTourTab) {
+      if (!insideKaabaRef.current && !showLabelsRef.current && !isTourTab) {
         if (lastPinsKeyRef.current !== '') {
           lastPinsKeyRef.current = '';
           setPins([]);
@@ -1461,7 +1758,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
 
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      const pinContextKey = `${dockTabRef.current}|${tourPhaseRef.current}|${activeTourIdxRef.current}|${selectedTourOriginRef.current?.landmarkId || ''}|${selectedGateRef.current?.id || ''}|${gateRouteOriginRef.current?.landmarkId || ''}|${showLabelsRef.current ? 1 : 0}|${w}x${h}`;
+      const pinContextKey = `${insideKaabaRef.current ? 1 : 0}|${camera.fov.toFixed(1)}|${dockTabRef.current}|${tourPhaseRef.current}|${activeTourIdxRef.current}|${selectedTourOriginRef.current?.landmarkId || ''}|${selectedGateRef.current?.id || ''}|${gateRouteOriginRef.current?.landmarkId || ''}|${showLabelsRef.current ? 1 : 0}|${w}x${h}`;
       const camStatic =
         pinContextKey === lastPinContextKey &&
         Math.abs(camera.position.x - lastPinCamX) < 0.06 &&
@@ -1483,6 +1780,30 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       lastPinQw = camera.quaternion.w;
 
       const nextPins: ProjectedPin[] = [];
+
+      if (insideKaabaRef.current) {
+        for (let i = 0; i < KAABA_INTERIOR_HOTSPOTS.length; i++) {
+          const hs = KAABA_INTERIOR_HOTSPOTS[i];
+          _projVec.set(hs.position[0], hs.position[1], hs.position[2]);
+          const dist = camera.position.distanceTo(_projVec);
+          _projVec.project(camera);
+          if (_projVec.z > 1 || _projVec.z < -1) continue;
+          const sx = ((_projVec.x + 1) / 2) * w;
+          const sy = ((-_projVec.y + 1) / 2) * h;
+          if (sx < 28 || sx > w - 28 || sy < 68 || sy > h - 68) continue;
+          nextPins.push({
+            id: hs.id,
+            label: isEn ? hs.titleEn : hs.titleAr,
+            x: sx,
+            y: sy,
+            visible: true,
+            kind: 'landmark',
+            distance: dist,
+          });
+        }
+        commitPins(nextPins);
+        return;
+      }
 
       const isLandmarkActuallyVisible = (lm: HaramLandmarkInfo) => {
         if (EXTERIOR_TOUR_LANDMARK_SET.has(lm.id)) {
@@ -1559,28 +1880,6 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       // Strict label filtering during Umrah Tour: hide all unrelated & occluded landmarks & gates
       if (isTourTab) {
         if (tourPhaseRef.current === 'choose-landmark') {
-          for (let i = 0; i < HARAM_LANDMARKS.length; i++) {
-            const lm = HARAM_LANDMARKS[i];
-            if (!EXTERIOR_TOUR_LANDMARK_SET.has(lm.id)) continue;
-            _projVec.set(lm.position[0], lm.position[1] + getLandmarkPinYOffset(lm), lm.position[2]);
-            const dist = camera.position.distanceTo(_projVec);
-            if (dist > 650) continue;
-            if (!isLandmarkActuallyVisible(lm)) continue;
-            _projVec.project(camera);
-            if (_projVec.z > 1 || _projVec.z < -1) continue;
-            const sx = ((_projVec.x + 1) / 2) * w;
-            const sy = ((-_projVec.y + 1) / 2) * h;
-            if (sx < 20 || sx > w - 20 || sy < 48 || sy > h - 135) continue;
-            nextPins.push({
-              id: lm.id,
-              label: isEn ? lm.nameEn : lm.nameAr,
-              x: sx,
-              y: sy,
-              visible: true,
-              kind: 'landmark',
-              distance: dist,
-            });
-          }
           commitPins(nextPins);
           return;
         }
@@ -1593,10 +1892,10 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         for (let i = 0; i < HARAM_LANDMARKS.length; i++) {
           const lm = HARAM_LANDMARKS[i];
           if (isArrival ? lm.id !== origin.landmarkId : !allowedSet || !allowedSet.has(lm.id)) continue;
-          const isExteriorTower = EXTERIOR_TOUR_LANDMARK_SET.has(lm.id);
+          if (EXTERIOR_TOUR_LANDMARK_SET.has(lm.id)) continue;
           _projVec.set(lm.position[0], lm.position[1] + getLandmarkPinYOffset(lm), lm.position[2]);
           const dist = camera.position.distanceTo(_projVec);
-          if (dist > (isExteriorTower ? 600 : 320)) continue;
+          if (dist > 320) continue;
           if (!isLandmarkActuallyVisible(lm)) continue;
           _projVec.project(camera);
           if (_projVec.z > 1 || _projVec.z < -1) continue;
@@ -1618,31 +1917,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         return;
       }
 
-      // Active Gate-Route Tour (Gates tab): show only the starting exterior landmark pin when visible
+      // Active Gate-Route Tour (Gates tab): wait without phantom exterior tower pin
       if (dockTabRef.current === 'gates' && gateRouteOriginRef.current && selectedGateRef.current) {
-        const startLm = HARAM_LANDMARKS.find(
-          (lm) => lm.id === gateRouteOriginRef.current?.landmarkId
-        );
-        if (startLm && isLandmarkActuallyVisible(startLm)) {
-          _projVec.set(startLm.position[0], startLm.position[1] + 18, startLm.position[2]);
-          const dist = camera.position.distanceTo(_projVec);
-          _projVec.project(camera);
-          if (_projVec.z <= 1 && _projVec.z >= -1) {
-            const sx = ((_projVec.x + 1) / 2) * w;
-            const sy = ((-_projVec.y + 1) / 2) * h;
-            if (sx >= 20 && sx <= w - 20 && sy >= 14 && sy <= h - 90) {
-              nextPins.push({
-                id: startLm.id,
-                label: isEn ? startLm.nameEn : startLm.nameAr,
-                x: sx,
-                y: sy,
-                visible: true,
-                kind: 'landmark',
-                distance: dist,
-              });
-            }
-          }
-        }
         commitPins(nextPins);
         return;
       }
@@ -1763,8 +2039,17 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
               wsCheck.keys['ArrowLeft'] ||
               wsCheck.keys['ArrowRight']
           ));
+      const icsCheck = interiorCamStateRef.current;
+      const isInteriorSettling =
+        insideKaabaRef.current &&
+        (icsCheck.looking ||
+          Math.abs(icsCheck.targetYaw - icsCheck.yaw) > 0.0008 ||
+          Math.abs(icsCheck.targetPitch - icsCheck.pitch) > 0.0008 ||
+          Math.abs(icsCheck.targetFov - icsCheck.fov) > 0.01);
       const isIdlePaused =
         !isSoftwareGl &&
+        !kaabaFadeRef.current.active &&
+        !isInteriorSettling &&
         !isTourPlayingNow &&
         !isGatePlayingNow &&
         !camAnimRef.current.active &&
@@ -3314,7 +3599,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
           showTahallulCardRef.current = false;
           setShowTahallulCard(false);
         }
-        if (fadeOverlayRef.current) {
+        if (fadeOverlayRef.current && !kaabaFadeRef.current.active) {
           fadeOverlayRef.current.style.opacity = '0';
           fadeOverlayRef.current.style.display = 'none';
         }
@@ -3323,6 +3608,102 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         tourFollowTrackRef.current.active = false;
         hasLockedHeroPivot = false;
         handles.setRitualOverlay('none', 0, 0);
+      }
+
+      // Smooth Fade-to-Black Transition when Entering / Exiting Kaaba Interior
+      if (kaabaFadeRef.current.active) {
+        const kf = kaabaFadeRef.current;
+        kf.elapsed += delta;
+        const FADE_IN_END = 0.24;
+        const HOLD_END = 0.30;
+        const FADE_OUT_END = 0.56;
+
+        if (kf.elapsed >= FADE_IN_END && !kf.swapped) {
+          kf.swapped = true;
+          const ics = interiorCamStateRef.current;
+          if (kf.mode === 'enter') {
+            ics.savedCamPos.copy(camera.position);
+            ics.savedTarget.copy(controls.target);
+            ics.savedMode = modeRef.current;
+            controls.enabled = false;
+            camAnimRef.current.active = false;
+
+            handles.setKaabaInteriorMode(true, scene);
+
+            camera.position.copy(KAABA_INTERIOR_CAM_POS);
+            const lookDx = -0.65 - KAABA_INTERIOR_CAM_POS.x;
+            const lookDy = 2.65 - KAABA_INTERIOR_CAM_POS.y;
+            const lookDz = -1.15 - KAABA_INTERIOR_CAM_POS.z;
+            const initYaw = Math.atan2(-lookDx, -lookDz);
+            const initPitch = Math.atan2(lookDy, Math.hypot(lookDx, lookDz));
+            ics.yaw = initYaw;
+            ics.targetYaw = initYaw;
+            ics.pitch = initPitch;
+            ics.targetPitch = initPitch;
+            ics.fov = KAABA_INTERIOR_DEFAULT_FOV;
+            ics.targetFov = KAABA_INTERIOR_DEFAULT_FOV;
+            ics.looking = false;
+            ics.lookPointerId = null;
+
+            camera.rotation.order = 'YXZ';
+            camera.rotation.set(ics.pitch, ics.yaw, 0, 'YXZ');
+            camera.fov = KAABA_INTERIOR_DEFAULT_FOV;
+            camera.updateProjectionMatrix();
+
+            insideKaabaRef.current = true;
+            setInsideKaaba(true);
+            setSelectedInteriorHotspot(null);
+            setSelectedGate(null);
+            setSelectedLandmark(null);
+            lastPinContextKey = '';
+          } else {
+            handles.setKaabaInteriorMode(false, scene);
+            camera.rotation.order = 'XYZ';
+            camera.fov = 54;
+            camera.updateProjectionMatrix();
+
+            if (Math.hypot(ics.savedCamPos.x, ics.savedCamPos.z) < 6.5) {
+              camera.position.set(21, 14, 22);
+              controls.target.set(0, 3.8, 0);
+            } else {
+              camera.position.copy(ics.savedCamPos);
+              controls.target.copy(ics.savedTarget);
+            }
+            if (modeRef.current !== 'orbit') {
+              modeRef.current = 'orbit';
+              setMode('orbit');
+            }
+            controls.enabled = true;
+            controls.update();
+
+            insideKaabaRef.current = false;
+            setInsideKaaba(false);
+            setSelectedInteriorHotspot(null);
+            setSelectedLandmark(null);
+            setSelectedGate(null);
+            lastPinContextKey = '';
+          }
+        }
+
+        const fadeAlpha =
+          kf.elapsed < FADE_IN_END
+            ? THREE.MathUtils.smoothstep(kf.elapsed, 0, FADE_IN_END)
+            : kf.elapsed <= HOLD_END
+              ? 1
+              : 1 - THREE.MathUtils.smoothstep(kf.elapsed, HOLD_END, FADE_OUT_END);
+
+        if (fadeOverlayRef.current) {
+          fadeOverlayRef.current.style.opacity = THREE.MathUtils.clamp(fadeAlpha, 0, 1).toFixed(3);
+          fadeOverlayRef.current.style.display = fadeAlpha > 0.005 ? 'block' : 'none';
+        }
+
+        if (kf.elapsed >= FADE_OUT_END) {
+          kf.active = false;
+          if (fadeOverlayRef.current) {
+            fadeOverlayRef.current.style.opacity = '0';
+            fadeOverlayRef.current.style.display = 'none';
+          }
+        }
       }
 
       // Smooth damped camera preset transitions
@@ -3344,20 +3725,187 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         }
       }
 
-      if (modeRef.current === 'orbit') {
+      if (insideKaabaRef.current) {
+        controls.enabled = false;
+        camera.position.copy(KAABA_INTERIOR_CAM_POS);
+        const ics = interiorCamStateRef.current;
+        ics.yaw = THREE.MathUtils.damp(ics.yaw, ics.targetYaw, 14, delta);
+        ics.pitch = THREE.MathUtils.clamp(
+          THREE.MathUtils.damp(ics.pitch, ics.targetPitch, 14, delta),
+          -1.42,
+          1.42
+        );
+        camera.rotation.set(ics.pitch, ics.yaw, 0, 'YXZ');
+        const prevFov = camera.fov;
+        ics.fov = THREE.MathUtils.clamp(
+          THREE.MathUtils.damp(ics.fov, ics.targetFov, 12, delta),
+          KAABA_INTERIOR_MIN_FOV,
+          KAABA_INTERIOR_MAX_FOV
+        );
+        if (Math.abs(ics.fov - prevFov) > 0.005) {
+          camera.fov = ics.fov;
+          camera.updateProjectionMatrix();
+        }
+      } else if (modeRef.current === 'orbit') {
         const isActiveUmrahTour = isTourTab && tourPhaseRef.current === 'active';
         const isAutoTourFollow =
           isActiveUmrahTour &&
           tourFollowCamRef.current &&
           !camAnimRef.current.active;
         controls.enablePan = !isActiveUmrahTour;
-        controls.minDistance = isActiveUmrahTour ? 2.6 : 4.5;
+        controls.minDistance = isActiveUmrahTour ? 2.6 : ORBIT_MIN_DISTANCE;
+        controls.maxDistance = ORBIT_MAX_DISTANCE;
+        controls.zoomSpeed = ORBIT_ZOOM_SPEED;
+        controls.dampingFactor = ORBIT_DAMPING_FACTOR;
+        controls.maxPolarAngle = isActiveUmrahTour ? Math.PI / 2 - 0.035 : Math.PI * 0.72;
         controls.touches = {
           ONE: THREE.TOUCH.ROTATE,
           TWO: THREE.TOUCH.DOLLY_PAN,
         };
-        controls.enableDamping = !isSoftwareGl && !isAutoTourFollow;
+        controls.enableDamping = !isAutoTourFollow;
+
+        const allowFreeExploreZoom = !isActiveUmrahTour && !camAnimRef.current.active;
+
+        if (allowFreeExploreZoom) {
+          camera.getWorldDirection(_camForwardVec).normalize();
+
+          // Gradually steer controls.target toward pinch raycast anchor while zooming in
+          if (pinchFocusActive && pinchTargetSteerPulse > 0.0005 && !isZoomingOutInput) {
+            _pinchToTargetTmp.subVectors(_pinchTargetAnchor, camera.position);
+            if (_camForwardVec.dot(_pinchToTargetTmp) > 0.5) {
+              const steerAlpha = THREE.MathUtils.clamp(pinchTargetSteerPulse * 0.42, 0.02, 0.16);
+              controls.target.lerp(_pinchTargetAnchor, steerAlpha);
+            } else {
+              pinchFocusActive = false;
+            }
+          }
+
+          // When approaching minDistance (3m) with continued zoom-in, push target & camera forward
+          const distToTarget = camera.position.distanceTo(controls.target);
+          if (
+            distToTarget <= ORBIT_MIN_DISTANCE + 0.35 &&
+            zoomInPushPulse > 0.0005 &&
+            !isZoomingOutInput
+          ) {
+            const desiredPush = Math.min(3.0, zoomInPushPulse * 12.0);
+            _pushDirVec.copy(_camForwardVec);
+            if (camera.position.y <= CAM_MIN_FLOOR_Y + 0.05 && _pushDirVec.y < 0) {
+              _pushDirVec.y = 0;
+              if (_pushDirVec.lengthSq() > 0.04) {
+                _pushDirVec.normalize();
+              } else {
+                _pushDirVec.set(0, 0, 0);
+              }
+            }
+
+            if (_pushDirVec.lengthSq() > 0.5) {
+              const frontHitDist = handles.raycastHaramStructure(
+                camera.position,
+                _pushDirVec,
+                0.05,
+                CAM_WALL_CLEARANCE + desiredPush + 0.5
+              );
+              const maxSafeAdvance =
+                frontHitDist < Infinity
+                  ? Math.max(0, frontHitDist - CAM_WALL_CLEARANCE)
+                  : desiredPush;
+              const allowedPush = Math.min(desiredPush, maxSafeAdvance);
+
+              if (allowedPush > 0.0005) {
+                _pushDeltaVec.copy(_pushDirVec).multiplyScalar(allowedPush);
+                controls.target.add(_pushDeltaVec);
+                camera.position.add(_pushDeltaVec);
+              } else {
+                zoomInPushPulse = 0;
+                pinchTargetSteerPulse = 0;
+              }
+            }
+          }
+
+          controls.target.y = THREE.MathUtils.clamp(controls.target.y, TARGET_MIN_Y, TARGET_MAX_Y);
+        }
+
+        _prevCamPos.copy(camera.position);
+        const prevCamDistToTarget = camera.position.distanceTo(controls.target);
         controls.update();
+
+        // Forward wall & obstacle collision prevention (2.5m clearance, excluding moving crowd)
+        if (!isAutoTourFollow && !camAnimRef.current.active) {
+          camera.getWorldDirection(_camForwardVec).normalize();
+          _camMoveVec.subVectors(camera.position, _prevCamPos);
+          const forwardTravel = _camMoveVec.dot(_camForwardVec);
+          const newCamDistToTarget = camera.position.distanceTo(controls.target);
+          const movedCloser = newCamDistToTarget < prevCamDistToTarget - 0.0005;
+
+          if ((forwardTravel > 0.0005 || movedCloser || isZoomingInInput) && !isZoomingOutInput) {
+            let clampedWall = false;
+            if (forwardTravel > 0.0005) {
+              const sweptHitDist = handles.raycastHaramStructure(
+                _prevCamPos,
+                _camForwardVec,
+                0.05,
+                forwardTravel + CAM_WALL_CLEARANCE + 0.25
+              );
+              if (sweptHitDist < Infinity) {
+                const maxAllowedFromPrev = Math.max(0, sweptHitDist - CAM_WALL_CLEARANCE);
+                if (forwardTravel > maxAllowedFromPrev) {
+                  const pushBack = forwardTravel - maxAllowedFromPrev;
+                  camera.position.addScaledVector(_camForwardVec, -pushBack);
+                  clampedWall = true;
+                }
+              }
+            }
+
+            const nowHitDist = handles.raycastHaramStructure(
+              camera.position,
+              _camForwardVec,
+              0.05,
+              CAM_WALL_CLEARANCE
+            );
+            if (nowHitDist < CAM_WALL_CLEARANCE) {
+              const pullBack = CAM_WALL_CLEARANCE - nowHitDist;
+              camera.position.addScaledVector(_camForwardVec, -pullBack);
+              clampedWall = true;
+            }
+
+            if (clampedWall) {
+              zoomInPushPulse = 0;
+              pinchTargetSteerPulse = 0;
+              camera.lookAt(controls.target);
+            }
+          }
+
+          // Floor & target height bounds
+          let heightClamped = false;
+          if (camera.position.y < CAM_MIN_FLOOR_Y) {
+            camera.position.y = CAM_MIN_FLOOR_Y;
+            heightClamped = true;
+          }
+          if (!isActiveUmrahTour) {
+            const clampedTargetY = THREE.MathUtils.clamp(
+              controls.target.y,
+              TARGET_MIN_Y,
+              TARGET_MAX_Y
+            );
+            if (clampedTargetY !== controls.target.y) {
+              controls.target.y = clampedTargetY;
+              heightClamped = true;
+            }
+          }
+          if (heightClamped) {
+            camera.lookAt(controls.target);
+          }
+
+          const decay = Math.exp(-10 * delta);
+          pinchTargetSteerPulse *= decay;
+          zoomInPushPulse *= decay;
+          if (pinchTargetSteerPulse < 0.001) pinchTargetSteerPulse = 0;
+          if (zoomInPushPulse < 0.001) zoomInPushPulse = 0;
+          if (activePointerCoords.size < 2) {
+            isZoomingInInput = false;
+            isZoomingOutInput = false;
+          }
+        }
       } else {
         // First-Person Walkthrough movement (Joystick + WASD/Arrows)
         const ws = walkStateRef.current;
@@ -3413,7 +3961,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
 
       const isActiveTourStep = isTourTab && tourPhaseRef.current === 'active';
       const isCrowdMoving = isActiveTourStep ? tourPlayingRef.current : true;
-      if (!isActiveTourStep) {
+      if (!isActiveTourStep && !insideKaabaRef.current) {
         camera.updateMatrixWorld();
         _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         _frustum.setFromProjectionMatrix(_projScreenMatrix);
@@ -3429,6 +3977,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
           qualityCtrl.state,
           _frustum
         );
+      } else if (insideKaabaRef.current) {
+        camera.updateMatrixWorld();
       }
       renderer.render(scene, camera);
 
@@ -3787,10 +4337,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       {sceneReady && (
       <>
       {/* Projected Semantic DOM Pins (Always sharp RTL/LTR text, clickable) */}
-      {(showLabels || dockTab === 'tour' || (dockTab === 'gates' && selectedGate)) &&
+      {(insideKaaba || showLabels || dockTab === 'tour' || (dockTab === 'gates' && selectedGate)) &&
         pins.map((pin) => {
-          const isActive =
-            dockTab === 'tour'
+          const isActive = insideKaaba
+            ? selectedInteriorHotspot?.id === pin.id
+            : dockTab === 'tour'
               ? tourPhase === 'active' &&
                 ((pin.kind === 'gate' && selectedTourOrigin?.nearestGateId === pin.id) ||
                   (pin.kind === 'landmark' &&
@@ -3807,6 +4358,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
               }}
               type="button"
               onClick={() => {
+                if (insideKaaba) {
+                  const hs = KAABA_INTERIOR_HOTSPOTS.find((item) => item.id === pin.id) || null;
+                  setSelectedInteriorHotspot(hs);
+                  return;
+                }
                 if (dockTab === 'tour') {
                   if (tourPhase === 'choose-landmark') {
                     const origin = TOUR_EXTERIOR_ORIGINS.find((o) => o.landmarkId === pin.id);
@@ -4097,8 +4653,84 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
         </div>
       )}
 
-      {/* Selected Landmark Info Banner (never shown in Tour tab, Gates tab, or during landmark-to-gate walk) */}
-      {dockTab !== 'tour' &&
+      {/* Exclusive Inside Kaaba Panorama HUD (Only Exit Button + Interactive Hotspot Card + Controls Hint) */}
+      {insideKaaba && (
+        <>
+          <div
+            className="absolute left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none"
+            style={{
+              top: 'max(12px, var(--app-safe-top, env(safe-area-inset-top, 0px)))',
+            }}
+          >
+            <div
+              className="pointer-events-auto px-3 py-1.5 rounded-xl border border-amber-300/35 text-amber-200 text-xs font-extrabold shadow-lg"
+              style={{ backgroundColor: surfaceHudBg }}
+            >
+              {isEn ? 'Inside the Holy Kaaba' : 'داخل الكعبة المشرفة'}
+            </div>
+            <button
+              type="button"
+              onClick={handleExitKaabaInterior}
+              className="pointer-events-auto px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs border border-amber-200 shadow-xl flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <DoorOpen className="w-4 h-4" />
+              <span>{isEn ? 'Exit Kaaba' : 'الخروج من الكعبة'}</span>
+            </button>
+          </div>
+
+          {selectedInteriorHotspot && (
+            <div
+              className="absolute left-3 right-3 z-30 flex justify-center pointer-events-none"
+              style={{
+                top: 'calc(max(12px, var(--app-safe-top, env(safe-area-inset-top, 0px))) + 50px)',
+              }}
+            >
+              <div
+                className="pointer-events-auto w-full max-w-lg rounded-2xl border border-amber-300/35 px-3.5 py-2.5 text-white flex items-start justify-between gap-2.5 shadow-2xl"
+                style={{ backgroundColor: surfaceHudBg }}
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="text-xs sm:text-sm font-extrabold text-amber-300">
+                    {isEn ? selectedInteriorHotspot.titleEn : selectedInteriorHotspot.titleAr}
+                  </div>
+                  <div className="text-[10.5px] font-bold text-emerald-300">
+                    {isEn ? selectedInteriorHotspot.subtitleEn : selectedInteriorHotspot.subtitleAr}
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-slate-100 leading-relaxed font-semibold">
+                    {isEn ? selectedInteriorHotspot.descriptionEn : selectedInteriorHotspot.descriptionAr}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedInteriorHotspot(null)}
+                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label={isEn ? 'Close' : 'إغلاق'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none max-w-[94%]"
+            style={{ paddingBottom: 'var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))' }}
+          >
+            <div
+              className="px-3.5 py-1.5 rounded-xl border border-white/15 text-[10.5px] font-bold text-slate-200 text-center whitespace-nowrap shadow-lg"
+              style={{ backgroundColor: surfaceHudBg }}
+            >
+              {isEn
+                ? 'Drag to look 360° · Pinch to zoom in/out · Tap landmarks'
+                : 'اسحب للالتفات 360° · إصبعان لتقريب الرؤية · اضغط على المعالم'}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Selected Landmark Info Banner (never shown inside Kaaba, in Tour tab, Gates tab, or during landmark-to-gate walk) */}
+      {!insideKaaba &&
+        dockTab !== 'tour' &&
         dockTab !== 'gates' &&
         !gateRouteOrigin &&
         (selectedGate || (selectedLandmark && selectedLandmark.id !== 'exterior-overview')) && (
@@ -4205,13 +4837,13 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       )}
 
       {/* Virtual Touch Joystick in First-Person Walk Mode */}
-      {mode === 'walk' && (
+      {!insideKaaba && mode === 'walk' && (
         <div
           className={`absolute z-20 flex flex-col items-center gap-1.5 ${
             isRTL ? 'right-4' : 'left-4'
           }`}
           style={{
-            bottom: dockExpanded ? '210px' : '64px',
+            bottom: dockExpanded ? '210px' : '24px',
             transition: 'bottom 200ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
@@ -4248,7 +4880,7 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
       )}
 
       {/* Bottom Card: Hajj-Style Control Card during active Umrah Tour, or Explorer Dock otherwise */}
-      {dockTab === 'tour' && tourPhase === 'active' ? (
+      {insideKaaba ? null : dockTab === 'tour' && tourPhase === 'active' ? (
         tourDockVisible &&
         !showTahallulCard &&
         (() => {
@@ -4583,39 +5215,15 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             </div>
           );
         })()
-      ) : (
+      ) : dockExpanded ? (
       <div
         className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-2xl flex flex-col items-center"
         style={{ paddingBottom: 'var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))' }}
       >
-        {/* Collapse / Expand Handle */}
-        <button
-          type="button"
-          onClick={() => setDockExpanded((v) => !v)}
-          className="px-3.5 py-1 rounded-t-xl border border-b-0 border-white/15 text-[11px] font-extrabold text-white flex items-center gap-1.5 cursor-pointer"
+        <div
+          className="w-full rounded-2xl border border-white/15 text-white p-2.5 space-y-2 shadow-2xl"
           style={{ backgroundColor: surfaceHudBg }}
         >
-          {dockExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-          <span>
-            {dockExpanded
-              ? isEn
-                ? 'Hide Controls'
-                : 'إخفاء القائمة'
-              : tourOnly || dockTab === 'tour'
-                ? isEn
-                  ? 'Show Tour Controls'
-                  : 'إظهار عناصر الجولة'
-                : isEn
-                  ? 'Show Gates & Landmarks'
-                  : 'إظهار الأبواب والمعالم'}
-          </span>
-        </button>
-
-        {dockExpanded && (
-          <div
-            className="w-full rounded-2xl border border-white/15 text-white p-2.5 space-y-2 shadow-2xl"
-            style={{ backgroundColor: surfaceHudBg }}
-          >
             {/* Dock Tabs + Home Return Button (hidden tabs in standalone extracted Umrah Tour view) */}
             {!tourOnly && (
             <div className="flex items-center gap-1.5 bg-white/10 p-1 rounded-xl">
@@ -4629,12 +5237,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                     tourDockVisibleRef.current = true;
                     setDockTab('landmarks');
                   }}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap ${
                     dockTab === 'landmarks' ? 'bg-amber-400 text-slate-950' : 'text-white/85 hover:bg-white/10'
                   }`}
                 >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Landmarks' : 'المعالم'}</span>
+                  {isEn ? 'Landmarks' : 'المعالم'}
                 </button>
 
                 <button
@@ -4645,12 +5252,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                     tourDockVisibleRef.current = true;
                     setDockTab('gates');
                   }}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap ${
                     dockTab === 'gates' ? 'bg-amber-400 text-slate-950' : 'text-white/85 hover:bg-white/10'
                   }`}
                 >
-                  <DoorOpen className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Gates' : 'الأبواب'}</span>
+                  {isEn ? 'Gates' : 'الأبواب'}
                 </button>
 
                 <button
@@ -4662,12 +5268,11 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                     tourDockVisibleRef.current = true;
                     setDockTab('settings');
                   }}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap ${
                     dockTab === 'settings' ? 'bg-amber-400 text-slate-950' : 'text-white/85 hover:bg-white/10'
                   }`}
                 >
-                  <Settings className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Settings' : 'الإعدادات'}</span>
+                  {isEn ? 'Settings' : 'الإعدادات'}
                 </button>
               </div>
 
@@ -4692,44 +5297,31 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                   <button
                     type="button"
                     onClick={() => setMode((m) => (m === 'orbit' ? 'walk' : 'orbit'))}
-                    className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`py-2 px-3 rounded-xl text-xs font-extrabold text-center cursor-pointer transition-colors ${
                       mode === 'walk' ? 'bg-emerald-500 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'
                     }`}
                   >
-                    <Footprints className="w-4 h-4" />
-                    <span>{mode === 'walk' ? (isEn ? 'Walking Mode' : 'وضع المشي') : (isEn ? 'Walk Mode' : 'تجول مشياً')}</span>
+                    {mode === 'walk' ? (isEn ? 'Walking Mode' : 'وضع المشي') : (isEn ? 'Walk Mode' : 'تجول مشياً')}
                   </button>
-
-
 
                   <button
                     type="button"
                     onClick={() =>
                       setLighting((p) => (p === 'day' ? 'sunset' : p === 'sunset' ? 'night' : 'day'))
                     }
-                    className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold text-center cursor-pointer"
                   >
-                    {lighting === 'day' ? (
-                      <Sun className="w-4 h-4 text-amber-300" />
-                    ) : lighting === 'sunset' ? (
-                      <Sunset className="w-4 h-4 text-orange-300" />
-                    ) : (
-                      <Moon className="w-4 h-4 text-sky-300" />
-                    )}
-                    <span>
-                      {lighting === 'day' ? (isEn ? 'Day Light' : 'إضاءة نهارية') : lighting === 'sunset' ? (isEn ? 'Sunset' : 'غروب') : (isEn ? 'Night' : 'ليلي')}
-                    </span>
+                    {lighting === 'day' ? (isEn ? 'Day Light' : 'إضاءة نهارية') : lighting === 'sunset' ? (isEn ? 'Sunset' : 'غروب') : (isEn ? 'Night' : 'ليلي')}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setShowLabels((v) => !v)}
-                    className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2 px-3 rounded-xl text-xs font-extrabold text-center cursor-pointer ${
                       showLabels ? 'bg-white/20 text-amber-300' : 'bg-white/10 text-white/60'
                     }`}
                   >
-                    <MapPin className="w-4 h-4" />
-                    <span>{showLabels ? (isEn ? 'Labels ON' : 'المسميات ظاهرة') : (isEn ? 'Labels OFF' : 'المسميات مخفية')}</span>
+                    {showLabels ? (isEn ? 'Labels ON' : 'المسميات ظاهرة') : (isEn ? 'Labels OFF' : 'المسميات مخفية')}
                   </button>
 
                   <button
@@ -4741,19 +5333,17 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                       setMode('orbit');
                       handleSelectLandmark(HARAM_LANDMARKS[0]);
                     }}
-                    className="col-span-2 sm:col-span-3 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="col-span-2 sm:col-span-3 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-extrabold text-center cursor-pointer"
                   >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>{isEn ? 'Reset View' : 'إعادة ضبط العرض'}</span>
+                    {isEn ? 'Reset View' : 'إعادة ضبط العرض'}
                   </button>
                 </div>
 
                 {/* Graphics Quality & Battery / Thermal Mode */}
                 <div className="pt-1 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-200">
-                    <Gauge className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>{isEn ? '3D Performance' : 'أداء المجسم والحرارة'}</span>
-                  </div>
+                  <span className="text-[11px] font-extrabold text-slate-200">
+                    {isEn ? '3D Performance' : 'أداء المجسم والحرارة'}
+                  </span>
                   <div className="flex items-center gap-1">
                     {QUALITY_PRESET_ORDER.map((preset) => {
                       const active = qualityPreset === preset;
@@ -4781,21 +5371,31 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             {dockTab === 'landmarks' && (
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5">
-                  {HARAM_LANDMARKS.map((lm) => {
+                  {HARAM_LANDMARKS.filter((lm) => !EXTERIOR_TOUR_LANDMARK_SET.has(lm.id)).map((lm) => {
                     const isSel = selectedLandmark?.id === lm.id;
                     return (
-                      <button
-                        key={lm.id}
-                        type="button"
-                        onClick={() => handleSelectLandmark(lm)}
-                        className={`px-3 py-1.5 rounded-xl text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors border ${
-                          isSel
-                            ? 'bg-amber-400 text-slate-950 border-amber-300 font-extrabold'
-                            : 'bg-white/10 text-white border-white/10 hover:bg-white/20'
-                        }`}
-                      >
-                        {isEn ? lm.nameEn : lm.nameAr}
-                      </button>
+                      <React.Fragment key={lm.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectLandmark(lm)}
+                          className={`px-3 py-1.5 rounded-xl text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors border ${
+                            isSel
+                              ? 'bg-amber-400 text-slate-950 border-amber-300 font-extrabold'
+                              : 'bg-white/10 text-white border-white/10 hover:bg-white/20'
+                          }`}
+                        >
+                          {isEn ? lm.nameEn : lm.nameAr}
+                        </button>
+                        {!tourOnly && lm.id === 'kaaba' && (
+                          <button
+                            type="button"
+                            onClick={handleEnterKaabaInterior}
+                            className="px-3 py-1.5 rounded-xl text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors border bg-white/10 text-white border-white/10 hover:bg-white/20"
+                          >
+                            {isEn ? 'Inside the Kaaba' : 'داخل الكعبة المشرفة'}
+                          </button>
+                        )}
+                      </React.Fragment>
                     );
                   })}
                 </div>
@@ -4894,32 +5494,23 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                               gateRoutePlayingRef.current = next;
                               setGateRoutePlaying(next);
                             }}
-                            className={`px-2 py-0.5 rounded-md font-extrabold text-[10px] flex items-center gap-1 cursor-pointer ${
+                            className={`px-2 py-0.5 rounded-md font-extrabold text-[10px] cursor-pointer ${
                               gateRoutePlaying
                                 ? 'bg-emerald-400 text-slate-950'
                                 : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
                             }`}
                           >
-                            {gateRouteFinished ? (
-                              <RotateCcw className="w-3 h-3" />
-                            ) : gateRoutePlaying ? (
-                              <Pause className="w-3 h-3" />
-                            ) : (
-                              <Play className="w-3 h-3" />
-                            )}
-                            <span>
-                              {gateRouteFinished
+                            {gateRouteFinished
+                              ? isEn
+                                ? 'Replay'
+                                : 'إعادة'
+                              : gateRoutePlaying
                                 ? isEn
-                                  ? 'Replay'
-                                  : 'إعادة'
-                                : gateRoutePlaying
-                                  ? isEn
-                                    ? 'Pause'
-                                    : 'إيقاف'
-                                  : isEn
-                                    ? 'Resume'
-                                    : 'متابعة'}
-                            </span>
+                                  ? 'Pause'
+                                  : 'إيقاف'
+                                : isEn
+                                  ? 'Resume'
+                                  : 'متابعة'}
                           </button>
                           <span className="px-2 py-0.5 rounded-md bg-emerald-400/20 text-emerald-200 font-bold text-[10px]">
                             {gateRouteFinished
@@ -4939,14 +5530,13 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                             key={origin.landmarkId}
                             type="button"
                             onClick={() => handleStartGateRouteFromLandmark(selectedGate, origin)}
-                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer border transition-colors flex items-center gap-1.5 ${
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
                               isSelOrigin
                                 ? 'bg-emerald-400 text-slate-950 border-emerald-300 font-extrabold'
                                 : 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30 hover:bg-emerald-500/30'
                             }`}
                           >
-                            <Route className="w-3 h-3 shrink-0" />
-                            <span>{isEn ? origin.nameEn : origin.nameAr}</span>
+                            {isEn ? origin.nameEn : origin.nameAr}
                           </button>
                         );
                       })}
@@ -4997,9 +5587,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
               </div>
             )}
           </div>
-        )}
-      </div>
-      )}
+        </div>
+      ) : null}
       </>
       )}
     </div>

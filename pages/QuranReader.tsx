@@ -657,8 +657,6 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         handleZoomAyahCard,
     } = useQuranExplanations({
         quranData,
-        page,
-        setCurrentPage,
         readingMode,
         readingModeRef,
         settings,

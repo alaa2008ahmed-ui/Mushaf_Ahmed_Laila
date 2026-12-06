@@ -388,6 +388,24 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     return findNearestBroadphaseHit(cameraPos, _visDir, 0.25, farDist) === Infinity;
   };
 
+  const raycastHaramStructure = (
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    nearDist = 0.05,
+    farDist = 300,
+    outPoint?: THREE.Vector3
+  ): number => {
+    collectBroadphaseHits(cameraOccluders, origin, dir, nearDist, farDist);
+    if (_broadphaseObjs.length === 0 && _broadphaseInstHits.length === 0) {
+      return Infinity;
+    }
+    const hitDist = findNearestBroadphaseHit(origin, dir, nearDist, farDist);
+    if (hitDist < Infinity && outPoint) {
+      outPoint.copy(origin).addScaledVector(dir, hitDist);
+    }
+    return hitDist;
+  };
+
   const _occDir = new THREE.Vector3();
   const _occRight = new THREE.Vector3();
   const _occTestStart = new THREE.Vector3();
@@ -1066,6 +1084,7 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   };
 
   ctx.terrain.isWorldPointVisible = isWorldPointVisible;
+  ctx.terrain.raycastHaramStructure = raycastHaramStructure;
   ctx.terrain.resolveTourCameraOcclusion = resolveTourCameraOcclusion;
   ctx.terrain.resolveArchitectureCollision = resolveArchitectureCollision;
   ctx.terrain.resolveWalkCollision = resolveWalkCollision;

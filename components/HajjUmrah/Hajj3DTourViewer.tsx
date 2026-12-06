@@ -934,7 +934,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
     };
     scene.environment = qualityCtrl.state.enableEnvMap ? ensureEnvRT().texture : null;
 
-    const camera = new THREE.PerspectiveCamera(48, width / height, 0.4, 1200);
+    const camera = new THREE.PerspectiveCamera(48, width / height, 0.4, 1800);
     camera.position.set(0, 14, 108);
     cameraRef.current = camera;
 
