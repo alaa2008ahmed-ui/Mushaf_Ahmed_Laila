@@ -131,7 +131,10 @@ const MemorizationPreviewModal: React.FC<MemorizationPreviewModalProps> = ({
         {/* Content Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
           {activeTab === 'text' ? (
-            <div className="wird-inner-raised p-4 rounded-2xl bg-amber-50/60 dark:bg-[#0F172A]/70 space-y-3">
+            <div
+              className="wird-inner-raised p-4 rounded-2xl dark:bg-[#0F172A]/70 space-y-3"
+              style={!isBlackTheme ? { backgroundColor: `${primaryColor}12` } : undefined}
+            >
               <div 
                 className="memorization-quran-text text-xl leading-[2.6] text-right font-serif select-none" 
                 style={{ fontFamily: "'Amiri', 'Noto Naskh Arabic', serif" }}
@@ -159,7 +162,10 @@ const MemorizationPreviewModal: React.FC<MemorizationPreviewModalProps> = ({
             <div className="space-y-3">
               {loadingTafseer ? (
                 <div className="p-8 text-center text-xs opacity-60 flex flex-col items-center justify-center gap-2">
-                  <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                  <div
+                    className="w-6 h-6 border-2 border-t-transparent rounded-full animate-spin"
+                    style={{ borderColor: primaryColor, borderTopColor: 'transparent' }}
+                  ></div>
                   <span>{isEn ? 'Loading Tafseer...' : 'جارٍ تحميل التفسير الميسر...'}</span>
                 </div>
               ) : (

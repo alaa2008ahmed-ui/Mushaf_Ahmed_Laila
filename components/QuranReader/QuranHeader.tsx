@@ -193,7 +193,7 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
             onBlur={handlePageInputBlur}
             onKeyDown={handlePageInputKeyDown}
             className="top-bar-text-button madinah-header-btn madinah-header-page-control relative z-10 w-full h-full !p-0 text-center !font-black !text-sm flex items-center justify-center leading-none"
-            style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, border: 'none', boxShadow: 'none', fontFamily: 'inherit' }}
+            style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, border: 'none', boxShadow: 'none', fontFamily: 'inherit' }}
             placeholder={isEn ? `${page}` : `${toArabic(page)}`}
         />
     ) : (
@@ -201,7 +201,7 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
             id="header-page" 
             onClick={handlePageButtonClick}
             className="top-bar-text-button madinah-header-btn madinah-header-page-control relative z-10 w-full h-full !p-0 flex-shrink-0 !font-black !text-sm flex items-center justify-center leading-none"
-            style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, border: 'none', boxShadow: 'none', fontFamily: 'inherit' }}
+            style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, border: 'none', boxShadow: 'none', fontFamily: 'inherit' }}
         >
             {isEn ? page : toArabic(page)}
         </button>
@@ -212,8 +212,8 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
             id="header"
             className={`header-default quran-reader-header flex-none z-50 flex items-center justify-between madinah-flat-header w-full gap-1 border-0 ${isAnyMenuOpen ? 'pointer-events-none opacity-50' : ''}`}
             style={{
-                backgroundColor: isDarkBar ? madinahPalette.frameBg : '#ffffff',
-                color: madinahPalette.bannerText,
+                backgroundColor: `var(--qr-toolbar-bg, ${isDarkBar ? madinahPalette.frameBg : '#ffffff'})`,
+                color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`,
                 boxShadow: 'none',
             }}
         >
@@ -222,7 +222,7 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
                     id="btn-menu-header" 
                     onClick={() => (setIsFloatingMenuOpen as any)()}
                     className={`top-bar-text-button madinah-header-btn relative !w-[42px] !h-[42px] !p-0 flex items-center justify-center flex-shrink-0 aspect-square ${isFloatingMenuOpen ? 'pointer-events-auto opacity-100' : (isAnyMenuOpen ? 'pointer-events-none opacity-50' : 'pointer-events-auto opacity-100')}`} 
-                    style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, boxShadow: 'none' }}
+                    style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, boxShadow: 'none' }}
                     title={isEn ? "Menu" : "القائمة"}
                 >
                     {renderMadinahCircleFrame()}
@@ -235,7 +235,7 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
                 id="surah-name-header" 
                 onClick={() => openModal('surah-modal')}
                 className="top-bar-text-button madinah-header-btn madinah-header-surah-btn relative flex items-center justify-center leading-none !pt-0 !pb-0 flex-1 min-w-0 mx-0.5 !px-4 !h-[38px]"
-                style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, boxShadow: 'none' }}
+                style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, boxShadow: 'none' }}
             >
                 {renderMadinahSurahBannerFrame()}
                 <div className="relative z-10 w-full h-full flex items-center justify-center">
@@ -272,7 +272,7 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
                         className="top-bar-text-button madinah-header-btn madinah-header-page-control relative z-10 w-full h-full !p-0 flex-shrink-0 flex items-center justify-center leading-none"
                         style={{
                             backgroundColor: 'transparent',
-                            color: isCurrentBookmarked ? madinahPalette.gold : madinahPalette.bannerText,
+                            color: isCurrentBookmarked ? madinahPalette.gold : `var(--qr-toolbar-text, ${madinahPalette.bannerText})`,
                             border: 'none',
                             boxShadow: 'none',
                             touchAction: 'none',
@@ -303,7 +303,7 @@ const QuranHeader: React.FC<QuranHeaderProps> = React.memo(({
                     onPointerUp={handlePlayButtonPointerUp}
                     onPointerLeave={handlePlayButtonPointerLeave}
                     className="top-bar-text-button madinah-header-btn relative !w-[42px] !h-[42px] !p-0 flex items-center justify-center flex-shrink-0 aspect-square" 
-                    style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, boxShadow: 'none', touchAction: 'none' }}
+                    style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, boxShadow: 'none', touchAction: 'none' }}
                 >
                     {renderMadinahCircleFrame()}
                     <span className="relative z-10 flex items-center justify-center">

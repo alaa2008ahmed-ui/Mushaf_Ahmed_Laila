@@ -58,6 +58,8 @@ export function getAlignedThemeColor(theme: any, variant?: string, isNight?: boo
     return '#10b981';
 }
 
+export type QiblaIconThemeVariant = 'gold' | 'sky' | 'emerald' | 'burgundy' | 'night';
+
 interface QiblaIconProps {
     className?: string;
     size?: number;
@@ -67,8 +69,73 @@ interface QiblaIconProps {
     lat?: number;
     lng?: number;
     alignedColor?: string;
+    themeVariant?: QiblaIconThemeVariant;
+    accentColor?: string;
+    accentLightColor?: string;
+    ringColor?: string;
     style?: React.CSSProperties;
 }
+
+const getQiblaIconThemePalette = (
+    variant?: QiblaIconThemeVariant,
+    accentOverride?: string,
+    lightOverride?: string,
+    ringOverride?: string
+) => {
+    const base = (() => {
+        switch (variant) {
+            case 'sky':
+                return {
+                    arrowFill: '#0284c7',
+                    arrowHighlight: '#7dd3fc',
+                    ringBorder: 'rgba(2, 132, 199, 0.36)',
+                    glow: 'rgba(2, 132, 199, 0.08)',
+                    stroke: '#ffffff',
+                };
+            case 'emerald':
+                return {
+                    arrowFill: '#047857',
+                    arrowHighlight: '#34d399',
+                    ringBorder: 'rgba(4, 120, 87, 0.36)',
+                    glow: 'rgba(5, 150, 105, 0.08)',
+                    stroke: '#ffffff',
+                };
+            case 'burgundy':
+                return {
+                    arrowFill: '#9f1239',
+                    arrowHighlight: '#fb7185',
+                    ringBorder: 'rgba(159, 18, 57, 0.36)',
+                    glow: 'rgba(159, 18, 57, 0.08)',
+                    stroke: '#ffffff',
+                };
+            case 'night':
+                return {
+                    arrowFill: '#f59e0b',
+                    arrowHighlight: '#fef08a',
+                    ringBorder: 'rgba(251, 191, 36, 0.4)',
+                    glow: 'rgba(245, 158, 11, 0.12)',
+                    stroke: '#18181b',
+                };
+            case 'gold':
+            default:
+                return {
+                    arrowFill: '#b45309',
+                    arrowHighlight: '#f59e0b',
+                    ringBorder: 'rgba(180, 83, 9, 0.30)',
+                    glow: 'rgba(180, 83, 9, 0.06)',
+                    stroke: '#ffffff',
+                };
+        }
+    })();
+
+    return {
+        arrowFill: accentOverride || base.arrowFill,
+        arrowHighlight: lightOverride || base.arrowHighlight,
+        ringBorder: ringOverride || base.ringBorder,
+        glow: base.glow,
+        stroke: base.stroke,
+    };
+};
 
 export const QiblaIcon: React.FC<QiblaIconProps> = ({
     className = 'w-12 h-12',
@@ -78,6 +145,10 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
     lat,
     lng,
     alignedColor = '#10b981',
+    themeVariant = 'gold',
+    accentColor,
+    accentLightColor,
+    ringColor,
     style,
 }) => {
     const arrowOrbitRef = useRef<HTMLDivElement>(null);
@@ -205,10 +276,11 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
         );
     }
 
+    const iconTheme = getQiblaIconThemePalette(themeVariant, accentColor, accentLightColor, ringColor);
     const isGoldAligned = alignedColor.toLowerCase() === '#f59e0b';
-    const arrowFill = isAligned ? alignedColor : '#b45309';
-    const arrowHighlight = isAligned ? (isGoldAligned ? '#fef08a' : '#6ee7b7') : '#f59e0b';
-    const ringBorder = isAligned ? alignedColor : 'rgba(180, 83, 9, 0.28)';
+    const arrowFill = isAligned ? alignedColor : iconTheme.arrowFill;
+    const arrowHighlight = isAligned ? (isGoldAligned ? '#fef08a' : '#6ee7b7') : iconTheme.arrowHighlight;
+    const ringBorder = isAligned ? alignedColor : iconTheme.ringBorder;
 
     return (
         <div
@@ -219,7 +291,7 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
                     ? isGoldAligned
                         ? 'radial-gradient(circle, rgba(245,158,11,0.32) 0%, rgba(245,158,11,0.10) 65%, transparent 100%)'
                         : 'radial-gradient(circle, rgba(16,185,129,0.32) 0%, rgba(16,185,129,0.10) 65%, transparent 100%)'
-                    : 'radial-gradient(circle, rgba(180,83,9,0.06) 0%, transparent 72%)',
+                    : `radial-gradient(circle, ${iconTheme.glow} 0%, transparent 72%)`,
                 boxShadow: isAligned
                     ? `inset 0 0 0 1.5px ${ringBorder}, 0 0 14px ${alignedColor}80`
                     : `inset 0 0 0 1.25px ${ringBorder}`,
@@ -262,7 +334,7 @@ export const QiblaIcon: React.FC<QiblaIconProps> = ({
                         <polygon
                             points="32,-2 38,10 32,7.2 26,10"
                             fill={arrowFill}
-                            stroke="#ffffff"
+                            stroke={isAligned ? '#ffffff' : iconTheme.stroke}
                             strokeWidth="1.2"
                             strokeLinejoin="round"
                         />

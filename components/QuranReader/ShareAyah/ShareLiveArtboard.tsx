@@ -36,6 +36,7 @@ interface ShareLiveArtboardProps {
     setFontSize: React.Dispatch<React.SetStateAction<number>>;
     textColor: string;
     setTextColor: React.Dispatch<React.SetStateAction<string>>;
+    bismillahColor?: string | null;
     customText: string;
     showBismillah: boolean;
     isMushafLikeMode: boolean;
@@ -88,6 +89,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
     setFontSize,
     textColor,
     setTextColor,
+    bismillahColor,
     customText,
     showBismillah,
     isMushafLikeMode,
@@ -122,6 +124,31 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
     getSurahName,
     getExplanationText,
 }) => {
+    const fontListRef = React.useRef<HTMLDivElement>(null);
+    const [fontListHeight, setFontListHeight] = React.useState<number | null>(null);
+    const maxRailListH = Math.max(120, sideColumnH - 52);
+
+    React.useLayoutEffect(() => {
+        if (!showSideTypographyRails) return;
+        const el = fontListRef.current;
+        if (!el) return;
+
+        const updateHeight = () => {
+            const h = Math.round(el.getBoundingClientRect().height);
+            if (h > 0) {
+                setFontListHeight(h);
+            }
+        };
+
+        updateHeight();
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(updateHeight);
+            ro.observe(el);
+            return () => ro.disconnect();
+        }
+        return undefined;
+    }, [showSideTypographyRails, sideColumnH, isEn, Boolean(currentPageChunk)]);
+
     if (!currentPageChunk) return null;
 
     const {
@@ -237,13 +264,13 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
 
     return (
         <div
-            className="flex flex-col items-center justify-center w-full h-full min-h-0 overflow-clip relative"
+            className="flex flex-col items-center justify-start lg:justify-center w-full h-full min-h-0 overflow-clip relative"
             onClick={() => {
                 if (studioGroup !== null) setStudioGroup(null);
             }}
         >
             <div
-                className="flex items-center justify-center gap-2 sm:gap-3.5 relative select-none touch-pan-y"
+                className="flex items-start lg:items-center justify-center gap-2 sm:gap-3.5 relative select-none touch-pan-y"
                 dir="ltr"
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
@@ -255,14 +282,18 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
             >
                 {showSideTypographyRails && (
                     <div
-                        className="lg:hidden shrink-0 flex flex-col items-center justify-between"
+                        className="lg:hidden shrink-0 flex flex-col items-center justify-start"
                         style={{ width: `${railW}px`, height: `${sideColumnH}px` }}
                         onClick={(e) => e.stopPropagation()}
                         onPointerDown={(e) => e.stopPropagation()}
                         onTouchStart={(e) => e.stopPropagation()}
                     >
-                        <div className="flex-1 min-h-0 w-full flex flex-col items-center animate-fadeIn">
-                            <div className="w-full h-full overflow-y-auto hide-scrollbar overscroll-contain touch-pan-y flex flex-col gap-1.5 px-1 py-1">
+                        <div className="min-h-0 w-full flex flex-col items-center animate-fadeIn">
+                            <div
+                                ref={fontListRef}
+                                className="w-full overflow-y-auto hide-scrollbar overscroll-contain touch-pan-y flex flex-col gap-1.5 px-1 py-1"
+                                style={{ maxHeight: `${maxRailListH}px` }}
+                            >
                                 {SHARE_FONTS.map((font) => {
                                     const isSelected = selectedFont === font.id;
                                     return (
@@ -274,7 +305,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                                 e.stopPropagation();
                                                 setSelectedFont(font.id);
                                             }}
-                                            className="w-full py-1.5 px-1 rounded-xl shrink-0 border-0 cursor-pointer transition-all active:scale-95 flex items-center justify-center text-center leading-tight"
+                                            className="w-full py-1.5 px-0.5 rounded-xl shrink-0 border-0 cursor-pointer transition-all active:scale-95 flex items-center justify-center text-center leading-tight"
                                             style={{
                                                 fontFamily: 'var(--font-ui)',
                                                 fontSize: '10.5px',
@@ -295,7 +326,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                             </div>
                         </div>
 
-                        <div className="shrink-0 w-full flex items-center justify-center pt-2 animate-fadeIn">
+                        <div className="shrink-0 w-full flex items-center justify-center pt-2.5 animate-fadeIn">
                             <button
                                 type="button"
                                 onClick={(e) => {
@@ -320,6 +351,15 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                 )}
 
                 <div
+                    className="relative shrink-0"
+                    style={{
+                        width: `${scaledW}px`,
+                        height: `${scaledH}px`,
+                        transform: dragOffset ? `translateX(${dragOffset}px)` : undefined,
+                        transition: isPointerDraggingRef.current ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+                    }}
+                >
+                <div
                     className="share-preview-artboard-wrap cursor-pointer"
                     onClick={(e) => {
                         e.stopPropagation();
@@ -331,14 +371,11 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                         }
                     }}
                     style={{
-                        width: `${scaledW}px`,
-                        height: `${scaledH}px`,
+                        width: '100%',
+                        height: '100%',
                         position: 'relative',
-                        flexShrink: 0,
                         borderRadius: '20px',
                         overflow: 'hidden',
-                        transform: dragOffset ? `translateX(${dragOffset}px)` : undefined,
-                        transition: isPointerDraggingRef.current ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
                         border: flatStrongBorder,
                         boxShadow: 'none',
                     }}
@@ -457,7 +494,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                         style={{
                                             fontFamily: 'var(--font-amiri-quran), var(--font-hafs), serif',
                                             fontSize: `${previewBismillahSize}px`,
-                                            color: quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent,
+                                            color: bismillahColor || (quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent),
                                             margin: 0,
                                             textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 2px 4px rgba(0,0,0,0.5)',
                                             fontWeight: 'bold',
@@ -561,7 +598,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                                                     display: 'block',
                                                                     fontFamily: 'var(--font-amiri-quran), var(--font-hafs), serif',
                                                                     fontSize: `${Math.round(previewBismillahSize * 0.88 * 10) / 10}px`,
-                                                                    color: quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent,
+                                                                    color: bismillahColor || (quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent),
                                                                     marginBottom: '3px',
                                                                     lineHeight: 1.4,
                                                                     fontWeight: 'bold',
@@ -722,61 +759,69 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                         </div>
                     </div>
 
-                    {studioGroup !== 'backgrounds' && (
-                        <>
-                            <button
-                                type="button"
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onTouchStart={(e) => e.stopPropagation()}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSelectBg(leftBg);
-                                }}
-                                className="absolute left-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border-0 cursor-pointer transition-transform active:scale-90"
-                                style={{
-                                    backgroundColor: surfaceBg,
-                                    color: textPrimary,
-                                    border: flatNeutralBorder,
-                                    boxShadow: tactileNeutralShadow,
-                                }}
-                                title={leftBg.name}
-                                aria-label={isEn ? 'Previous design' : 'التصميم السابق'}
-                            >
-                                <ChevronLeft size={16} />
-                            </button>
-                            <button
-                                type="button"
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onTouchStart={(e) => e.stopPropagation()}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSelectBg(rightBg);
-                                }}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border-0 cursor-pointer transition-opacity active:opacity-75"
-                                style={{
-                                    backgroundColor: surfaceBg,
-                                    color: textPrimary,
-                                    border: flatNeutralBorder,
-                                    boxShadow: tactileNeutralShadow,
-                                }}
-                                title={rightBg.name}
-                                aria-label={isEn ? 'Next design' : 'التصميم التالي'}
-                            >
-                                <ChevronRight size={16} />
-                            </button>
-                        </>
-                    )}
+                </div>
+
+                {studioGroup !== 'backgrounds' && (
+                    <>
+                        <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectBg(leftBg);
+                            }}
+                            className="absolute -left-3 sm:-left-3.5 top-1/2 -translate-y-1/2 z-30 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border-0 cursor-pointer transition-transform active:scale-90"
+                            style={{
+                                backgroundColor: surfaceBg,
+                                color: textPrimary,
+                                border: flatNeutralBorder,
+                                boxShadow: tactileNeutralShadow,
+                            }}
+                            title={leftBg.name}
+                            aria-label={isEn ? 'Previous design' : 'التصميم السابق'}
+                        >
+                            <ChevronLeft size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectBg(rightBg);
+                            }}
+                            className="absolute -right-3 sm:-right-3.5 top-1/2 -translate-y-1/2 z-30 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border-0 cursor-pointer transition-opacity active:opacity-75"
+                            style={{
+                                backgroundColor: surfaceBg,
+                                color: textPrimary,
+                                border: flatNeutralBorder,
+                                boxShadow: tactileNeutralShadow,
+                            }}
+                            title={rightBg.name}
+                            aria-label={isEn ? 'Next design' : 'التصميم التالي'}
+                        >
+                            <ChevronRight size={16} />
+                        </button>
+                    </>
+                )}
                 </div>
 
                 {showSideTypographyRails && (
                     <div
-                        className="lg:hidden shrink-0 flex flex-col items-center justify-between"
+                        className="lg:hidden shrink-0 flex flex-col items-center justify-start"
                         style={{ width: `${railW}px`, height: `${sideColumnH}px` }}
                         onClick={(e) => e.stopPropagation()}
                         onPointerDown={(e) => e.stopPropagation()}
                         onTouchStart={(e) => e.stopPropagation()}
                     >
-                        <div className="flex-1 min-h-0 w-full flex flex-col items-center animate-fadeIn">
+                        <div
+                            className="min-h-0 w-full flex flex-col items-center animate-fadeIn"
+                            style={{
+                                height: fontListHeight ? `${Math.min(fontListHeight, maxRailListH)}px` : `${maxRailListH}px`,
+                                maxHeight: `${maxRailListH}px`,
+                            }}
+                        >
                             <div className="w-full h-full overflow-y-auto hide-scrollbar overscroll-contain touch-pan-y flex flex-col items-center gap-2 px-1 py-1">
                                 {TEXT_COLORS.map((color) => {
                                     const isSelected = textColor === color;
@@ -806,7 +851,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                             </div>
                         </div>
 
-                        <div className="shrink-0 w-full flex items-center justify-center pt-2 animate-fadeIn">
+                        <div className="shrink-0 w-full flex items-center justify-center pt-2.5 animate-fadeIn">
                             <button
                                 type="button"
                                 onClick={(e) => {

@@ -298,15 +298,6 @@ const EnglishTafseerModal: React.FC<EnglishTafseerModalProps> = React.memo(({
                                 Surah {surahNameEn} ({surahNumber}:{ayahNumber})
                             </span>
                         </div>
-                        <button 
-                            type="button"
-                            onClick={onClose} 
-                            className={`${isLandscape ? 'w-7 h-7' : 'w-8 h-8'} quran-raised-btn rounded-full flex items-center justify-center border-0 cursor-pointer shrink-0`}
-                            style={{ backgroundColor: p.closeBg, color: p.headerAccent }}
-                            aria-label="Close"
-                        >
-                            <X size={isLandscape ? 14 : 16} />
-                        </button>
                     </div>
                 </div>
 

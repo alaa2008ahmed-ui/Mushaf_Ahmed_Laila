@@ -7,12 +7,13 @@ import {
   CheckCircle,
   Clock,
   Check,
-  ShieldCheck
+  ShieldCheck,
+  X
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { quranData as quranJsonData } from '../utils/quran/quranData';
-import { SURAH_NAMES_AR, MEMORIZATION_READERS } from '../components/QuranReader/constants';
+import { SURAH_NAMES_AR, MEMORIZATION_READERS, THEMES } from '../components/QuranReader/constants';
 import { registerBackInterceptor } from '../hooks/useBackButton';
 import { QuranDownloadModal } from '../components/QuranReader/DownloadModals';
 import ReciterSelectModal from '../components/QuranReader/ReciterSelectModal';
@@ -79,6 +80,23 @@ type SelectionMode = 'ayahs' | 'page' | 'quarter' | 'juz';
 type ActiveTab = 'setup' | 'plans' | 'review' | 'quiz';
 
 const MEMORIZATION_SETTINGS_STORAGE_KEY = 'memorization_settings_v1';
+const MEMORIZATION_ACTIVE_TAB_KEY = 'memorization_active_tab_v1';
+
+function readActiveMemorizationTab(): ActiveTab {
+    try {
+        const saved = sessionStorage.getItem(MEMORIZATION_ACTIVE_TAB_KEY);
+        if (saved === 'setup' || saved === 'plans' || saved === 'review' || saved === 'quiz') {
+            return saved;
+        }
+    } catch {}
+    return 'setup';
+}
+
+function clearSavedMemorizationTab(): void {
+    try {
+        sessionStorage.removeItem(MEMORIZATION_ACTIVE_TAB_KEY);
+    } catch {}
+}
 
 interface SavedMemorizationSettings {
     selectionMode?: SelectionMode;
@@ -134,8 +152,14 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
 
     const initialSavedSettings = React.useMemo(() => readSavedMemorizationSettings(), []);
 
-    // Tabs
-    const [activeTab, setActiveTab] = useState<ActiveTab>('setup');
+    // Tabs (persisted in sessionStorage so returning from a session restores the same tab)
+    const [activeTab, setActiveTabState] = useState<ActiveTab>(() => readActiveMemorizationTab());
+    const setActiveTab = React.useCallback((tab: ActiveTab) => {
+        setActiveTabState(tab);
+        try {
+            sessionStorage.setItem(MEMORIZATION_ACTIVE_TAB_KEY, tab);
+        } catch {}
+    }, []);
 
     // Selection Mode: by ayah, by page, by quarter, or by juz
     const [selectionMode, setSelectionMode] = useState<SelectionMode>(() => {
@@ -346,18 +370,31 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
         testAfterSession
     ]);
 
+    const closeActiveOverlay = React.useCallback((): boolean => {
+        if (showGuide) { setShowGuide(false); return true; }
+        if (showPreviewModal) { setShowPreviewModal(false); return true; }
+        if (showQuizModal) { setShowQuizModal(false); return true; }
+        if (showResumePrompt) { setShowResumePrompt(false); return true; }
+        if (activePicker) { setActivePicker(null); return true; }
+        if (showDownloadModal) { setShowDownloadModal(false); return true; }
+        return false;
+    }, [showGuide, showPreviewModal, showQuizModal, showResumePrompt, activePicker, showDownloadModal]);
+
+    const handleTopBarBack = React.useCallback(() => {
+        if (closeActiveOverlay()) return;
+        clearSavedMemorizationTab();
+        onBack();
+    }, [closeActiveOverlay, onBack]);
+
     // Back Interceptor
     useEffect(() => {
         const interceptor = () => {
-            if (showPreviewModal) { setShowPreviewModal(false); return true; }
-            if (showQuizModal) { setShowQuizModal(false); return true; }
-            if (showResumePrompt) { setShowResumePrompt(false); return true; }
-            if (activePicker) { setActivePicker(null); return true; }
-            if (showDownloadModal) { setShowDownloadModal(false); return true; }
+            if (closeActiveOverlay()) return true;
+            clearSavedMemorizationTab();
             return false;
         };
         return registerBackInterceptor(interceptor);
-    }, [showPreviewModal, showQuizModal, showResumePrompt, activePicker, showDownloadModal]);
+    }, [closeActiveOverlay]);
 
     // Update range when Page changes
     const handlePageSelect = (pageNum: number) => {
@@ -428,6 +465,10 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
         });
         refreshData();
 
+        try {
+            sessionStorage.setItem(MEMORIZATION_ACTIVE_TAB_KEY, activeTab);
+        } catch {}
+
         onNavigate('memorization-session', { memorizationSettings: sessionSettings });
     };
 
@@ -477,7 +518,7 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                     <div className="relative flex items-center justify-center w-full min-h-[44px]">
                         <div className={`absolute ${isEn ? 'left-0' : 'right-0'} flex items-center`}>
                             <button
-                                onClick={onBack}
+                                onClick={handleTopBarBack}
                                 className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer border-0"
                                 title={isEn ? 'Go Back' : 'رجوع للخلف'}
                             >
@@ -503,7 +544,10 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                 <HelpCircle size={20} />
                             </button>
                             <button
-                                onClick={() => onNavigate('home')}
+                                onClick={() => {
+                                    clearSavedMemorizationTab();
+                                    onNavigate('home');
+                                }}
                                 className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer border-0"
                                 title={isEn ? 'Home Page' : 'الصفحة الرئيسية'}
                             >
@@ -558,11 +602,17 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                         <span className="truncate">{isEn ? 'Review' : 'المراجعة'}</span>
                         {stats.dueTodayCount > 0 && (
                             <span className="relative flex w-2.5 h-2.5 shrink-0">
-                                <span className="animate-ping absolute inset-0 rounded-full bg-amber-400 opacity-75"></span>
                                 <span
-                                    className="relative inline-flex w-2.5 h-2.5 rounded-full bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600"
+                                    className="animate-ping absolute inset-0 rounded-full opacity-75"
+                                    style={{ backgroundColor: activeTab === 'review' ? btnTextColor : primaryColor }}
+                                ></span>
+                                <span
+                                    className="relative inline-flex w-2.5 h-2.5 rounded-full"
                                     style={{
-                                        boxShadow: '0 2px 0 #b45309, 0 3px 6px rgba(245, 158, 11, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.9)'
+                                        backgroundColor: activeTab === 'review' ? btnTextColor : primaryColor,
+                                        boxShadow: activeTab === 'review'
+                                            ? '0 1px 2px rgba(0, 0, 0, 0.25)'
+                                            : `0 2px 0 rgba(0, 0, 0, 0.22), 0 3px 6px ${hexToRgba(primaryColor, 0.4)}, inset 0 1px 1px rgba(255, 255, 255, 0.75)`
                                     }}
                                 ></span>
                             </span>
@@ -600,7 +650,10 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                         {/* Streak Badge */}
                         <div 
                             className="wird-inner-raised flex items-center px-3 py-1.5 rounded-full text-xs font-bold"
-                            style={{ backgroundColor: '#FEF3C7', color: '#D97706' }}
+                            style={{
+                                backgroundColor: isBlackTheme ? 'rgba(255, 255, 255, 0.14)' : hexToRgba(primaryColor, 0.14),
+                                color: primaryColor
+                            }}
                         >
                             <span>{stats.streakDays} {isEn ? 'Days' : 'أيام'}</span>
                         </div>
@@ -626,26 +679,34 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                     {/* Breakdown Badges: Mastered vs Active Review */}
                     {memorizedRanges.length > 0 && (
                         <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-100 dark:border-white/5">
-                            <div className="wird-inner-raised p-2.5 rounded-xl bg-emerald-500/10 flex items-center justify-between">
+                            <div
+                                className="wird-inner-raised p-2.5 rounded-xl flex items-center justify-between"
+                                style={{
+                                    backgroundColor: isBlackTheme ? 'rgba(255, 255, 255, 0.12)' : hexToRgba(primaryColor, 0.12),
+                                    color: primaryColor
+                                }}
+                            >
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                    <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
-                                    <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 truncate">
+                                    <ShieldCheck size={14} className="shrink-0" />
+                                    <span className="text-[10px] font-bold truncate">
                                         {isEn ? 'Confirmed Mastered' : 'الحفظ الراسخ المؤكّد'}
                                     </span>
                                 </div>
-                                <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
+                                <span className="text-xs font-black tabular-nums">
                                     {memorizedRanges.filter(r => r.isMastered).length}
                                 </span>
                             </div>
 
-                            <div className="wird-inner-raised p-2.5 rounded-xl bg-amber-500/10 flex items-center justify-between">
+                            <div
+                                className="wird-inner-raised p-2.5 rounded-xl flex items-center justify-between bg-slate-100/85 dark:bg-white/5 text-slate-700 dark:text-zinc-200"
+                            >
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                    <Clock size={14} className="text-amber-600 shrink-0" />
-                                    <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 truncate">
+                                    <Clock size={14} className="shrink-0" style={{ color: primaryColor }} />
+                                    <span className="text-[10px] font-bold truncate">
                                         {isEn ? 'Currently In Review' : 'قيد المراجعة والتثبيت'}
                                     </span>
                                 </div>
-                                <span className="text-xs font-black text-amber-700 dark:text-amber-300 tabular-nums">
+                                <span className="text-xs font-black tabular-nums" style={{ color: primaryColor }}>
                                     {memorizedRanges.filter(r => !r.isMastered).length}
                                 </span>
                             </div>
@@ -840,7 +901,7 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                 type="button"
                                 onClick={() => setShowPreviewModal(true)}
                                 className="app-page-card border-0 w-full py-3 rounded-2xl bg-white dark:bg-[#1E293B] font-bold text-xs flex items-center justify-center cursor-pointer transition-all"
-                                style={{ color: isBlackTheme ? '#FFFFFF' : '#059669' }}
+                                style={{ color: primaryColor }}
                             >
                                 <span>{isEn ? 'Preview Verses & Tafseer First' : 'معاينة الآيات وقراءة التفسير الميسر أولاً'}</span>
                             </button>
@@ -936,9 +997,10 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                         }}
                                         className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 cursor-pointer app-3d-checkbox ${
                                             linkedRepeat
-                                                ? 'app-3d-checkbox-checked bg-emerald-500 text-white'
+                                                ? 'app-3d-checkbox-checked'
                                                 : 'bg-slate-100 dark:bg-zinc-800 text-transparent'
                                         }`}
+                                        style={linkedRepeat ? { backgroundColor: primaryColor, color: btnTextColor } : undefined}
                                         aria-label={isEn ? 'Linked Repeat' : 'الربط بالسابقة'}
                                     >
                                         {linkedRepeat && <Check size={14} strokeWidth={3} />}
@@ -947,12 +1009,17 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                             </div>
 
                             {/* Cumulative Methods Single Card (2-button selector) */}
-                            <div className="wird-inner-raised border-0 p-3.5 rounded-2xl bg-amber-50/90 dark:bg-[#0F172A]/80 space-y-2.5">
+                            <div
+                                className="wird-inner-raised border-0 p-3.5 rounded-2xl space-y-2.5"
+                                style={{
+                                    backgroundColor: isBlackTheme ? 'rgba(255, 255, 255, 0.06)' : hexToRgba(primaryColor, 0.08)
+                                }}
+                            >
                                 <div>
-                                    <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                                    <div className="text-xs font-bold" style={{ color: primaryColor }}>
                                         {isEn ? 'Cumulative Memorization' : 'الحفظ التراكمي'}
                                     </div>
-                                    <div className="text-[10px] text-amber-700 dark:text-amber-400">
+                                    <div className="text-[10px] opacity-75">
                                         {isShanqiti3x3
                                             ? (isEn ? '3-verse groups with in-group linking & full consolidation' : 'تقسيم النطاق لمجموعات من 3 آيات مع الربط والتثبيت الشامل')
                                             : isCumulative
@@ -976,7 +1043,7 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                         className={`px-2 py-2.5 rounded-xl text-[10.5px] sm:text-xs transition-all border-0 cursor-pointer flex items-center justify-center gap-1.5 text-center leading-snug active:translate-y-[2px] ${
                                             isCumulative
                                                 ? 'font-black'
-                                                : 'wird-inner-raised bg-white dark:bg-[#1E293B] text-amber-900 dark:text-amber-200 font-bold opacity-85 hover:opacity-100'
+                                                : 'wird-inner-raised bg-white dark:bg-[#1E293B] text-slate-700 dark:text-zinc-200 font-bold opacity-85 hover:opacity-100'
                                         }`}
                                         style={isCumulative ? primary3DStyle : undefined}
                                         aria-label={isEn ? 'Cumulative Loop' : 'الحفظ التراكمي'}
@@ -999,7 +1066,7 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                         className={`px-2 py-2.5 rounded-xl text-[10.5px] sm:text-xs transition-all border-0 cursor-pointer flex items-center justify-center gap-1.5 text-center leading-snug active:translate-y-[2px] ${
                                             isShanqiti3x3
                                                 ? 'font-black'
-                                                : 'wird-inner-raised bg-white dark:bg-[#1E293B] text-amber-900 dark:text-amber-200 font-bold opacity-85 hover:opacity-100'
+                                                : 'wird-inner-raised bg-white dark:bg-[#1E293B] text-slate-700 dark:text-zinc-200 font-bold opacity-85 hover:opacity-100'
                                         }`}
                                         style={isShanqiti3x3 ? primary3DStyle : undefined}
                                         aria-label={isEn ? 'Shanqiti Cumulative (3×3)' : 'الحفظ التراكمي الشنقيطي (3×3)'}
@@ -1069,7 +1136,13 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                             <div className="flex items-center gap-2 mt-2 text-[11px] font-bold" style={{ color: primaryColor }}>
                                                 <span>{plan.totalDays} {isEn ? 'Days' : 'يوماً'}</span>
                                                 {isEnrolled && (
-                                                    <span className="app-3d-badge border-0 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600">
+                                                    <span
+                                                        className="app-3d-badge border-0 px-2.5 py-0.5 rounded-full"
+                                                        style={{
+                                                            backgroundColor: isBlackTheme ? 'rgba(255, 255, 255, 0.14)' : hexToRgba(primaryColor, 0.14),
+                                                            color: primaryColor
+                                                        }}
+                                                    >
                                                         {isEn ? `Day ${progress.currentDay}` : `اليوم ${progress.currentDay}`}
                                                     </span>
                                                 )}
@@ -1157,16 +1230,25 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                             {/* Status Badge */}
                                             <div className="flex items-center gap-1.5">
                                                 {range.isMastered && (
-                                                    <span className="app-3d-badge border-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 flex items-center gap-1">
+                                                    <span
+                                                        className="app-3d-badge border-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1"
+                                                        style={{
+                                                            backgroundColor: isBlackTheme ? 'rgba(255, 255, 255, 0.16)' : hexToRgba(primaryColor, 0.14),
+                                                            color: primaryColor
+                                                        }}
+                                                    >
                                                         <ShieldCheck size={11} />
                                                         <span>{isEn ? 'Mastered' : 'راسخ مؤكد'}</span>
                                                     </span>
                                                 )}
                                                 <div 
                                                     className="app-3d-badge border-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold"
-                                                    style={{
-                                                        backgroundColor: isDue ? '#FEE2E2' : '#DCFCE7',
-                                                        color: isDue ? '#B91C1C' : '#15803D'
+                                                    style={isDue ? {
+                                                        backgroundColor: isBlackTheme ? 'rgba(239, 68, 68, 0.2)' : '#FEE2E2',
+                                                        color: isBlackTheme ? '#FCA5A5' : '#B91C1C'
+                                                    } : {
+                                                        backgroundColor: isBlackTheme ? 'rgba(255, 255, 255, 0.14)' : hexToRgba(primaryColor, 0.14),
+                                                        color: primaryColor
                                                     }}
                                                 >
                                                     {isDue ? (isEn ? 'Due Today' : 'مستحق اليوم') : (isEn ? 'Scheduled' : 'مجدول')}
@@ -1185,10 +1267,10 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                                     reader: range.readerId,
                                                     rangeId: range.id
                                                 })}
-                                                className="flex-1 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center active:translate-y-[2px] transition-all border-0 cursor-pointer"
+                                                className="flex-1 h-9 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center active:translate-y-[2px] transition-all border-0 cursor-pointer"
                                                 style={primary3DStyle}
                                             >
-                                                <span>{isEn ? 'Start Review & Repeat' : 'بدء المراجعة والتكرار'}</span>
+                                                <span className="truncate">{isEn ? 'Start Review & Repeat' : 'بدء المراجعة والتكرار'}</span>
                                             </button>
 
                                             <button
@@ -1197,7 +1279,7 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                                     setQuizTargetRange(range);
                                                     setShowQuizModal(true);
                                                 }}
-                                                className="app-page-card border-0 px-3 h-10 rounded-xl bg-white dark:bg-[#0F172A] flex items-center justify-center transition-all cursor-pointer text-xs font-bold"
+                                                className="app-page-card border-0 px-3 h-9 rounded-xl bg-white dark:bg-[#0F172A] flex items-center justify-center transition-all cursor-pointer text-xs font-bold shrink-0"
                                                 title={isEn ? 'Test This Range' : 'اختبار وتثبيت هذا النطاق'}
                                             >
                                                 <span>{isEn ? 'Test' : 'اختبار'}</span>
@@ -1207,32 +1289,31 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                                             <button
                                                 type="button"
                                                 onClick={() => handleToggleMastery(range.id)}
-                                                className={`px-3 h-10 rounded-xl flex items-center justify-center gap-1 transition-all border-0 cursor-pointer text-xs font-bold ${
-                                                    range.isMastered 
-                                                        ? 'bg-emerald-500 text-white active:translate-y-[2px]' 
-                                                        : 'app-page-card bg-white dark:bg-[#0F172A] text-emerald-700 dark:text-emerald-300'
+                                                className={`px-3 h-9 rounded-xl flex items-center justify-center gap-1 transition-all border-0 cursor-pointer text-xs font-bold shrink-0 ${
+                                                    range.isMastered
+                                                        ? 'active:translate-y-[2px]'
+                                                        : 'app-page-card bg-white dark:bg-[#0F172A]'
                                                 }`}
-                                                style={range.isMastered ? {
-                                                    boxShadow: '0 4px 0 #047857, inset 0 1.5px 2px rgba(255,255,255,0.4)'
-                                                } : undefined}
+                                                style={range.isMastered ? primary3DStyle : { color: primaryColor }}
                                                 title={range.isMastered 
                                                     ? (isEn ? 'Marked as Mastered (Click to re-activate regular review)' : 'حفظ راسخ ومؤكد (انقر لإعادته للمراجعة الدورية)')
                                                     : (isEn ? 'Confirm as Fully Mastered' : 'تأكيد الحفظ ورسوخه')}
                                             >
-                                                <CheckCircle size={15} />
+                                                <CheckCircle size={14} />
                                                 <span>{range.isMastered ? (isEn ? 'Mastered' : 'مؤكّد') : (isEn ? 'Confirm' : 'تأكيد')}</span>
                                             </button>
 
                                             <button
                                                 type="button"
                                                 onClick={() => handleDeleteRange(range.id)}
-                                                className="w-10 h-10 rounded-xl bg-red-500 text-white flex items-center justify-center active:translate-y-[2px] transition-all border-0 cursor-pointer"
+                                                className="w-8 h-8 rounded-lg bg-red-500 text-white flex items-center justify-center active:translate-y-[2px] transition-all border-0 cursor-pointer shrink-0"
                                                 style={{
-                                                    boxShadow: '0 4px 0 #b91c1c, inset 0 1.5px 1px rgba(255,255,255,0.35)'
+                                                    boxShadow: '0 2.5px 0 #b91c1c, inset 0 1px 1px rgba(255,255,255,0.35)'
                                                 }}
                                                 title={isEn ? 'Delete' : 'حذف'}
+                                                aria-label={isEn ? 'Delete' : 'حذف'}
                                             >
-                                                <Trash2 size={16} />
+                                                <Trash2 size={14} />
                                             </button>
                                         </div>
                                     </div>
@@ -1352,8 +1433,32 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                 >
                     <div 
                         className="app-page-card border-0 w-full max-w-[320px] rounded-[2rem] p-4 flex flex-col max-h-[75dvh] bg-white dark:bg-[#1E293B]" 
+                        dir={isEn ? 'ltr' : 'rtl'}
                         onClick={e => e.stopPropagation()}
                     >
+                        <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-slate-100 dark:border-white/5 px-1 shrink-0">
+                            <span className="font-bold text-xs" style={{ color: primaryColor }}>
+                                {activePicker === 'fromSurah' ? (isEn ? 'Select Starting Surah' : 'اختر سورة البداية')
+                                    : activePicker === 'toSurah' ? (isEn ? 'Select Ending Surah' : 'اختر سورة النهاية')
+                                    : activePicker === 'fromAyah' ? (isEn ? 'Select Starting Ayah' : 'اختر آية البداية')
+                                    : activePicker === 'toAyah' ? (isEn ? 'Select Ending Ayah' : 'اختر آية النهاية')
+                                    : activePicker === 'page' ? (isEn ? 'Select Mushaf Page' : 'اختر صفحة المصحف')
+                                    : activePicker === 'quarter' ? (isEn ? 'Select Quarter' : 'اختر ربع الحزب')
+                                    : activePicker === 'juz' ? (isEn ? 'Select Juz' : 'اختر الجزء')
+                                    : activePicker === 'pause' ? (isEn ? 'Recitation Pause' : 'سكتة الترديد')
+                                    : activePicker === 'ayah' ? (isEn ? 'Ayah Repeat' : 'تكرار الآية')
+                                    : (isEn ? 'Range Repeat' : 'تكرار النطاق')}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setActivePicker(null)}
+                                className="app-page-card border-0 w-7 h-7 rounded-full flex items-center justify-center bg-slate-100 dark:bg-[#0F172A] text-slate-600 dark:text-zinc-300 cursor-pointer active:scale-90 transition-all"
+                                aria-label={isEn ? 'Back' : 'رجوع'}
+                                title={isEn ? 'Back' : 'رجوع'}
+                            >
+                                <X size={14} />
+                            </button>
+                        </div>
                         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hide space-y-2.5 p-1.5 text-right" dir={isEn ? 'ltr' : 'rtl'}>
                             {/* Surah Picker */}
                             {(activePicker === 'fromSurah' || activePicker === 'toSurah') && (
@@ -1601,6 +1706,17 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                     onSelect={(id) => { setSelectedReader(id); setActivePicker(null); }}
                     isLandscape={false}
                     readersList={MEMORIZATION_READERS}
+                    currentTheme={
+                        isBlackTheme
+                            ? THEMES.deep_black
+                            : themeKey === 'sky_mode'
+                                ? THEMES.night_sky
+                                : themeKey === 'emerald_mode'
+                                    ? THEMES.green
+                                    : themeKey === 'burgundy_mode'
+                                        ? THEMES.maroon
+                                        : THEMES.gold
+                    }
                 />
             )}
 
@@ -1633,6 +1749,7 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                     toSurah={quizTargetRange?.toSurah || toSurah}
                     toAyah={quizTargetRange?.toAyah || toAyah}
                     rangeId={quizTargetRange?.id}
+                    readerId={quizTargetRange?.readerId || selectedReader}
                     primaryColor={primaryColor}
                     btnTextColor={btnTextColor}
                     isEn={isEn}

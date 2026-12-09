@@ -48,6 +48,7 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
 
     const { config, refreshLocation, updateConfig } = usePrayerTimes();
     const [heading, setHeading] = useState(0);
+    const [unwrappedHeading, setUnwrappedHeading] = useState(0);
     const [qiblaDirection, setQiblaDirection] = useState<number | null>(null);
     const [isAligned, setIsAligned] = useState(false);
     const [error, setError] = useState('');
@@ -73,59 +74,96 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
     const hasVibratedRef = useRef(false);
     const [permissionStatus, setPermissionStatus] = useState<string>('unknown');
     const [isSensorActive, setIsSensorActive] = useState(false);
+    const [isRelativeOnly, setIsRelativeOnly] = useState(false);
 
-    // Continuous unwrapped heading tracking to eliminate 0°/360° spinning glitches
+    // Sensor priority & continuous unwrapped heading tracking to eliminate Android relative overwrite & 0°/360° spin glitches
+    const hasAbsoluteRef = useRef(false);
+    const sensorMountTimeRef = useRef(0);
     const lastRawAngleRef = useRef<number | null>(null);
     const unwrappedHeadingRef = useRef<number>(0);
     const isDraggingRef = useRef(false);
     const dragStartAngleRef = useRef<number>(0);
     const dragStartHeadingRef = useRef<number>(0);
 
-    const updateHeadingValue = (rawAngle: number) => {
+    const updateHeadingValue = (rawAngle: number, fromSensor = true) => {
         // Account for screen orientation angle (e.g. landscape mode)
         let screenAngle = 0;
         if (typeof window !== 'undefined') {
-            if (window.orientation !== undefined) {
-                screenAngle = Number(window.orientation) || 0;
-            } else if (window.screen && window.screen.orientation && window.screen.orientation.angle !== undefined) {
-                screenAngle = window.screen.orientation.angle || 0;
+            if (window.screen && window.screen.orientation && window.screen.orientation.angle !== undefined) {
+                screenAngle = Number(window.screen.orientation.angle) || 0;
+            } else if ((window as any).orientation !== undefined) {
+                screenAngle = Number((window as any).orientation) || 0;
             }
         }
 
-        const normalizedAngle = (rawAngle + screenAngle + 360) % 360;
+        const normalizedAngle = ((rawAngle + screenAngle) % 360 + 360) % 360;
 
         if (lastRawAngleRef.current === null) {
             lastRawAngleRef.current = normalizedAngle;
             unwrappedHeadingRef.current = normalizedAngle;
         } else {
             // Shortest angle delta (-180 to +180)
-            let delta = (normalizedAngle - (unwrappedHeadingRef.current % 360) + 540) % 360 - 180;
+            const currentMod = ((unwrappedHeadingRef.current % 360) + 360) % 360;
+            const delta = ((normalizedAngle - currentMod + 540) % 360) - 180;
             unwrappedHeadingRef.current += delta;
             lastRawAngleRef.current = normalizedAngle;
         }
 
-        setIsSensorActive(true);
-        const finalNormalized = (unwrappedHeadingRef.current % 360 + 360) % 360;
+        if (fromSensor) {
+            setIsSensorActive(true);
+        }
+        const finalNormalized = ((unwrappedHeadingRef.current % 360) + 360) % 360;
+        setUnwrappedHeading(unwrappedHeadingRef.current);
         setHeading(finalNormalized);
     };
 
+    const handleAbsoluteOrientation = (event: DeviceOrientationEvent) => {
+        if (event.alpha === null || Number.isNaN(event.alpha)) return;
+        hasAbsoluteRef.current = true;
+        setIsRelativeOnly(false);
+        updateHeadingValue((360 - event.alpha) % 360, true);
+    };
+
     const handleOrientation = (event: DeviceOrientationEvent) => {
-        let angle: number | undefined;
-        if ((event as any).webkitCompassHeading !== undefined && (event as any).webkitCompassHeading !== null) {
+        const webkitHeading = (event as any).webkitCompassHeading;
+        if (typeof webkitHeading === 'number' && !Number.isNaN(webkitHeading)) {
             // iOS Magnetic North Heading
-            angle = (event as any).webkitCompassHeading;
-        } else if (event.absolute !== false && event.alpha !== null) {
-            // Android Absolute North
-            angle = (360 - event.alpha) % 360;
-        } else if (event.alpha !== null) {
-            // Android Relative North
-            angle = (360 - event.alpha) % 360;
+            hasAbsoluteRef.current = true;
+            setIsRelativeOnly(false);
+            updateHeadingValue(webkitHeading, true);
+            return;
         }
-        
-        if (typeof angle === 'number' && !isNaN(angle)) {
-            updateHeadingValue(angle);
+
+        // Ignore relative Android deviceorientation whenever an absolute sensor stream exists
+        if (hasAbsoluteRef.current && event.absolute !== true) {
+            return;
+        }
+
+        if (event.alpha !== null && !Number.isNaN(event.alpha)) {
+            if (event.absolute === true) {
+                hasAbsoluteRef.current = true;
+                setIsRelativeOnly(false);
+                updateHeadingValue((360 - event.alpha) % 360, true);
+                return;
+            }
+
+            // On Android, wait briefly for deviceorientationabsolute before treating device as relative-only
+            if (typeof window !== 'undefined' && 'ondeviceorientationabsolute' in window && Date.now() - sensorMountTimeRef.current < 800) {
+                return;
+            }
+
+            setIsRelativeOnly(true);
+            updateHeadingValue((360 - event.alpha) % 360, true);
         }
     };
+
+    const absoluteListenerRef = useRef<(e: DeviceOrientationEvent) => void>(handleAbsoluteOrientation);
+    const orientationListenerRef = useRef<(e: DeviceOrientationEvent) => void>(handleOrientation);
+    absoluteListenerRef.current = handleAbsoluteOrientation;
+    orientationListenerRef.current = handleOrientation;
+
+    const stableAbsoluteHandlerRef = useRef((e: DeviceOrientationEvent) => absoluteListenerRef.current(e));
+    const stableOrientationHandlerRef = useRef((e: DeviceOrientationEvent) => orientationListenerRef.current(e));
 
     const waitingForLocationSettingsRef = useRef(false);
 
@@ -191,7 +229,9 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                 const permission = await (window.DeviceOrientationEvent as any).requestPermission();
                 if (permission === 'granted') {
                     setPermissionStatus('granted');
-                    window.addEventListener('deviceorientation', handleOrientation, true);
+                    sensorMountTimeRef.current = Date.now();
+                    window.removeEventListener('deviceorientation', stableOrientationHandlerRef.current, true);
+                    window.addEventListener('deviceorientation', stableOrientationHandlerRef.current, true);
                     return true;
                 } else {
                     setPermissionStatus('denied');
@@ -308,15 +348,22 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
         } else {
             setError(isEn ? 'Unable to determine location from Prayer Times settings.' : 'تعذر تحديد الموقع من إعدادات مواقيت الصلاة.');
         }
+    }, [effectiveLat, effectiveLng, isEn]);
 
-        // Auto-start compass orientation on entering the page
+    useEffect(() => {
+        sensorMountTimeRef.current = Date.now();
+        hasAbsoluteRef.current = false;
+        const absHandler = stableAbsoluteHandlerRef.current;
+        const oriHandler = stableOrientationHandlerRef.current;
+
+        // Auto-start compass orientation once on page mount
         const startCompass = async () => {
             if (typeof (window.DeviceOrientationEvent as any)?.requestPermission === 'function') {
                 try {
                     const permission = await (window.DeviceOrientationEvent as any).requestPermission();
                     if (permission === 'granted') {
                         setPermissionStatus('granted');
-                        window.addEventListener('deviceorientation', handleOrientation, true);
+                        window.addEventListener('deviceorientation', oriHandler, true);
                         return;
                     } else {
                         setPermissionStatus('prompt');
@@ -324,23 +371,23 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                 } catch (e) {
                     setPermissionStatus('prompt');
                 }
-            } else {
-                setPermissionStatus('granted');
+                return;
             }
 
+            setPermissionStatus('granted');
             if ('ondeviceorientationabsolute' in window) {
-                (window as any).addEventListener('deviceorientationabsolute', handleOrientation, true);
+                (window as any).addEventListener('deviceorientationabsolute', absHandler, true);
             }
-            (window as any).addEventListener('deviceorientation', handleOrientation, true);
+            window.addEventListener('deviceorientation', oriHandler, true);
         };
 
         startCompass();
 
         return () => {
-            (window as any).removeEventListener('deviceorientation', handleOrientation, true);
-            (window as any).removeEventListener('deviceorientationabsolute', handleOrientation, true);
+            window.removeEventListener('deviceorientation', oriHandler, true);
+            (window as any).removeEventListener('deviceorientationabsolute', absHandler, true);
         };
-    }, [effectiveLat, effectiveLng, isEn]);
+    }, []);
 
     const calculateQiblaDirection = (latitude: number, longitude: number) => {
         const kaabaLat = 21.4225;
@@ -424,7 +471,7 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
         const delta = currentTouchAngle - dragStartAngleRef.current;
         const newHeading = (dragStartHeadingRef.current - delta + 360) % 360;
         
-        updateHeadingValue(newHeading);
+        updateHeadingValue(newHeading, false);
     };
 
     const handleTouchOrMouseUp = () => {
@@ -573,6 +620,17 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                                         : '0 10px 0 #cbd5e1, 0 22px 36px rgba(15,23,42,0.2), inset 0 2px 4px rgba(255,255,255,0.98)')
                             }}
                         >
+                            {/* المؤشر العلوي الثابت لاتجاه الهاتف (عند محاذاة سهم القبلة معه تكون متجهاً للقبلة) */}
+                            <div
+                                className="absolute top-0.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex items-center justify-center"
+                                aria-hidden="true"
+                            >
+                                <i
+                                    className="fa-solid fa-caret-down text-sm drop-shadow-sm transition-colors duration-300"
+                                    style={{ color: isAligned ? '#22c55e' : primaryColor }}
+                                ></i>
+                            </div>
+
                             {/* القرص الداخلي الغائر والمجسم */}
                             <div
                                 className="relative w-full h-full rounded-full flex items-center justify-center"
@@ -734,9 +792,17 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                                      {isAligned 
                                         ? (isEn ? "May Allah accept your prayers" : "تقبل الله طاعتكم 🤲") 
                                         : (isEn 
-                                            ? `Align the pointer arrow with the North mark (N)` 
-                                            : `قم بمحاذاة سهم القبلة مع علامة الشمال (ش)`)}
+                                            ? `Rotate your phone until the Qibla arrow points straight up to the top marker` 
+                                            : `أدر هاتفك حتى يشير سهم القبلة للأعلى نحو المؤشر العلوي`)}
                                 </p>
+                            </div>
+                        )}
+
+                        {isRelativeOnly && !error && (
+                            <div className="app-page-card border-0 p-3 rounded-2xl w-full max-w-md mx-auto mb-3 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-bold text-xs leading-relaxed">
+                                {isEn
+                                    ? 'Compass is using relative motion (magnetic sensor unavailable) — calibrate in a figure-8 or verify via the Map tab.'
+                                    : 'البوصلة تعمل بالحركة النسبية لعدم توفر حساس مغناطيسي دقيق — يُنصح بمعايرة الهاتف على شكل ∞ أو التأكد عبر تبويب الخريطة.'}
                             </div>
                         )}
                         
@@ -768,6 +834,9 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                             lng={effectiveLng}
                             gpsAccuracy={effectiveAccuracy}
                             theme={theme}
+                            themeKey={themeKey}
+                            isNightMode={isNightMode}
+                            homeThemeVariant={homeThemeVariant}
                         />
                     </div>
                 )}
@@ -777,24 +846,51 @@ function Qibla({ onBack, onNavigate }: { onBack: () => void, onNavigate: (page: 
                         <ARQibla
                             qiblaDirection={qiblaDirection}
                             heading={heading}
+                            unwrappedHeading={unwrappedHeading}
                             isAligned={isAligned}
                             theme={theme}
                             themeKey={themeKey}
                             isNightMode={isNightMode}
                             homeThemeVariant={homeThemeVariant}
+                            permissionStatus={permissionStatus}
+                            onRequestSensorPermission={requestSensorPermission}
                         />
                     </div>
                 )}
 
                 {activeMode === 'sun_moon' && typeof effectiveLat === 'number' && typeof effectiveLng === 'number' && qiblaDirection !== null && (
                     <div className="w-full max-w-2xl mx-auto flex flex-col">
-                        <SunMoonQibla lat={effectiveLat} lng={effectiveLng} qiblaDirection={qiblaDirection} heading={heading} theme={theme} />
+                        <SunMoonQibla
+                            lat={effectiveLat}
+                            lng={effectiveLng}
+                            qiblaDirection={qiblaDirection}
+                            heading={heading}
+                            unwrappedHeading={unwrappedHeading}
+                            theme={theme}
+                            themeKey={themeKey}
+                            isNightMode={isNightMode}
+                            homeThemeVariant={homeThemeVariant}
+                            permissionStatus={permissionStatus}
+                            onRequestSensorPermission={requestSensorPermission}
+                        />
                     </div>
                 )}
 
                 {activeMode === 'shadow' && typeof effectiveLat === 'number' && typeof effectiveLng === 'number' && qiblaDirection !== null && (
                     <div className="w-full max-w-2xl mx-auto flex flex-col">
-                        <ShadowQibla lat={effectiveLat} lng={effectiveLng} qiblaDirection={qiblaDirection} heading={heading} theme={theme} />
+                        <ShadowQibla
+                            lat={effectiveLat}
+                            lng={effectiveLng}
+                            qiblaDirection={qiblaDirection}
+                            heading={heading}
+                            unwrappedHeading={unwrappedHeading}
+                            theme={theme}
+                            themeKey={themeKey}
+                            isNightMode={isNightMode}
+                            homeThemeVariant={homeThemeVariant}
+                            permissionStatus={permissionStatus}
+                            onRequestSensorPermission={requestSensorPermission}
+                        />
                     </div>
                 )}
             </main>

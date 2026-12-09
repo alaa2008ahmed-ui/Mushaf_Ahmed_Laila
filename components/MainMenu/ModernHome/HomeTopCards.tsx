@@ -214,6 +214,17 @@ export const HomePrayerCard: React.FC<HomePrayerCardProps> = ({
           lat={config.location?.lat}
           lng={config.location?.lng}
           alignedColor={isEmeraldTheme && !isNightMode ? '#f59e0b' : '#10b981'}
+          themeVariant={
+            isNightMode || isBlackTheme
+              ? 'night'
+              : isSkyTheme
+                ? 'sky'
+                : isEmeraldTheme
+                  ? 'emerald'
+                  : isBurgundyTheme
+                    ? 'burgundy'
+                    : 'gold'
+          }
         />
       </button>
     </div>

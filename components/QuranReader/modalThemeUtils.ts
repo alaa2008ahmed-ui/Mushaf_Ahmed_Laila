@@ -157,20 +157,17 @@ const getLiveQuranReaderColors = (): QuranPageColorOverrides | null => {
 
 export const resolveQuranModalPalette = (
     currentTheme?: any,
-    pageColors?: QuranPageColorOverrides
+    _pageColors?: QuranPageColorOverrides
 ): QuranModalPalette => {
-    const liveColors = getLiveQuranReaderColors();
-
-    // 1. Page Background: strictly match the actual reading page background
-    const modalBg =
-        isValidOpaqueColor(pageColors?.bgColor) ||
-        isValidOpaqueColor(liveColors?.bgColor) ||
-        isValidOpaqueColor(currentTheme?.bg) ||
-        (isDarkQuranTheme(currentTheme) ? '#000000' : '#ffffff');
+    // 1. Modal / Menu Background: strictly follow the base theme background (never custom Quran page bgColor)
+    const isThemeDark = isDarkQuranTheme(currentTheme);
+    const modalBg = isThemeDark
+        ? (isValidOpaqueColor(currentTheme?.originalBg) || isValidOpaqueColor(currentTheme?.bg) || '#000000')
+        : '#ffffff';
 
     const modalBgRgb = parseColorRgb(modalBg);
     const bgLuminanceDark = isColorDarkByLuminance(modalBg);
-    const isDark = bgLuminanceDark !== null ? bgLuminanceDark : isDarkQuranTheme(currentTheme);
+    const isDark = bgLuminanceDark !== null ? bgLuminanceDark : isThemeDark;
     const isDeepBlack =
         isDark &&
         (currentTheme?.id === 'deep_black' ||

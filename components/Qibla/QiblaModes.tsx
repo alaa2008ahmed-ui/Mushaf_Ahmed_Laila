@@ -639,13 +639,34 @@ const buildAccuracyCircleGeoJson = (lat: number, lng: number, radiusMeters?: num
     };
 };
 
-const getQiblaModeStyles = (theme: any) => {
+const getQiblaModeStyles = (
+    theme: any,
+    themeKey?: string,
+    isNightMode?: boolean,
+    homeThemeVariant?: string
+) => {
     const isBlackTheme =
+        Boolean(isNightMode) ||
+        themeKey === 'black_gold' ||
+        themeKey === 'deep_black' ||
         theme?.bgColor === '#000000' ||
         theme?.name === 'أبيض وأسود' ||
         theme?.name === 'اسود' ||
         theme?.name === 'black';
-    const primaryColor = isBlackTheme ? '#FFFFFF' : (theme?.palette?.[0] || theme?.accent || '#2E7D5E');
+
+    let primaryColor = '#b45309';
+    if (isBlackTheme) {
+        primaryColor = '#FFFFFF';
+    } else if (homeThemeVariant === 'sky' || themeKey === 'sky_mode') {
+        primaryColor = '#0284c7';
+    } else if (homeThemeVariant === 'emerald' || themeKey === 'emerald_mode') {
+        primaryColor = '#059669';
+    } else if (homeThemeVariant === 'burgundy' || themeKey === 'burgundy_mode') {
+        primaryColor = '#9f1239';
+    } else {
+        primaryColor = theme?.palette?.[0] || theme?.accent || theme?.btnBg || '#2E7D5E';
+    }
+
     const btnTextColor = isBlackTheme ? '#000000' : '#FFFFFF';
     const surfaceCardClass = isBlackTheme
         ? 'bg-[#18181b] text-white'
@@ -663,27 +684,21 @@ const getQiblaModeStyles = (theme: any) => {
     };
 };
 
-const buildQiblaArcPoints2D = (lat1: number, lng1: number, lat2: number, lng2: number, steps = 36): [number, number][] => {
-    const dLat = lat2 - lat1;
-    const dLng = lng2 - lng1;
-    const dist = Math.hypot(dLat, dLng);
-    if (dist < 0.005) {
-        return [[lat1, lng1], [lat2, lng2]];
-    }
-    const midLat = (lat1 + lat2) / 2;
-    const midLng = (lng1 + lng2) / 2;
-    const arcLift = Math.min(Math.max(dist * 0.14, 0.08), 8);
-    const ctrlLat = midLat + arcLift;
-    const ctrlLng = midLng - (dLat / dist) * (arcLift * 0.35);
-
+const buildQiblaArcPoints2D = (lat1: number, lng1: number, lat2: number, lng2: number, steps = 64): [number, number][] => {
+    const geodesic = buildGeodesicQiblaPoints(lat1, lng1, lat2, lng2, steps);
     const points: [number, number][] = [];
-    for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const oneMinusT = 1 - t;
-        const pLat = oneMinusT * oneMinusT * lat1 + 2 * oneMinusT * t * ctrlLat + t * t * lat2;
-        const pLng = oneMinusT * oneMinusT * lng1 + 2 * oneMinusT * t * ctrlLng + t * t * lng2;
-        points.push([pLat, pLng]);
+    let prevLng: number | null = null;
+
+    for (const [rawLng, pLat] of geodesic) {
+        let adjustedLng = rawLng;
+        if (prevLng !== null) {
+            while (adjustedLng - prevLng > 180) adjustedLng -= 360;
+            while (adjustedLng - prevLng < -180) adjustedLng += 360;
+        }
+        prevLng = adjustedLng;
+        points.push([pLat, adjustedLng]);
     }
+
     return points;
 };
 
@@ -762,12 +777,18 @@ export const VisualQibla = ({
     lat,
     lng,
     gpsAccuracy,
-    theme
+    theme,
+    themeKey,
+    isNightMode,
+    homeThemeVariant
 }: {
     lat: number;
     lng: number;
     gpsAccuracy?: number | null;
     theme: any;
+    themeKey?: string;
+    isNightMode?: boolean;
+    homeThemeVariant?: string;
     cardBorderColor?: string;
 }) => {
     const { language } = useLanguage();
@@ -800,7 +821,7 @@ export const VisualQibla = ({
     const rotateRafRef = useRef<number | null>(null);
     const didHoldRotateRef = useRef(false);
 
-    const { isBlackTheme, primaryColor, btnTextColor, surfaceCardClass } = getQiblaModeStyles(theme);
+    const { isBlackTheme, primaryColor, btnTextColor, surfaceCardClass } = getQiblaModeStyles(theme, themeKey, isNightMode, homeThemeVariant);
 
     const mapAccentColor = isBlackTheme ? '#D97706' : primaryColor;
     const distanceKm = useMemo(() => Math.round(calcDistanceKm(lat, lng, KAABA_LAT, KAABA_LNG)), [lat, lng]);
@@ -1978,13 +1999,13 @@ const getARThemePalette = (
     };
 };
 
-export const ARQibla = ({ qiblaDirection, heading, isAligned, theme, themeKey, isNightMode, homeThemeVariant }: any) => {
+export const ARQibla = ({ qiblaDirection, heading, unwrappedHeading, isAligned, theme, themeKey, isNightMode, homeThemeVariant, permissionStatus, onRequestSensorPermission }: any) => {
     const { language } = useLanguage();
     const isEn = language === 'en';
     const videoRef = useRef<HTMLVideoElement>(null);
     const [error, setError] = useState('');
     const [showCameraPermissionModal, setShowCameraPermissionModal] = useState(false);
-    const { primaryColor, btnTextColor } = getQiblaModeStyles(theme);
+    const { primaryColor, btnTextColor } = getQiblaModeStyles(theme, themeKey, isNightMode, homeThemeVariant);
     const arPalette = getARThemePalette(theme, themeKey, isNightMode, homeThemeVariant);
 
     const startCamera = async () => {
@@ -2034,7 +2055,9 @@ export const ARQibla = ({ qiblaDirection, heading, isAligned, theme, themeKey, i
         };
     }, [isEn]);
 
-    const rotation = qiblaDirection - heading;
+    const dialHeading = typeof unwrappedHeading === 'number' && !Number.isNaN(unwrappedHeading) ? unwrappedHeading : heading;
+    const normalizedHeading = ((heading % 360) + 360) % 360;
+    const rotation = qiblaDirection - dialHeading;
     const arAccent = isAligned ? '#22c55e' : arPalette.accent;
 
     return (
@@ -2132,7 +2155,7 @@ export const ARQibla = ({ qiblaDirection, heading, isAligned, theme, themeKey, i
                         <span className="tabular-nums">
                             {isAligned
                                 ? (isEn ? 'Aligned' : 'متجه للقبلة')
-                                : (isEn ? `Heading ${Math.round(heading)}°` : `الاتجاه ${Math.round(heading)}°`)}
+                                : (isEn ? `Heading ${Math.round(normalizedHeading)}°` : `الاتجاه ${Math.round(normalizedHeading)}°`)}
                         </span>
                     </div>
                 </div>
@@ -2185,7 +2208,7 @@ export const ARQibla = ({ qiblaDirection, heading, isAligned, theme, themeKey, i
                             {/* Rotating Compass Ticks & 3D Cardinal Letters */}
                             <div
                                 className="absolute w-full h-full transition-transform duration-300 ease-out pointer-events-none"
-                                style={{ transform: `rotate(${-heading}deg)` }}
+                                style={{ transform: `rotate(${-dialHeading}deg)` }}
                             >
                                 {Array.from({ length: 24 }).map((_, i) => (
                                     <div
@@ -2262,8 +2285,23 @@ export const ARQibla = ({ qiblaDirection, heading, isAligned, theme, themeKey, i
                     </div>
                 </div>
 
-                {/* Bottom Controls: Compact 3D Camera Permission Prompt (if needed) + 3D Status Pill */}
+                {/* Bottom Controls: Compact 3D Camera/Sensor Permission Prompts + 3D Status Pill */}
                 <div className="relative z-10 w-full flex flex-col items-center gap-2.5">
+                    {permissionStatus === 'prompt' && onRequestSensorPermission && (
+                        <button
+                            type="button"
+                            onClick={onRequestSensorPermission}
+                            className="px-4 py-2 rounded-2xl text-xs font-black cursor-pointer transition-all active:scale-95"
+                            style={{
+                                backgroundColor: arPalette.isBlackTheme ? primaryColor : arPalette.accent,
+                                color: arPalette.isBlackTheme ? btnTextColor : '#FFFFFF',
+                                boxShadow: '0 4px 0 rgba(0,0,0,0.22)'
+                            }}
+                        >
+                            {isEn ? 'Enable Motion Sensors' : 'تفعيل حساس البوصلة والحركة'}
+                        </button>
+                    )}
+
                     {error && (
                         <div
                             className="w-full max-w-sm px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 backdrop-blur-md"
@@ -2327,11 +2365,11 @@ export const ARQibla = ({ qiblaDirection, heading, isAligned, theme, themeKey, i
     );
 };
 
-export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) => {
+export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, unwrappedHeading, theme, themeKey, isNightMode, homeThemeVariant, permissionStatus, onRequestSensorPermission }: any) => {
     const { language } = useLanguage();
     const isEn = language === 'en';
     const [time, setTime] = useState(new Date());
-    const { isBlackTheme, primaryColor, surfaceCardClass, softRowClass } = getQiblaModeStyles(theme);
+    const { isBlackTheme, primaryColor, btnTextColor, surfaceCardClass, softRowClass } = getQiblaModeStyles(theme, themeKey, isNightMode, homeThemeVariant);
 
     useEffect(() => {
         const timer = setInterval(() => setTime(new Date()), 60000);
@@ -2341,8 +2379,12 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
     const sunPos = SunCalc.getPosition(time, lat, lng);
     const moonPos = SunCalc.getMoonPosition(time, lat, lng);
 
-    const sunHeading = (sunPos.azimuth * 180 / Math.PI + 180) % 360;
-    const moonHeading = (moonPos.azimuth * 180 / Math.PI + 180) % 360;
+    const sunHeading = ((sunPos.azimuth * 180 / Math.PI) + 540) % 360;
+    const moonHeading = ((moonPos.azimuth * 180 / Math.PI) + 540) % 360;
+    const isSunAboveHorizon = sunPos.altitude > 0;
+    const isMoonAboveHorizon = moonPos.altitude > 0;
+
+    const dialHeading = typeof unwrappedHeading === 'number' && !Number.isNaN(unwrappedHeading) ? unwrappedHeading : heading;
 
     const sunDiff = Math.abs((sunHeading - qiblaDirection + 540) % 360 - 180);
     const moonDiff = Math.abs((moonHeading - qiblaDirection + 540) % 360 - 180);
@@ -2405,7 +2447,7 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
                 />
 
                 {/* Rotating dial */}
-                <div className="absolute w-full h-full transition-transform duration-300 ease-out" style={{ transform: `rotate(${-heading}deg)` }}>
+                <div className="absolute w-full h-full transition-transform duration-300 ease-out" style={{ transform: `rotate(${-dialHeading}deg)` }}>
                     {/* علامات التدريج المعدنية المجسمة */}
                     {Array.from({ length: 12 }).map((_, i) => (
                         <div
@@ -2441,7 +2483,7 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
                     <div className="absolute w-full h-full" style={{ transform: `rotate(${qiblaDirection}deg)` }}>
                         <div
                             className="absolute top-8 left-1/2 -translate-x-1/2 flex flex-col items-center z-10 transition-transform duration-300 ease-out"
-                            style={{ transform: `rotate(${heading - qiblaDirection}deg)` }}
+                            style={{ transform: `rotate(${dialHeading - qiblaDirection}deg)` }}
                         >
                             <Kaaba3DIcon size={46} tone="emerald" />
                         </div>
@@ -2457,7 +2499,10 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
 
                     {/* Target marker (Sun/Moon) */}
                     <div className="absolute w-full h-full" style={{ transform: `rotate(${targetHeading}deg)` }}>
-                        <div className="absolute top-8 left-1/2 -translate-x-1/2 flex flex-col items-center z-10">
+                        <div
+                            className="absolute top-8 left-1/2 -translate-x-1/2 flex flex-col items-center z-10 transition-transform duration-300 ease-out"
+                            style={{ transform: `rotate(${dialHeading - targetHeading}deg)` }}
+                        >
                             {targetType === 'sun' ? <Sun3DIcon size={48} /> : <Moon3DIcon size={46} />}
                         </div>
                         {/* 3D Cylindrical Needle to Target */}
@@ -2483,19 +2528,43 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
 
     return (
         <div className="w-full shrink-0 flex flex-col gap-5 pb-4" dir={isEn ? 'ltr' : 'rtl'}>
+            {permissionStatus === 'prompt' && onRequestSensorPermission && (
+                <div className="flex justify-center">
+                    <button
+                        type="button"
+                        onClick={onRequestSensorPermission}
+                        className="app-page-card border-0 px-5 py-2.5 rounded-2xl text-xs font-black transition-all cursor-pointer"
+                        style={{ backgroundColor: primaryColor, color: btnTextColor }}
+                    >
+                        {isEn ? 'Enable Motion Sensors' : 'تفعيل حساس البوصلة والحركة'}
+                    </button>
+                </div>
+            )}
+
             <div className={`app-page-card border-0 p-6 sm:p-8 rounded-3xl flex flex-col items-center justify-center text-center relative overflow-hidden ${surfaceCardClass}`}>
                 <div className={`absolute top-4 ${isEn ? 'left-4' : 'right-4'} text-yellow-500 opacity-10`}><i className="fa-solid fa-sun text-6xl"></i></div>
                 <h3 className="text-2xl font-black mb-4" style={{ color: primaryColor }}>
                     {isEn ? 'Qibla Direction by Sun' : 'تحديد القبلة عن طريق الشمس'}
                 </h3>
                 
-                <div className={`app-inner-3d-box border-0 mb-6 p-4 rounded-2xl max-w-sm ${isBlackTheme ? 'bg-white/10' : 'bg-amber-50/90 dark:bg-amber-950/30'}`}>
-                    <p className="text-sm leading-relaxed font-bold text-amber-700 dark:text-amber-300">
+                <div
+                    className="app-inner-3d-box border-0 mb-6 p-4 rounded-2xl max-w-sm"
+                    style={{ backgroundColor: hexToRgba(primaryColor, isBlackTheme ? 0.14 : 0.09) }}
+                >
+                    <p className="text-sm leading-relaxed font-bold" style={{ color: primaryColor }}>
                         {isEn 
                             ? 'Point your phone (red marker) toward the Sun to verify direction, then rotate your phone until the green Kaaba aligns with the red phone icon to face the Qibla.' 
                             : 'وجه هاتفك (العلامة الحمراء) نحو الشمس في السماء لمطابقة الاتجاه، ثم أدر هاتفك نحو الكعبة الخضراء حتى تتطابق مع أيقونة الهاتف الحمراء لتكون متجهاً للقبلة.'}
                     </p>
                 </div>
+
+                {!isSunAboveHorizon && (
+                    <div className={`app-inner-3d-box border-0 mb-2 px-4 py-2.5 rounded-2xl max-w-sm text-xs font-bold ${isBlackTheme ? 'bg-amber-950/50 text-amber-300' : 'bg-amber-50 text-amber-700'}`}>
+                        {isEn
+                            ? 'The Sun is currently below the horizon — use the Moon or Compass.'
+                            : 'الشمس تغيب حالياً تحت الأفق — يمكنك استخدام القمر أو البوصلة.'}
+                    </div>
+                )}
                 
                 <CompassDial targetHeading={sunHeading} targetType="sun" targetColor="#eab308" />
 
@@ -2510,8 +2579,11 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
                     </div>
                 </div>
 
-                <div className={`app-inner-3d-box border-0 p-4 rounded-2xl w-full ${isBlackTheme ? 'bg-white/10' : 'bg-amber-50/90 dark:bg-amber-950/30'}`}>
-                    <p className="font-black text-amber-600 dark:text-amber-400 text-sm">
+                <div
+                    className="app-inner-3d-box border-0 p-4 rounded-2xl w-full"
+                    style={{ backgroundColor: hexToRgba(primaryColor, isBlackTheme ? 0.14 : 0.09) }}
+                >
+                    <p className="font-black text-sm" style={{ color: primaryColor }}>
                         {isEn 
                             ? `Qibla is ${Math.round(sunDiff)}° away from the Sun` 
                             : `القبلة تبعد عن الشمس بـ ${Math.round(sunDiff)} درجة`}
@@ -2535,6 +2607,14 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
                             : 'وجه هاتفك (العلامة الحمراء) نحو القمر في السماء لمطابقة الاتجاه، ثم أدر هاتفك نحو الكعبة الخضراء حتى تتطابق مع أيقونة الهاتف الحمراء لتكون متجهاً للقبلة.'}
                     </p>
                 </div>
+
+                {!isMoonAboveHorizon && (
+                    <div className={`app-inner-3d-box border-0 mb-2 px-4 py-2.5 rounded-2xl max-w-sm text-xs font-bold ${isBlackTheme ? 'bg-slate-800/70 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
+                        {isEn
+                            ? 'The Moon is currently below the horizon.'
+                            : 'القمر حالياً تحت الأفق في هذا التوقيت.'}
+                    </div>
+                )}
                 
                 <CompassDial targetHeading={moonHeading} targetType="moon" targetColor="#60a5fa" />
 
@@ -2564,11 +2644,11 @@ export const SunMoonQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) 
     );
 };
 
-export const ShadowQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) => {
+export const ShadowQibla = ({ lat, lng, qiblaDirection, heading, unwrappedHeading, theme, themeKey, isNightMode, homeThemeVariant, permissionStatus, onRequestSensorPermission }: any) => {
     const { language } = useLanguage();
     const isEn = language === 'en';
     const [time, setTime] = useState(new Date());
-    const { isBlackTheme, primaryColor, surfaceCardClass, softRowClass } = getQiblaModeStyles(theme);
+    const { isBlackTheme, primaryColor, btnTextColor, surfaceCardClass, softRowClass } = getQiblaModeStyles(theme, themeKey, isNightMode, homeThemeVariant);
 
     useEffect(() => {
         const timer = setInterval(() => setTime(new Date()), 60000);
@@ -2576,9 +2656,11 @@ export const ShadowQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) =
     }, []);
 
     const sunPos = SunCalc.getPosition(time, lat, lng);
-    const sunHeading = (sunPos.azimuth * 180 / Math.PI + 180) % 360;
+    const sunHeading = ((sunPos.azimuth * 180 / Math.PI) + 540) % 360;
+    const isSunAboveHorizon = sunPos.altitude > 0;
     const shadowHeading = (sunHeading + 180) % 360;
     const shadowDiff = Math.abs((shadowHeading - qiblaDirection + 540) % 360 - 180);
+    const dialHeading = typeof unwrappedHeading === 'number' && !Number.isNaN(unwrappedHeading) ? unwrappedHeading : heading;
 
     return (
         <div className={`app-page-card border-0 w-full shrink-0 flex flex-col items-center justify-start p-6 sm:p-8 rounded-3xl text-center relative overflow-hidden mb-4 ${surfaceCardClass}`} dir={isEn ? 'ltr' : 'rtl'}>
@@ -2587,17 +2669,39 @@ export const ShadowQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) =
             </div>
             
             <div className="z-10 flex flex-col items-center w-full">
+                {permissionStatus === 'prompt' && onRequestSensorPermission && (
+                    <button
+                        type="button"
+                        onClick={onRequestSensorPermission}
+                        className="app-page-card border-0 mb-4 px-5 py-2.5 rounded-2xl text-xs font-black transition-all cursor-pointer"
+                        style={{ backgroundColor: primaryColor, color: btnTextColor }}
+                    >
+                        {isEn ? 'Enable Motion Sensors' : 'تفعيل حساس البوصلة والحركة'}
+                    </button>
+                )}
+
                 <h3 className="text-2xl font-black mb-4" style={{ color: primaryColor }}>
                     {isEn ? 'Qibla Direction by Shadow' : 'تحديد القبلة عن طريق الظل'}
                 </h3>
                 
-                <div className={`app-inner-3d-box border-0 mb-6 p-4 rounded-2xl w-full max-w-md ${isBlackTheme ? 'bg-white/10' : 'bg-emerald-50/90 dark:bg-emerald-950/30'}`}>
-                    <p className="text-sm leading-relaxed font-bold text-emerald-700 dark:text-emerald-300">
+                <div
+                    className="app-inner-3d-box border-0 mb-6 p-4 rounded-2xl w-full max-w-md"
+                    style={{ backgroundColor: hexToRgba(primaryColor, isBlackTheme ? 0.14 : 0.09) }}
+                >
+                    <p className="text-sm leading-relaxed font-bold" style={{ color: primaryColor }}>
                         {isEn 
                             ? 'Place a stick vertically on flat ground; its shadow points opposite to the Sun. Point your phone (red marker) toward the shadow to verify direction, then rotate your phone until the green Kaaba aligns with the red phone icon to face the Qibla.' 
                             : 'ضع عصا بشكل عمودي على الأرض المستوية؛ ظل العصا يشير إلى الاتجاه المعاكس للشمس. وجه هاتفك (العلامة الحمراء) نحو الظل لمطابقة الاتجاه، ثم أدر هاتفك نحو الكعبة الخضراء حتى تتطابق مع أيقونة الهاتف الحمراء لتكون متجهاً للقبلة.'}
                     </p>
                 </div>
+
+                {!isSunAboveHorizon && (
+                    <div className={`app-inner-3d-box border-0 mb-2 px-4 py-2.5 rounded-2xl max-w-md text-xs font-bold ${isBlackTheme ? 'bg-amber-950/50 text-amber-300' : 'bg-amber-50 text-amber-700'}`}>
+                        {isEn
+                            ? 'The Sun is currently below the horizon — no ground shadow is formed right now.'
+                            : 'الشمس تغيب حالياً تحت الأفق — لا يتكون ظل على الأرض في هذا التوقيت.'}
+                    </div>
+                )}
 
                 <div
                     className="relative w-[272px] h-[272px] sm:w-[292px] sm:h-[292px] rounded-full flex items-center justify-center mx-auto mt-12 mb-6 select-none"
@@ -2656,7 +2760,7 @@ export const ShadowQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) =
                         />
 
                         {/* Rotating dial */}
-                        <div className="absolute w-full h-full transition-transform duration-300 ease-out" style={{ transform: `rotate(${-heading}deg)` }}>
+                        <div className="absolute w-full h-full transition-transform duration-300 ease-out" style={{ transform: `rotate(${-dialHeading}deg)` }}>
                             {/* علامات التدريج المعدنية المجسمة */}
                             {Array.from({ length: 12 }).map((_, i) => (
                                 <div
@@ -2692,7 +2796,7 @@ export const ShadowQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) =
                             <div className="absolute w-full h-full" style={{ transform: `rotate(${qiblaDirection}deg)` }}>
                                 <div
                                     className="absolute top-8 left-1/2 -translate-x-1/2 flex flex-col items-center z-10 transition-transform duration-300 ease-out"
-                                    style={{ transform: `rotate(${heading - qiblaDirection}deg)` }}
+                                    style={{ transform: `rotate(${dialHeading - qiblaDirection}deg)` }}
                                 >
                                     <Kaaba3DIcon size={46} tone="emerald" />
                                 </div>
@@ -2708,7 +2812,10 @@ export const ShadowQibla = ({ lat, lng, qiblaDirection, heading, theme }: any) =
 
                             {/* Shadow marker */}
                             <div className="absolute w-full h-full" style={{ transform: `rotate(${shadowHeading}deg)` }}>
-                                <div className="absolute top-8 left-1/2 -translate-x-1/2 flex flex-col items-center z-10">
+                                <div
+                                    className="absolute top-8 left-1/2 -translate-x-1/2 flex flex-col items-center z-10 transition-transform duration-300 ease-out"
+                                    style={{ transform: `rotate(${dialHeading - shadowHeading}deg)` }}
+                                >
                                     <Shadow3DIcon size={48} color={primaryColor} />
                                 </div>
                                 {/* 3D Cylindrical Needle to Shadow */}

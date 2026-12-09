@@ -133,6 +133,10 @@
     transform: none !important;
 }
 
+#app-container.quran-reader-container .modal-skinned.surah-info-modal-popup:not(.toast-element) {
+    transform: scale(0.936) !important;
+}
+
 #app-container.quran-reader-container .modal-skinned.madinah-enlarged-popup:not(.toast-element) {
     transform: scale(0.72) !important;
 }
@@ -406,6 +410,22 @@
     fill: none !important;
 }
 
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar {
+    background: var(--madinah-menu-header-bg, var(--madinah-menu-bg, #ffffff)) !important;
+    background-color: var(--madinah-menu-header-bg, var(--madinah-menu-bg, #ffffff)) !important;
+    color: var(--qr-header-text, var(--madinah-menu-border, #1f2937)) !important;
+    -webkit-text-fill-color: var(--qr-header-text, var(--madinah-menu-border, #1f2937)) !important;
+}
+
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar .app-top-bar__title,
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar button,
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar button i,
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar button svg,
+#app-container.quran-reader-container.madinah-mode .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar:not(#_none) * {
+    color: var(--qr-header-text, var(--madinah-menu-border, #1f2937)) !important;
+    -webkit-text-fill-color: var(--qr-header-text, var(--madinah-menu-border, #1f2937)) !important;
+}
+
 /* 5. Zero Shadows / Embossing Across All Descendants (Preserve Share Artboard Preview) */
 #app-container.quran-reader-container.madinah-mode #floating-menu *,
 #app-container.quran-reader-container.madinah-mode .modal-skinned:not(.toast-element) *,
@@ -657,7 +677,7 @@
 }
 
 #app-container.quran-reader-container.madinah-mode #header #btn-play i:not(.fa-circle-pause) {
-    color: var(--madinah-menu-text, #1f2937) !important;
+    color: var(--qr-toolbar-text, var(--madinah-menu-text, #1f2937)) !important;
 }
 
 #app-container.quran-reader-container.madinah-mode.landscape-mode #header {

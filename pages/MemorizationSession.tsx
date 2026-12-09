@@ -1619,6 +1619,7 @@ const MemorizationSession: React.FC<MemorizationSessionProps> = ({ onBack, onNav
           toSurah={toSurah}
           toAyah={toAyah}
           rangeId={rangeId}
+          readerId={selectedReader}
           primaryColor={primaryColor}
           btnTextColor={btnTextColor}
           isEn={isEn}

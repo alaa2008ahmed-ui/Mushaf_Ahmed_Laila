@@ -144,11 +144,17 @@ const UTHMANI_CANONICAL_MAP: Record<string, string> = {
  */
 export function normalizeQuranForVoice(text: string): string {
   if (!text) return '';
-  let cleaned = stripQuranTajweedTags(text)
-    // Remove all diacritics, Quranic annotation marks, small high letters, dagger alif, maddah, sukun
-    .replace(/[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
-    // Remove ornamental Quranic markers and digits/punctuation
-    .replace(/[\u06DD\u06DE\u06E9\uFD3E\uFD3F۞۩۝0-9٠-٩\(\)\[\]«».,;:؟!،\-_'"]/g, ' ')
+  let preCleaned = stripQuranTajweedTags(text)
+    // Remove BOM, ornamental Quranic markers, and digits/punctuation
+    .replace(/[\uFEFF\u06DD\u06DE\u06E9\uFD3E\uFD3F۞۩۝0-9٠-٩\(\)\[\]«».,;:؟!،\-_'"]/g, ' ')
+    // Normalize Alef Maqsura followed by dagger alif (e.g. علىٰ -> على)
+    .replace(/\u0649[\u064B-\u065F]*\u0670/g, '\u0649')
+    // Normalize Uthmani silent waw+dagger alif before feminine taa (صلوٰة / زكوٰة / حيوٰة -> صلاة)
+    .replace(/\u0648[\u064B-\u065F]*\u0670(?=\u0629)/g, '\u0627')
+    // Convert remaining Uthmani dagger alif (e.g. مَٰلِكِ -> مالك, رَزَقْنَٰهُمْ -> رزقناهم, ٱلصَّٰلِحَٰتِ -> الصالحات)
+    .replace(/\u0670/g, '\u0627')
+    // Remove all diacritics, Quranic annotation marks, small high letters, kashida, maddah, sukun
+    .replace(/[\u0610-\u061A\u0640\u064B-\u065F\u06D6-\u06ED]/g, '')
     // Normalize Alef & Hamza forms
     .replace(/[إأآٱء]/g, 'ا')
     // Normalize Waw-hamza -> Waw
@@ -161,19 +167,18 @@ export function normalizeQuranForVoice(text: string): string {
     .trim();
 
   // Apply base normalization too for consistency
-  cleaned = normalizeForSpeechMatch(cleaned);
+  const cleaned = normalizeForSpeechMatch(preCleaned);
 
   // Expand/map each token through canonical Uthmani dictionary
   const mappedTokens = cleaned
     .split(' ')
     .filter(Boolean)
     .map(tok => {
-      // Strip trailing silent Uthmani plural alif variations ONLY for exact dict lookup first
       if (UTHMANI_CANONICAL_MAP[tok]) {
         return UTHMANI_CANONICAL_MAP[tok];
       }
-      // Handle leading conjunction 'و' or 'ف' + mapped word (e.g. والصلوة -> والصلاه)
-      if (tok.length > 3 && (tok[0] === 'و' || tok[0] === 'ف' || tok[0] === 'ب' || tok[0] === 'ل')) {
+      // Handle leading conjunction/preposition + mapped word (e.g. والصلوة / ولكن / فذلك / بالكافرين)
+      if (tok.length > 3 && (tok[0] === 'و' || tok[0] === 'ف' || tok[0] === 'ب' || tok[0] === 'ل' || tok[0] === 'ك')) {
         const rest = tok.slice(1);
         if (UTHMANI_CANONICAL_MAP[rest]) {
           return tok[0] + UTHMANI_CANONICAL_MAP[rest];

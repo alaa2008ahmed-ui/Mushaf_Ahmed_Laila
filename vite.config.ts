@@ -50,9 +50,19 @@ function qpcMadinahAssetsPlugin(): Plugin {
         if (!cleanUrl.startsWith('/fonts/') && cleanUrl !== '/qpc-v1-glyph-codes-wbw.json' && cleanUrl !== '/qpc-v1-15-lines.json') {
           return next();
         }
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          return next();
+        }
         const relPath = cleanUrl.replace(/^\/+/, '');
         const targetPath = path.resolve(dataRoot, relPath);
-        if (!targetPath.startsWith(dataRoot + path.sep) || !fs.existsSync(targetPath)) {
+        if (!targetPath.startsWith(dataRoot + path.sep)) {
+          return next();
+        }
+        let stat: fs.Stats;
+        try {
+          stat = fs.statSync(targetPath);
+          if (!stat.isFile()) return next();
+        } catch {
           return next();
         }
         if (targetPath.endsWith('.woff2')) {
@@ -62,7 +72,27 @@ function qpcMadinahAssetsPlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.setHeader('Cache-Control', 'public, max-age=3600');
         }
-        fs.createReadStream(targetPath).pipe(res);
+        res.setHeader('Content-Length', String(stat.size));
+        if (req.method === 'HEAD') {
+          res.statusCode = 200;
+          res.end();
+          return;
+        }
+        const stream = fs.createReadStream(targetPath);
+        stream.on('error', () => {
+          if (!res.headersSent) {
+            res.statusCode = 500;
+          }
+          if (!res.writableEnded) {
+            res.end();
+          }
+        });
+        res.on('close', () => {
+          if (!stream.destroyed) {
+            stream.destroy();
+          }
+        });
+        stream.pipe(res);
       });
     },
     closeBundle() {

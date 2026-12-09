@@ -69,8 +69,8 @@ const QuranFooter: React.FC<QuranFooterProps> = React.memo(({
             id="bottom-bar"
             className={`footer-default flex-none border-0 quran-flat-footer madinah-flat-footer z-50 flex justify-evenly items-center w-full gap-1 ${isAnyMenuOpen ? 'pointer-events-none opacity-50' : ''}`}
             style={{
-                backgroundColor: isDarkBar ? madinahPalette.frameBg : '#ffffff',
-                color: madinahPalette.bannerText,
+                backgroundColor: `var(--qr-toolbar-bg, ${isDarkBar ? madinahPalette.frameBg : '#ffffff'})`,
+                color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`,
                 boxShadow: 'none',
             }}
         >
@@ -80,7 +80,7 @@ const QuranFooter: React.FC<QuranFooterProps> = React.memo(({
                     id="btn-share" 
                     onClick={() => openModal('share-ayah')} 
                     className={`bottom-bar-button madinah-footer-btn madinah-header-btn relative !w-[42px] !h-[42px] !p-0 flex items-center justify-center flex-shrink-0 aspect-square ${isAnyMenuOpen ? 'pointer-events-none' : 'pointer-events-auto'}`} 
-                    style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, boxShadow: 'none', border: 'none' }}
+                    style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, boxShadow: 'none', border: 'none' }}
                     title={isEn ? "Share" : "مشاركة"}
                 >
                     {renderCircleFrame()}
@@ -98,7 +98,7 @@ const QuranFooter: React.FC<QuranFooterProps> = React.memo(({
                 className="bottom-bar-button madinah-footer-btn madinah-header-btn relative !w-[42px] !h-[42px] !p-0 flex items-center justify-center flex-shrink-0 aspect-square" 
                 style={{
                     backgroundColor: 'transparent',
-                    color: isCurrentBookmarked ? madinahPalette.gold : madinahPalette.bannerText,
+                    color: isCurrentBookmarked ? madinahPalette.gold : `var(--qr-toolbar-text, ${madinahPalette.bannerText})`,
                     boxShadow: 'none',
                     border: 'none',
                     touchAction: 'none'
@@ -123,7 +123,7 @@ const QuranFooter: React.FC<QuranFooterProps> = React.memo(({
                     onTouchEnd={handleAutoScrollButtonPointerUp}
                     onTouchCancel={handleAutoScrollButtonPointerLeave}
                     className="bottom-bar-button madinah-footer-btn madinah-header-btn relative !w-[42px] !h-[42px] !p-0 flex items-center justify-center flex-shrink-0 aspect-square" 
-                    style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, boxShadow: 'none', border: 'none', touchAction: 'none' }}
+                    style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, boxShadow: 'none', border: 'none', touchAction: 'none' }}
                     title={isEn ? "Auto-scroll" : "التمرير التلقائي"}
                 >
                     {renderCircleFrame()}
@@ -138,7 +138,7 @@ const QuranFooter: React.FC<QuranFooterProps> = React.memo(({
                 id="btn-home" 
                 onClick={onBack} 
                 className="bottom-bar-button madinah-footer-btn madinah-header-btn relative !w-[42px] !h-[42px] !p-0 flex items-center justify-center flex-shrink-0 aspect-square" 
-                style={{ backgroundColor: 'transparent', color: madinahPalette.bannerText, boxShadow: 'none', border: 'none' }}
+                style={{ backgroundColor: 'transparent', color: `var(--qr-toolbar-text, ${madinahPalette.bannerText})`, boxShadow: 'none', border: 'none' }}
                 title={isEn ? "Home" : "الرئيسية"}
             >
                 {renderCircleFrame()}

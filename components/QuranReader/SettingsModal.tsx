@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Check } from 'lucide-react';
 import { READERS, THEMES, DEFAULT_SETTINGS, PREDEFINED_QURAN_COLORS, toArabic, isDarkQuranTheme, isLegacyThemeBgColor, ReadingMode, getReadersForMode, getValidReaderForMode, FONTS, FONT_NAMES_EN, ENGLISH_FONTS, normalizeQuranFontId, getTafseerDisplayName, WORD_HIGHLIGHT_COLOR_OPTIONS, getEffectiveWordHighlightColor, resolveNonConflictingWordHighlightColor } from './constants';
 import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
@@ -6,6 +6,13 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getReciterDisplayName } from '../../utils/quran/listenQuranTranslations';
 import { resolveQuranModalPalette } from './modalThemeUtils';
+import {
+    ColorToggleField,
+    COLOR_TOGGLE_TOOLTIP_DURATION_MS,
+    getColorToggleTooltipText,
+    hasUsedColorToggleTooltip,
+    markColorToggleTooltipUsed,
+} from './colorToggleTooltipUtils';
 
 import { getMadinahThemePalette } from './MadinahFrameSVG';
 import {
@@ -14,8 +21,11 @@ import {
     normalizeMadinahFrameDesign,
     getSurahHeaderDesignForFrame,
 } from './madinahFrameDesigns';
-import { getClusterForLanguage, syncClusterSettings, getMadinahSettings, saveMadinahSettings, getClusterSettings } from '../../utils/quran/quranClusterSync';
+import { getClusterForLanguage, syncClusterSettings, getMadinahSettings, saveMadinahSettings, getClusterSettings, isPerThemeReadingSettingsEnabled, savePerThemeReadingSettings } from '../../utils/quran/quranClusterSync';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
+import { useShowPageGuides } from '../../utils/app/guideManager';
+import { QuranSpotlightGuide } from './QuranSpotlightGuide';
+import { getQuranSettingsGuideSteps } from './quranGuideSteps';
 
 interface SettingsModalProps {
     onClose: () => void;
@@ -47,18 +57,52 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
 
+    const [activeColorField, setActiveColorField] = useState<'textColor' | 'bgColor' | 'highlightTextColor' | null>(null);
+    const [activeTooltipField, setActiveTooltipField] = useState<ColorToggleField | null>(null);
+    const tooltipTimerRef = useRef<number | null>(null);
+
+    const clearTooltipTimer = useCallback(() => {
+        if (tooltipTimerRef.current !== null) {
+            window.clearTimeout(tooltipTimerRef.current);
+            tooltipTimerRef.current = null;
+        }
+    }, []);
+
+    const hideTooltip = useCallback(() => {
+        clearTooltipTimer();
+        setActiveTooltipField(null);
+    }, [clearTooltipTimer]);
+
+    const showPageGuides = useShowPageGuides();
+    const [isGuideOpen, setIsGuideOpen] = useState(false);
+    const isGuideOpenRef = useRef(isGuideOpen);
+    isGuideOpenRef.current = isGuideOpen;
+
+    useEffect(() => {
+        if (!showPageGuides && isGuideOpen) {
+            setIsGuideOpen(false);
+        }
+    }, [showPageGuides, isGuideOpen]);
+
     const handleClose = () => {
+        setIsGuideOpen(false);
+        hideTooltip();
         onCloseRef.current();
     };
 
     useEffect(() => {
         const interceptor = () => {
+            if (isGuideOpenRef.current) {
+                setIsGuideOpen(false);
+                return true;
+            }
+            hideTooltip();
             onCloseRef.current();
             return true;
         };
         const unregister = registerBackInterceptor(interceptor);
         return unregister;
-    }, []);
+    }, [hideTooltip]);
 
     const formatFontSize = (val: any) => {
         const num = parseFloat(val);
@@ -74,6 +118,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         : modeSuffix.startsWith('_memorization_')
             ? 'memorization'
             : readingMode;
+
+    const settingsGuideSteps = useMemo(
+        () =>
+            getQuranSettingsGuideSteps({
+                isMadinahMode,
+                isStorageLandscape: effectiveStorageLandscape,
+                readingMode,
+            }),
+        [isMadinahMode, effectiveStorageLandscape, readingMode]
+    );
 
     const readSettingsForMode = () => {
         if (isWirdOrMem) {
@@ -171,9 +225,35 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const activeThemeId = getQuranThemeIdForLayout(modeSuffix, undefined, readingMode) || settings.theme || 'black';
     const modalTheme = THEMES[activeThemeId as keyof typeof THEMES] || THEMES.black;
 
-    const [activeColorField, setActiveColorField] = useState<'textColor' | 'bgColor' | 'highlightTextColor' | null>(null);
     const [isFrameMenuOpen, setIsFrameMenuOpen] = useState(false);
     const frameSectionRef = useRef<HTMLDivElement>(null);
+
+    const tooltipScopeKey = `${isFromHomeScreenSettings ? 'home_settings' : 'reader_settings'}:${scopeMode}_${orient}`;
+
+    const showTooltipForField = useCallback((field: ColorToggleField) => {
+        clearTooltipTimer();
+        if (hasUsedColorToggleTooltip(field, tooltipScopeKey)) {
+            setActiveTooltipField(null);
+            return;
+        }
+        setActiveTooltipField(field);
+        tooltipTimerRef.current = window.setTimeout(() => {
+            tooltipTimerRef.current = null;
+            setActiveTooltipField(null);
+        }, COLOR_TOGGLE_TOOLTIP_DURATION_MS);
+    }, [clearTooltipTimer, tooltipScopeKey]);
+
+    useEffect(() => {
+        if (activeColorField !== 'textColor' && activeColorField !== 'bgColor') {
+            hideTooltip();
+        }
+    }, [activeColorField, hideTooltip]);
+
+    useEffect(() => {
+        return () => {
+            clearTooltipTimer();
+        };
+    }, [clearTooltipTimer]);
 
     const PREDEFINED_COLORS = PREDEFINED_QURAN_COLORS;
 
@@ -222,6 +302,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             ['textColor', 'bgColor', 'highlightTextColor'].includes(k)
         );
         if (isWirdOrMem) {
+            if (isPerThemeReadingSettingsEnabled()) {
+                savePerThemeReadingSettings(newSettings, scopeMode, effectiveStorageLandscape, undefined, {
+                    markCustomColors: hasColorChange,
+                });
+                return;
+            }
             localStorage.setItem(`quran_settings_modern_${scopeMode}_${orient}`, JSON.stringify(newSettings));
             localStorage.setItem('quran_settings' + modeSuffix, JSON.stringify(newSettings));
             if (hasColorChange) {
@@ -253,15 +339,25 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
     const handleSajdahCardToggle = (checked: boolean) => {
         setShowSajdahCard(checked);
-        localStorage.setItem('show_sajdah_card' + modeSuffix, String(checked));
-        window.dispatchEvent(new Event('settings-change'));
+        if (isPerThemeReadingSettingsEnabled()) {
+            const scopeMode = isWirdMode ? 'wird' : isMemorizationMode ? 'memorization' : readingMode;
+            savePerThemeReadingSettings({ showSajdahCard: checked }, scopeMode, effectiveStorageLandscape);
+        } else {
+            localStorage.setItem('show_sajdah_card' + modeSuffix, String(checked));
+            window.dispatchEvent(new Event('settings-change'));
+        }
         showToast(checked ? (isEn ? 'Sajdah card enabled' : 'تم تفعيل بطاقة السجدة الكبرى') : (isEn ? 'Sajdah card disabled' : 'تم إيقاف بطاقة السجدة الكبرى'));
     };
 
     const handleHideToolbarsToggle = (checked: boolean) => {
         setIsHideToolbarsEnabled(checked);
-        localStorage.setItem('hide_toolbars_enabled' + modeSuffix, String(checked));
-        window.dispatchEvent(new Event('settings-change'));
+        if (isPerThemeReadingSettingsEnabled()) {
+            const scopeMode = isWirdMode ? 'wird' : isMemorizationMode ? 'memorization' : readingMode;
+            savePerThemeReadingSettings({ hideToolbarsEnabled: checked }, scopeMode, effectiveStorageLandscape);
+        } else {
+            localStorage.setItem('hide_toolbars_enabled' + modeSuffix, String(checked));
+            window.dispatchEvent(new Event('settings-change'));
+        }
         showToast(checked ? (isEn ? 'Hide toolbars enabled' : 'تم تفعيل إخفاء الأشرطة') : (isEn ? 'Hide toolbars disabled' : 'تم تعطيل إخفاء الأشرطة'));
     };
 
@@ -368,6 +464,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     } as React.CSSProperties;
 
     return (
+        <>
         <div 
             className={isLandscape
                 ? `fixed inset-0 z-[1200] bg-black/55 flex items-center justify-center p-2.5 font-cairo select-none overflow-hidden animate-fadeIn settings-3d-adia-scope ${isDarkTheme ? 'settings-3d-dark' : ''}`
@@ -394,16 +491,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         <h1 className="quran-modal-header-title text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif", color: modalPalette.headerAccent }}>
                             {isEn ? 'Quran Page Settings' : 'إعدادات صفحة القرآن'}
                         </h1>
-                        <button
-                            type="button"
-                            onClick={handleClose}
-                            className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
-                            style={{ backgroundColor: modalPalette.closeBg, color: modalPalette.headerAccent }}
-                            title={isEn ? "Close" : "إغلاق"}
-                            aria-label={isEn ? "Close" : "إغلاق"}
-                        >
-                            <i className="fa-solid fa-xmark text-xs"></i>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={handleClose}
+                                className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
+                                style={{ backgroundColor: modalPalette.closeBg, color: modalPalette.headerAccent }}
+                                title={isEn ? "Close" : "إغلاق"}
+                                aria-label={isEn ? "Close" : "إغلاق"}
+                            >
+                                <i className="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
             ) : (
@@ -415,19 +514,33 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             >
                 <div className="app-top-bar__inner">
                     <div className="relative flex items-center justify-center w-full min-h-[44px]">
-                        {/* Back button */}
-                        <div className={`absolute ${isEn ? 'left-0' : 'right-0'} flex items-center`}>
-                            <button
-                                type="button"
-                                onClick={handleClose}
-                                className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer"
-                                style={isFromHomeScreenSettings ? undefined : { color: topBarText }}
-                                title={isEn ? "Go Back" : "رجوع للخلف"}
-                                aria-label={isEn ? "Go Back" : "رجوع للخلف"}
-                            >
-                                <i className={`fa-solid ${isEn ? 'fa-arrow-left' : 'fa-arrow-right'} text-xl`}></i>
-                            </button>
-                        </div>
+                        {/* Back button (home settings) / Left close X button (reading pages) */}
+                        {isFromHomeScreenSettings ? (
+                            <div className={`absolute ${isEn ? 'left-0' : 'right-0'} flex items-center`}>
+                                <button
+                                    type="button"
+                                    onClick={handleClose}
+                                    className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer"
+                                    title={isEn ? "Go Back" : "رجوع للخلف"}
+                                    aria-label={isEn ? "Go Back" : "رجوع للخلف"}
+                                >
+                                    <i className={`fa-solid ${isEn ? 'fa-arrow-left' : 'fa-arrow-right'} text-xl`}></i>
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="absolute left-0 flex items-center">
+                                <button
+                                    type="button"
+                                    onClick={handleClose}
+                                    className="w-9 h-9 rounded-full quran-raised-btn flex items-center justify-center border-0 transition-all active:scale-90 cursor-pointer"
+                                    style={{ backgroundColor: modalPalette.closeBg, color: topBarText }}
+                                    title={isEn ? "Close" : "إغلاق"}
+                                    aria-label={isEn ? "Close" : "إغلاق"}
+                                >
+                                    <i className="fa-solid fa-xmark text-base"></i>
+                                </button>
+                            </div>
+                        )}
 
                         {/* Title in center */}
                         <div className="text-center px-12 min-w-0">
@@ -438,6 +551,42 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 {isEn ? 'Quran Page Settings' : 'إعدادات صفحة القرآن'}
                             </h1>
                         </div>
+
+                        {/* Settings Guide button - placed before title on the right in reading pages, hidden when guides are disabled */}
+                        {showPageGuides && (
+                            isFromHomeScreenSettings ? (
+                                <div className={`absolute ${isEn ? 'right-0' : 'left-0'} flex items-center`}>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            hideTooltip();
+                                            setIsGuideOpen(true);
+                                        }}
+                                        className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer text-[var(--top-bar-text,inherit)]"
+                                        title={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                        aria-label={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                    >
+                                        <i className="fa-solid fa-circle-question text-lg"></i>
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="absolute right-0 flex items-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            hideTooltip();
+                                            setIsGuideOpen(true);
+                                        }}
+                                        className="w-9 h-9 rounded-full quran-raised-btn flex items-center justify-center border-0 transition-all active:scale-90 cursor-pointer"
+                                        style={{ backgroundColor: modalPalette.closeBg, color: topBarText }}
+                                        title={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                        aria-label={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                    >
+                                        <i className="fa-solid fa-circle-question text-base"></i>
+                                    </button>
+                                </div>
+                            )
+                        )}
                     </div>
                 </div>
             </header>
@@ -530,7 +679,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     tabIndex={0}
                                     className={`h-9 w-full rounded-xl app-page-card tasbeeh-inner-pressable border-0 cursor-pointer transition-all ${activeColorField === 'textColor' ? 'ring-2 ring-emerald-500 scale-105' : ''}`}
                                     style={{ ...renderCheckerboard(settings.textColor) }}
-                                    onClick={() => setActiveColorField(activeColorField === 'textColor' ? null : 'textColor')}
+                                    onClick={() => {
+                                        const nextField = activeColorField === 'textColor' ? null : 'textColor';
+                                        setActiveColorField(nextField);
+                                        if (nextField === 'textColor') {
+                                            showTooltipForField('textColor');
+                                        } else {
+                                            hideTooltip();
+                                        }
+                                    }}
                                     title={isEn ? "Text Color" : "لون النص"}
                                 ></div>
                             </div>
@@ -545,7 +702,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     tabIndex={0}
                                     className={`h-9 w-full rounded-xl app-page-card tasbeeh-inner-pressable border-0 cursor-pointer transition-all ${activeColorField === 'bgColor' ? 'ring-2 ring-emerald-500 scale-105' : ''}`}
                                     style={{ ...renderCheckerboard(settings.bgColor) }}
-                                    onClick={() => setActiveColorField(activeColorField === 'bgColor' ? null : 'bgColor')}
+                                    onClick={() => {
+                                        const nextField = activeColorField === 'bgColor' ? null : 'bgColor';
+                                        setActiveColorField(nextField);
+                                        if (nextField === 'bgColor') {
+                                            showTooltipForField('bgColor');
+                                        } else {
+                                            hideTooltip();
+                                        }
+                                    }}
                                     title={isEn ? "Background Color" : "لون الخلفية"}
                                 ></div>
                             </div>
@@ -560,7 +725,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     tabIndex={0}
                                     className={`h-9 w-full rounded-xl app-page-card tasbeeh-inner-pressable border-0 cursor-pointer transition-all ${activeColorField === 'highlightTextColor' ? 'ring-2 ring-emerald-500 scale-105' : ''}`}
                                     style={{ ...renderCheckerboard(settings.highlightTextColor || THEMES['green'].highlightText) }}
-                                    onClick={() => setActiveColorField(activeColorField === 'highlightTextColor' ? null : 'highlightTextColor')}
+                                    onClick={() => {
+                                        hideTooltip();
+                                        setActiveColorField(activeColorField === 'highlightTextColor' ? null : 'highlightTextColor');
+                                    }}
                                     title={isEn ? "Highlight Color" : "لون التحديد"}
                                 ></div>
                             </div>
@@ -568,14 +736,89 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         
                         {activeColorField && (
                             <div className="p-3.5 pb-4 rounded-2xl app-page-card border-0 mt-4 animate-fadeIn overflow-visible" style={{ backgroundColor: cardSurfaceBg }}>
-                                <div className="flex justify-between items-center mb-2.5 overflow-visible">
-                                    <span className="text-xs font-bold" style={{ color: bodyTextColor }}>
-                                        {isEn 
-                                            ? `Select ${activeColorField === 'bgColor' ? 'Background' : activeColorField === 'textColor' ? 'Text' : 'Highlight'} Color` 
-                                            : `اختر لون ${activeColorField === 'bgColor' ? 'الخلفية' : activeColorField === 'textColor' ? 'النص' : 'التحديد'}`
-                                        }
-                                    </span>
-                                    <button type="button" onClick={() => setActiveColorField(null)} className="app-page-card border-0 w-7 h-7 rounded-full flex items-center justify-center cursor-pointer" style={{ backgroundColor: btnSurfaceBg, color: bodyTextColor }}>
+                                <div className="flex justify-between items-center gap-2 mb-2.5 overflow-visible">
+                                    <div className="flex items-center gap-2 min-w-0 overflow-visible">
+                                        <span className="text-xs font-bold truncate" style={{ color: accentColor }}>
+                                            {isEn 
+                                                ? `Select ${activeColorField === 'bgColor' ? 'Background' : activeColorField === 'textColor' ? 'Text' : 'Highlight'} Color` 
+                                                : `اختر لون ${activeColorField === 'bgColor' ? 'الخلفية' : activeColorField === 'textColor' ? 'النص' : 'التحديد'}`
+                                            }
+                                        </span>
+                                        {(activeColorField === 'bgColor' || activeColorField === 'textColor') && (() => {
+                                            const isBgField = activeColorField === 'bgColor';
+                                            const settingKey = isBgField ? 'applyBgToBarsAndHeader' : 'applyTextToBarsAndHeader';
+                                            const isApplyAll = Boolean(settings[settingKey]);
+                                            const labelText = isBgField
+                                                ? (isEn ? 'Apply background to toolbars and surah header' : 'تطبيق لون الخلفية على الأشرطة العلوية والسفلية ورأس السورة')
+                                                : (isEn ? 'Apply text color to toolbar buttons and surah header text' : 'تطبيق لون النص على نصوص وأيقونات الأشرطة ونصوص رأس السورة');
+                                            const tooltipText = getColorToggleTooltipText(activeColorField, isEn);
+                                            const showToggleTooltip = activeTooltipField === activeColorField;
+                                            const tooltipBorderColor = isDarkTheme ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.38)';
+                                            return (
+                                                <div className="relative shrink-0 overflow-visible">
+                                                    {showToggleTooltip && (
+                                                        <div
+                                                            role="status"
+                                                            aria-live="polite"
+                                                            className={`pointer-events-none select-none absolute bottom-full ${isLandscape ? 'mb-1.5' : 'mb-2'} ${
+                                                                isEn
+                                                                    ? 'right-[-34px] sm:right-auto sm:left-1/2 sm:-translate-x-1/2'
+                                                                    : 'left-[-34px] sm:left-1/2 sm:-translate-x-1/2'
+                                                            } z-30`}
+                                                        >
+                                                            <div
+                                                                className={`relative whitespace-nowrap rounded-xl ${isLandscape ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1 text-[11px]'} font-bold leading-tight`}
+                                                                style={{
+                                                                    backgroundColor: selectedControlBg,
+                                                                    color: selectedControlText,
+                                                                    border: `1px solid ${tooltipBorderColor}`,
+                                                                    boxShadow: isDarkTheme
+                                                                        ? '0 8px 20px rgba(0, 0, 0, 0.72)'
+                                                                        : '0 6px 16px rgba(15, 23, 42, 0.22)',
+                                                                }}
+                                                            >
+                                                                {tooltipText}
+                                                                <span
+                                                                    aria-hidden="true"
+                                                                    className={`absolute -bottom-1 ${
+                                                                        isEn
+                                                                            ? 'right-[50px] sm:right-auto sm:left-1/2 sm:-translate-x-1/2'
+                                                                            : 'left-[50px] sm:left-1/2 sm:-translate-x-1/2'
+                                                                    } w-2 h-2 rotate-45`}
+                                                                    style={{
+                                                                        backgroundColor: selectedControlBg,
+                                                                        borderRight: `1px solid ${tooltipBorderColor}`,
+                                                                        borderBottom: `1px solid ${tooltipBorderColor}`,
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        role="switch"
+                                                        aria-checked={isApplyAll}
+                                                        aria-label={labelText}
+                                                        title={labelText}
+                                                        onClick={() => {
+                                                            markColorToggleTooltipUsed(activeColorField, tooltipScopeKey);
+                                                            hideTooltip();
+                                                            updateSetting(settingKey, !isApplyAll);
+                                                        }}
+                                                        className="app-3d-switch-track border-0 relative w-10 h-5 rounded-full transition-colors duration-200 shrink-0 p-0.5 cursor-pointer flex items-center"
+                                                        style={{ backgroundColor: isApplyAll ? selectedControlBg : (isDarkTheme ? '#3f3f46' : '#d1d5db') }}
+                                                    >
+                                                        <div
+                                                            className={`app-3d-switch-thumb w-4 h-4 rounded-full bg-white transition-transform duration-200 ${
+                                                                isApplyAll ? (isEn ? 'translate-x-5' : '-translate-x-5') : 'translate-x-0'
+                                                            }`}
+                                                        />
+                                                    </button>
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+                                    <button type="button" onClick={() => { hideTooltip(); setActiveColorField(null); }} className="app-page-card border-0 w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0" style={{ backgroundColor: btnSurfaceBg, color: accentColor }}>
                                         <i className="fa-solid fa-times text-xs quran-3d-icon"></i>
                                     </button>
                                 </div>
@@ -1146,10 +1389,27 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             </div>
                         </div>
                     </div>
+                    {isGuideOpen && showPageGuides && (
+                        <div
+                            className="shrink-0 pointer-events-none transition-all duration-300"
+                            style={{ height: isLandscape ? '260px' : '42dvh' }}
+                        />
+                    )}
                 </div>
             </div>
             </div>
         </div>
+        <QuranSpotlightGuide
+            guideKey={isMadinahMode ? 'madinah_settings_guide_v1' : 'quran_settings_guide_v1'}
+            steps={settingsGuideSteps}
+            isOpen={isGuideOpen && showPageGuides}
+            onClose={() => setIsGuideOpen(false)}
+            isEn={isEn}
+            currentTheme={currentTheme}
+            isMadinahMode={isMadinahMode}
+            forceModalPalette={true}
+        />
+        </>
     );
 };
 

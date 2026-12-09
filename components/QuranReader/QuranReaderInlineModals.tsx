@@ -14,6 +14,7 @@ import { resolveQuranModalPalette } from './modalThemeUtils';
 import { useLanguage } from '../../context/LanguageContext';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { getWirdDayRange } from '../../services/dailyWirdNotificationService';
+import { isPerThemeReadingSettingsEnabled } from '../../utils/quran/quranClusterSync';
 
 export const isHexLightForMadinahGuard = (color?: string): boolean => {
     if (!color || typeof color !== 'string') return false;
@@ -45,6 +46,21 @@ export const resolveReaderSettingsWithTheme = (
 ) => {
     const merged = { ...DEFAULT_SETTINGS, ...(modeKey === 'madinah' ? { fontSize: 1.6 } : {}), ...(baseSettings || {}) };
     merged.fontFamily = normalizeQuranFontId(merged.fontFamily, modeKey);
+    if (isPerThemeReadingSettingsEnabled()) {
+        const isDark = isDarkQuranTheme(themeObj);
+        const defaultBg = isDark ? (themeObj?.bg || '#000000') : '#ffffff';
+        if (!merged.bgColor || (!merged._hasCustomColors && !isDark && isLegacyThemeBgColor(merged.bgColor))) {
+            merged.bgColor = defaultBg;
+        }
+        if (!merged.textColor) {
+            merged.textColor = themeObj?.text || (isDark ? '#ffffff' : '#000000');
+        }
+        if (!merged.highlightTextColor) {
+            merged.highlightTextColor = themeObj?.highlightText || themeObj?.accent || '#f59e0b';
+        }
+        merged.theme = themeObj?.id || merged.theme;
+        return merged;
+    }
     if (isDarkQuranTheme(themeObj)) {
         const orient = isLandscapeFlag ? 'h' : 'v';
         let hasCustomNightColors = false;

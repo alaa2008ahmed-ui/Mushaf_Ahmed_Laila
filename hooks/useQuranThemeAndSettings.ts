@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { KeepAwake } from '@capacitor-community/keep-awake';
+import { useKeepScreenAwake } from './useWakeLock';
 import {
     ReadingMode,
     THEMES,
@@ -31,6 +31,9 @@ import {
     saveMushafMadinahSelectedAyah,
     getLatestQuranReadPosition,
     isMushafOrMadinahMode,
+    isPerThemeReadingSettingsEnabled,
+    getPerThemeReadingSettings,
+    savePerThemeReadingSettings,
 } from '../utils/quran/quranClusterSync';
 import { getMadinahThemePalette, getMadinahBarPalette } from '../components/QuranReader/MadinahFrameSVG';
 import { resolveQuranModalPalette } from '../components/QuranReader/modalThemeUtils';
@@ -185,15 +188,20 @@ export const useQuranThemeAndSettings = ({
         const cluster = getClusterForLanguage(language);
         const effectiveScopeMode = isWirdMode ? 'wird' : localIsMemorizationMode ? 'memorization' : readingMode;
         const isMadinahInit = readingMode === 'madinah';
-        const clusterSettings = (!isWirdMode && !localIsMemorizationMode)
-            ? (isMadinahInit ? getMadinahSettings(initialLandscape) : getClusterSettings(cluster, readingMode, initialLandscape))
-            : null;
         const targetThemeId = getQuranThemeForLayout(layout, mode, readingMode);
         const fallbackThemeId = getLinkedQuranThemeForHomeVariant(homeThemeVariant);
         const defaultTheme = THEMES[targetThemeId as keyof typeof THEMES] || THEMES[fallbackThemeId as keyof typeof THEMES] || THEMES['gold'];
-        const saved = isMadinahInit
-            ? (localStorage.getItem('quran_settings' + mode) || (!initialLandscape ? localStorage.getItem('quran_settings_madinah') : null))
-            : localStorage.getItem('quran_settings' + mode);
+        const perThemeEnabled = isPerThemeReadingSettingsEnabled();
+        const clusterSettings = perThemeEnabled
+            ? getPerThemeReadingSettings(effectiveScopeMode, initialLandscape, defaultTheme.id)
+            : (!isWirdMode && !localIsMemorizationMode)
+                ? (isMadinahInit ? getMadinahSettings(initialLandscape) : getClusterSettings(cluster, readingMode, initialLandscape))
+                : null;
+        const saved = perThemeEnabled
+            ? null
+            : isMadinahInit
+                ? (localStorage.getItem('quran_settings' + mode) || (!initialLandscape ? localStorage.getItem('quran_settings_madinah') : null))
+                : localStorage.getItem('quran_settings' + mode);
         const base = clusterSettings || (saved ? JSON.parse(saved) : {});
         const validatedReader = getValidReaderForMode(readingMode, base.reader);
         const isEnglishTranslationOrBilingual = language === 'en' && (readingMode === 'translation' || readingMode === 'bilingual');
@@ -239,63 +247,31 @@ export const useQuranThemeAndSettings = ({
         const isDarkTheme = isDarkQuranTheme(currentTheme);
         const isMushafFramed = !isLandscape && readingMode !== 'madinah' && settings.showMushafFrame !== false;
         const palette = getMadinahThemePalette(currentTheme);
-        const resolvedPageBg =
-            settings.bgColor && settings.bgColor !== 'transparent' && settings.bgColor !== 'rgba(0, 0, 0, 0)'
+        const defaultThemePageBg = (isDarkTheme ? (currentTheme?.bg || '#000000') : '#ffffff').trim().toLowerCase();
+        const customPageBg =
+            settings.bgColor &&
+            settings.bgColor !== 'transparent' &&
+            settings.bgColor !== 'rgba(0, 0, 0, 0)' &&
+            settings.bgColor.trim().toLowerCase() !== defaultThemePageBg
                 ? settings.bgColor
-                : (isDarkTheme ? (currentTheme?.bg || '#000000') : '#FFFFFF');
+                : null;
+        const resolvedPageBg = customPageBg || (isDarkTheme ? (currentTheme?.bg || '#000000') : '#FFFFFF');
+        const shouldApplyBgToBars = Boolean(settings.applyBgToBarsAndHeader);
         const barColor =
-            readingMode !== 'madinah' && !isMushafFramed && isTransparentMode
+            (shouldApplyBgToBars ? customPageBg : null) ||
+            (readingMode !== 'madinah' && !isMushafFramed && isTransparentMode
                 ? resolvedPageBg
-                : (isDarkTheme ? palette.frameBg : '#FFFFFF');
+                : (isDarkTheme ? palette.frameBg : '#FFFFFF'));
         syncSystemStatusBar(
             isDarkTheme,
             barColor,
             `quran:${currentTheme?.id || ''}:${readingMode}:${isLandscape ? 'land' : 'port'}:${isMushafFramed ? 'framed' : 'plain'}:${isTransparentMode ? 'trans' : 'solid'}:${barColor}`,
             barColor
         );
-    }, [currentTheme, readingMode, isLandscape, settings.showMushafFrame, settings.bgColor, isTransparentMode]);
+    }, [currentTheme, readingMode, isLandscape, settings.showMushafFrame, settings.bgColor, settings.applyBgToBarsAndHeader, isTransparentMode]);
 
-    // Keep screen awake logic
-    useEffect(() => {
-        let wakeLock: any = null;
-
-        const requestWakeLock = async () => {
-            // 1. Try Capacitor KeepAwake (for APK)
-            try {
-                await KeepAwake.keepAwake();
-            } catch (e) {
-                // Not in Capacitor or failed
-            }
-
-            // 2. Try Web Screen Wake Lock API (Fallback/Web)
-            if ('wakeLock' in navigator) {
-                try {
-                    wakeLock = await (navigator as any).wakeLock.request('screen');
-                } catch (err) {
-                    console.warn('Wake Lock request failed:', err);
-                }
-            }
-        };
-
-        requestWakeLock();
-
-        // Re-request wake lock when page becomes visible again
-        const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                requestWakeLock();
-            }
-        };
-
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-            KeepAwake.allowSleep().catch(() => {});
-            if (wakeLock) {
-                wakeLock.release().catch(() => {});
-            }
-        };
-    }, []);
+    // Keep screen awake logic (reference-counted so leaving Quran never disables global/tour wake locks)
+    useKeepScreenAwake(true, 'quran-reader');
 
     const updateSetting = (key: string, value: any) => {
         const layout = getCurrentLayoutContext(navParams);
@@ -331,9 +307,14 @@ export const useQuranThemeAndSettings = ({
         }
         setSettings(newSettings);
         const hasColorChange = ['textColor', 'bgColor', 'highlightTextColor'].includes(key);
+        const perThemeEnabled = isPerThemeReadingSettingsEnabled();
         if (!isWirdMode && !localIsMemorizationMode) {
             const cluster = getClusterForLanguage(language);
-            if (readingMode === 'madinah') {
+            if (perThemeEnabled) {
+                savePerThemeReadingSettings(newSettings, readingMode, isLandscapeRef.current, currentTheme?.id, {
+                    markCustomColors: hasColorChange,
+                });
+            } else if (readingMode === 'madinah') {
                 saveMadinahSettings(newSettings, {
                     markCustomColors: hasColorChange,
                     isLandscape: isLandscapeRef.current,
@@ -364,6 +345,10 @@ export const useQuranThemeAndSettings = ({
                     saveClusterPosition(cluster, { s: curS, a: curA, isExplicit: Boolean(selectedAyahRef.current), ts: Date.now() }, isLandscapeRef.current, readingMode);
                 }
             }
+        } else if (perThemeEnabled) {
+            savePerThemeReadingSettings(newSettings, effectiveScopeMode, isLandscapeRef.current, currentTheme?.id, {
+                markCustomColors: hasColorChange,
+            });
         } else {
             localStorage.setItem(scopedSettingsKey, JSON.stringify(newSettings));
             localStorage.setItem('quran_settings' + themeSuffix, JSON.stringify(newSettings));
@@ -405,26 +390,30 @@ export const useQuranThemeAndSettings = ({
         const scopedSettingsKey = `quran_settings_${layout}_${effectiveScopeMode}_${isLandscape ? 'h' : 'v'}`;
         const isMadinah = readingMode === 'madinah';
 
-        // Prefer isolated mode+orientation settings if not in wird/memorization mode
+        const themeId = getQuranThemeForLayout(layout, mode, readingMode);
+        const fallbackThemeId = getLinkedQuranThemeForHomeVariant(homeThemeVariant);
+        const newTheme = THEMES[themeId as keyof typeof THEMES] || THEMES[fallbackThemeId as keyof typeof THEMES] || THEMES['gold'];
+        const perThemeEnabled = isPerThemeReadingSettingsEnabled();
+
+        // Prefer per-theme profile when enabled, otherwise isolated mode+orientation settings
         let clusterSettings = null;
-        if (!isWirdMode && !localIsMemorizationMode) {
+        if (perThemeEnabled) {
+            clusterSettings = getPerThemeReadingSettings(effectiveScopeMode, isLandscape, newTheme.id);
+        } else if (!isWirdMode && !localIsMemorizationMode) {
             clusterSettings = isMadinah
                 ? getMadinahSettings(isLandscape)
                 : getClusterSettings(cluster, readingMode, isLandscape);
         }
-        const savedSettings = isMadinah
-            ? (localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode) || (!isLandscape ? localStorage.getItem('quran_settings_madinah') : null))
-            : (localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode));
+        const savedSettings = perThemeEnabled
+            ? null
+            : isMadinah
+                ? (localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode) || (!isLandscape ? localStorage.getItem('quran_settings_madinah') : null))
+                : (localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode));
         const baseSettings = clusterSettings || (savedSettings ? JSON.parse(savedSettings) : {});
         const validatedReader = getValidReaderForMode(localIsMemorizationMode ? 'mushaf' : readingMode, baseSettings.reader);
         const isEnglishTranslationOrBilingual = language === 'en' && (readingMode === 'translation' || readingMode === 'bilingual');
         const defaultFontSize = isMadinah ? 1.6 : (isEnglishTranslationOrBilingual ? 1.2 : 1.45);
         let effectiveFontSize = baseSettings.fontSize !== undefined ? baseSettings.fontSize : defaultFontSize;
-
-        const themeId = getQuranThemeForLayout(layout, mode, readingMode);
-
-        const fallbackThemeId = getLinkedQuranThemeForHomeVariant(homeThemeVariant);
-        const newTheme = THEMES[themeId as keyof typeof THEMES] || THEMES[fallbackThemeId as keyof typeof THEMES] || THEMES['gold'];
 
         setCurrentTheme(newTheme);
         setToolbarColors(getToolbarColorsForTheme(newTheme));
@@ -452,10 +441,14 @@ export const useQuranThemeAndSettings = ({
             return resolvedSettings;
         });
 
-        const transSetting = localStorage.getItem('transparent_mode' + mode) === 'true';
+        const transSetting = perThemeEnabled
+            ? Boolean(baseSettings.transparentMode)
+            : localStorage.getItem('transparent_mode' + mode) === 'true';
         setIsTransparentMode(transSetting);
 
-        const hideToolbarsSetting = localStorage.getItem('hide_toolbars_enabled' + mode) === 'true';
+        const hideToolbarsSetting = perThemeEnabled
+            ? Boolean(baseSettings.hideToolbarsEnabled)
+            : localStorage.getItem('hide_toolbars_enabled' + mode) === 'true';
         if (isHideToolbarsEnabledRef.current !== hideToolbarsSetting) {
             setIsHideToolbarsEnabled(hideToolbarsSetting);
         }
@@ -467,7 +460,9 @@ export const useQuranThemeAndSettings = ({
         });
 
         const savedSajdah = localStorage.getItem('show_sajdah_card' + mode);
-        const targetSajdah = savedSajdah !== null ? savedSajdah === 'true' : true;
+        const targetSajdah = perThemeEnabled
+            ? (baseSettings.showSajdahCard !== undefined ? Boolean(baseSettings.showSajdahCard) : true)
+            : (savedSajdah !== null ? savedSajdah === 'true' : true);
         if (showSajdahCard !== targetSajdah) setShowSajdahCard(targetSajdah);
 
         if (mode.endsWith('_h')) {
@@ -676,20 +671,23 @@ export const useQuranThemeAndSettings = ({
             const effectiveScopeMode = isWirdMode ? 'wird' : localIsMemorizationMode ? 'memorization' : readingMode;
             const orientKey = isLandscapeRef.current ? 'h' : 'v';
             const scopedSettingsKey = `quran_settings_${layout}_${effectiveScopeMode}_${orientKey}`;
-            const parsed = (isWirdMode || localIsMemorizationMode)
-                ? (() => {
-                    const savedSettings = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + modeSuffix);
-                    return savedSettings ? JSON.parse(savedSettings) : null;
-                })()
-                : readingMode === 'madinah'
-                    ? (getMadinahSettings(isLandscapeRef.current) || (() => {
+            const perThemeEnabled = isPerThemeReadingSettingsEnabled();
+            const parsed = perThemeEnabled
+                ? getPerThemeReadingSettings(effectiveScopeMode, isLandscapeRef.current, newTheme.id)
+                : (isWirdMode || localIsMemorizationMode)
+                    ? (() => {
                         const savedSettings = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + modeSuffix);
                         return savedSettings ? JSON.parse(savedSettings) : null;
-                    })())
-                    : (getClusterSettings(getClusterForLanguage(language), readingMode, isLandscapeRef.current) || (() => {
-                        const savedSettings = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + modeSuffix);
-                        return savedSettings ? JSON.parse(savedSettings) : null;
-                    })());
+                    })()
+                    : readingMode === 'madinah'
+                        ? (getMadinahSettings(isLandscapeRef.current) || (() => {
+                            const savedSettings = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + modeSuffix);
+                            return savedSettings ? JSON.parse(savedSettings) : null;
+                        })())
+                        : (getClusterSettings(getClusterForLanguage(language), readingMode, isLandscapeRef.current) || (() => {
+                            const savedSettings = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + modeSuffix);
+                            return savedSettings ? JSON.parse(savedSettings) : null;
+                        })());
             if (parsed || readingMode === 'madinah' || isDarkQuranTheme(newTheme)) {
                 const newSettings = resolveReaderSettingsWithTheme(parsed, newTheme, effectiveScopeMode, isLandscapeRef.current);
                 setSettings(prev => {
@@ -722,8 +720,17 @@ export const useQuranThemeAndSettings = ({
 
             setQuranData(quranJsonData);
 
-            const transSetting = localStorage.getItem('transparent_mode' + modeSuffix) === 'true';
+            const transSetting = perThemeEnabled
+                ? Boolean(parsed?.transparentMode)
+                : localStorage.getItem('transparent_mode' + modeSuffix) === 'true';
             if (isTransparentMode !== transSetting) setIsTransparentMode(transSetting);
+
+            const hideToolbarsSetting = perThemeEnabled
+                ? Boolean(parsed?.hideToolbarsEnabled)
+                : localStorage.getItem('hide_toolbars_enabled' + modeSuffix) === 'true';
+            if (isHideToolbarsEnabledRef.current !== hideToolbarsSetting) {
+                setIsHideToolbarsEnabled(hideToolbarsSetting);
+            }
 
             const savedBookmarks = localStorage.getItem('quran_bookmarks_list' + bookmarkSuffix);
             const parsedBookmarks = savedBookmarks ? JSON.parse(savedBookmarks) : [];
@@ -733,13 +740,16 @@ export const useQuranThemeAndSettings = ({
             });
 
             const savedSajdah = localStorage.getItem('show_sajdah_card' + modeSuffix);
-            const targetSajdah = savedSajdah !== null ? savedSajdah === 'true' : true;
+            const targetSajdah = perThemeEnabled
+                ? (parsed?.showSajdahCard !== undefined ? Boolean(parsed.showSajdahCard) : true)
+                : (savedSajdah !== null ? savedSajdah === 'true' : true);
             if (showSajdahCard !== targetSajdah) setShowSajdahCard(targetSajdah);
 
             if (modeSuffix.endsWith('_h')) {
                 setIsLandscapeUIHidden(true);
             } else {
-                if (!isHideToolbarsEnabledRef.current && isLandscapeUIHidden !== false) setIsLandscapeUIHidden(false);
+                if (!hideToolbarsSetting && isLandscapeUIHidden !== false) setIsLandscapeUIHidden(false);
+                else if (hideToolbarsSetting && isLandscapeUIHidden !== true) setIsLandscapeUIHidden(true);
             }
         };
         const handleSettingsChange = () => {
@@ -748,22 +758,25 @@ export const useQuranThemeAndSettings = ({
             const effectiveScopeMode = isWirdMode ? 'wird' : localIsMemorizationMode ? 'memorization' : readingMode;
             const orientKey = isLandscapeRef.current ? 'h' : 'v';
             const scopedSettingsKey = `quran_settings_${layout}_${effectiveScopeMode}_${orientKey}`;
-            const parsed = (isWirdMode || localIsMemorizationMode)
-                ? (() => {
-                    const saved = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode);
-                    return saved ? JSON.parse(saved) : null;
-                })()
-                : readingMode === 'madinah'
-                    ? (getMadinahSettings(isLandscapeRef.current) || (() => {
-                        const saved = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode);
-                        return saved ? JSON.parse(saved) : null;
-                    })())
-                    : (getClusterSettings(getClusterForLanguage(language), readingMode, isLandscapeRef.current) || (() => {
-                        const saved = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode);
-                        return saved ? JSON.parse(saved) : null;
-                    })());
             const activeThemeId = getQuranThemeForLayout(layout, mode, readingMode);
             const activeThemeObj = THEMES[activeThemeId as keyof typeof THEMES] || THEMES['gold'];
+            const perThemeEnabled = isPerThemeReadingSettingsEnabled();
+            const parsed = perThemeEnabled
+                ? getPerThemeReadingSettings(effectiveScopeMode, isLandscapeRef.current, activeThemeObj.id)
+                : (isWirdMode || localIsMemorizationMode)
+                    ? (() => {
+                        const saved = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode);
+                        return saved ? JSON.parse(saved) : null;
+                    })()
+                    : readingMode === 'madinah'
+                        ? (getMadinahSettings(isLandscapeRef.current) || (() => {
+                            const saved = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode);
+                            return saved ? JSON.parse(saved) : null;
+                        })())
+                        : (getClusterSettings(getClusterForLanguage(language), readingMode, isLandscapeRef.current) || (() => {
+                            const saved = localStorage.getItem(scopedSettingsKey) || localStorage.getItem('quran_settings' + mode);
+                            return saved ? JSON.parse(saved) : null;
+                        })());
             if (parsed || readingMode === 'madinah' || isDarkQuranTheme(activeThemeObj)) {
                 const newSettings = resolveReaderSettingsWithTheme(parsed, activeThemeObj, effectiveScopeMode, isLandscapeRef.current);
                 setSettings(prev => {
@@ -783,10 +796,14 @@ export const useQuranThemeAndSettings = ({
                 } catch (e) {}
             }
 
-            const transSetting = localStorage.getItem('transparent_mode' + mode) === 'true';
+            const transSetting = perThemeEnabled
+                ? Boolean(parsed?.transparentMode)
+                : localStorage.getItem('transparent_mode' + mode) === 'true';
             setIsTransparentMode(transSetting);
 
-            const hideToolbarsSetting = localStorage.getItem('hide_toolbars_enabled' + mode) === 'true';
+            const hideToolbarsSetting = perThemeEnabled
+                ? Boolean(parsed?.hideToolbarsEnabled)
+                : localStorage.getItem('hide_toolbars_enabled' + mode) === 'true';
             if (isHideToolbarsEnabledRef.current !== hideToolbarsSetting) {
                 setIsHideToolbarsEnabled(hideToolbarsSetting);
                 if (!isLandscapeRef.current) {
@@ -806,7 +823,9 @@ export const useQuranThemeAndSettings = ({
             });
 
             const savedSajdah = localStorage.getItem('show_sajdah_card' + mode);
-            const targetSajdah = savedSajdah !== null ? savedSajdah === 'true' : true;
+            const targetSajdah = perThemeEnabled
+                ? (parsed?.showSajdahCard !== undefined ? Boolean(parsed.showSajdahCard) : true)
+                : (savedSajdah !== null ? savedSajdah === 'true' : true);
             if (showSajdahCard !== targetSajdah) setShowSajdahCard(targetSajdah);
         };
 
@@ -920,12 +939,17 @@ export const useQuranThemeAndSettings = ({
             const roundedFontSize = parseFloat(Number(settingsRef.current.fontSize || 1).toFixed(2));
             const updated = { ...settingsRef.current, fontSize: roundedFontSize };
             setSettings(updated);
-            localStorage.setItem('quran_settings' + themeSuffix, JSON.stringify(updated));
-            if (!isWirdMode && !localIsMemorizationMode) {
-                const cluster = getClusterForLanguage(language);
-                syncClusterSettings(cluster, updated, isLandscapeRef.current, { readingMode: readingModeRef.current });
+            if (isPerThemeReadingSettingsEnabled()) {
+                const effectiveScopeMode = isWirdMode ? 'wird' : localIsMemorizationMode ? 'memorization' : readingModeRef.current;
+                savePerThemeReadingSettings(updated, effectiveScopeMode, isLandscapeRef.current, currentTheme?.id);
             } else {
-                window.dispatchEvent(new Event('settings-change'));
+                localStorage.setItem('quran_settings' + themeSuffix, JSON.stringify(updated));
+                if (!isWirdMode && !localIsMemorizationMode) {
+                    const cluster = getClusterForLanguage(language);
+                    syncClusterSettings(cluster, updated, isLandscapeRef.current, { readingMode: readingModeRef.current });
+                } else {
+                    window.dispatchEvent(new Event('settings-change'));
+                }
             }
         }
         initialPinchDistanceRef.current = null;
@@ -1010,13 +1034,33 @@ export const useQuranThemeAndSettings = ({
         };
 
         const palette = getMadinahBarPalette(currentTheme);
+        const isThemeDark = isDarkQuranTheme(currentTheme);
+        const defaultThemePageBg = (isThemeDark ? (currentTheme?.bg || '#000000') : '#ffffff').trim().toLowerCase();
+        const customPageBg =
+            settings.bgColor &&
+            settings.bgColor !== 'transparent' &&
+            settings.bgColor !== 'rgba(0, 0, 0, 0)' &&
+            settings.bgColor.trim().toLowerCase() !== defaultThemePageBg
+                ? settings.bgColor
+                : null;
+        const shouldApplyBgToBars = Boolean(settings.applyBgToBarsAndHeader);
+        const activeBarAndHeaderBg = shouldApplyBgToBars ? customPageBg : null;
+        const resolvedSelectedText =
+            settings.textColor &&
+            settings.textColor !== 'transparent' &&
+            settings.textColor !== 'rgba(0, 0, 0, 0)'
+                ? settings.textColor
+                : (currentTheme?.text || (isThemeDark ? '#ffffff' : '#000000'));
+        const activeBarAndHeaderText = Boolean(settings.applyTextToBarsAndHeader) ? resolvedSelectedText : null;
         return {
             ...baseFlatVars,
-            '--qr-toolbar-bg': isDarkQuranTheme(currentTheme) ? palette.frameBg : '#ffffff',
+            '--qr-toolbar-bg': activeBarAndHeaderBg || (isThemeDark ? palette.frameBg : '#ffffff'),
+            ...(activeBarAndHeaderBg ? { '--qr-surah-header-bg': activeBarAndHeaderBg } : {}),
+            ...(activeBarAndHeaderText ? { '--qr-toolbar-text': activeBarAndHeaderText, '--qr-surah-header-text': activeBarAndHeaderText } : {}),
             '--madinah-shell-bg': palette.frameBg,
             '--madinah-menu-gold': palette.gold,
         } as React.CSSProperties;
-    }, [readingMode, currentTheme, settings.bgColor, settings.textColor, settings.highlightTextColor]);
+    }, [readingMode, currentTheme, settings.bgColor, settings.applyBgToBarsAndHeader, settings.textColor, settings.applyTextToBarsAndHeader, settings.highlightTextColor]);
 
     return {
         settings,

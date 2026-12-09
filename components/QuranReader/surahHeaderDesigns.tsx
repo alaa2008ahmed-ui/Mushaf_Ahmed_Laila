@@ -631,7 +631,8 @@ export const IslamicSurahHeaderView: React.FC<IslamicSurahHeaderViewProps> = ({
     const uid = useId().replace(/:/g, '');
     const patId = `surah-islamic-pat-${design}-${uid}`;
     const isRichBand = design === 19;
-    const outerBg = isDark ? (isRichBand ? palette.deep : palette.frameBg) : '#ffffff';
+    const defaultOuterBg = isDark ? (isRichBand ? palette.deep : palette.frameBg) : '#ffffff';
+    const outerBg = `var(--qr-surah-header-bg, ${defaultOuterBg})`;
     const outerBorder = isRichBand ? palette.gold : palette.primary;
     const innerHairline = isDark && isRichBand ? palette.cartoucheFill : palette.gold;
 
@@ -707,7 +708,7 @@ export const IslamicSurahHeaderView: React.FC<IslamicSurahHeaderViewProps> = ({
                                 : 'text-[11px] sm:text-[13px]'
                         }`}
                         style={{
-                            color: palette.metaText,
+                            color: `var(--qr-surah-header-text, ${palette.metaText})`,
                             fontFamily: hafsFont,
                             textShadow: 'none',
                         }}
@@ -737,7 +738,7 @@ export const IslamicSurahHeaderView: React.FC<IslamicSurahHeaderViewProps> = ({
                                     : 'text-[15px] sm:text-lg'
                             }`}
                             style={{
-                                color: palette.bannerText,
+                                color: `var(--qr-surah-header-text, ${palette.bannerText})`,
                                 fontFamily: quranFont,
                                 textShadow: 'none',
                             }}
@@ -759,7 +760,7 @@ export const IslamicSurahHeaderView: React.FC<IslamicSurahHeaderViewProps> = ({
                                 : 'text-[11px] sm:text-[13px]'
                         }`}
                         style={{
-                            color: palette.metaText,
+                            color: `var(--qr-surah-header-text, ${palette.metaText})`,
                             fontFamily: hafsFont,
                             textShadow: 'none',
                         }}

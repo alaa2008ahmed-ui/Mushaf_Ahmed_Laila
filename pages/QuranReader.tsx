@@ -187,7 +187,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         };
     }, []);
 
-    const handleHomeClick = useCallback((targetPage?: string) => {
+    const handleHomeClick = useCallback((_targetPage?: unknown) => {
         try {
             saveFinalLastReadRef.current?.();
         } catch (e) {}
@@ -203,12 +203,8 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             onNavigate('memorization');
             return;
         }
-        if (targetPage === 'home') {
-            onNavigate('home');
-        } else {
-            onBack();
-        }
-    }, [isWirdMode, isMemorizationMode, localIsMemorizationMode, navParams, onBack, onNavigate]);
+        onNavigate('home');
+    }, [isWirdMode, isMemorizationMode, localIsMemorizationMode, navParams, onNavigate]);
 
     const [isLandscapeUIHidden, setIsLandscapeUIHidden] = useState(() => {
         if (initialLandscape) return true;
@@ -1214,7 +1210,8 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
     });
 
     const renderPlayButtonIcon = () => {
-        const iconColor = getMadinahThemePalette(currentTheme).bannerText || currentTheme.barText || '#000000';
+        const baseIconColor = getMadinahThemePalette(currentTheme).bannerText || currentTheme.barText || '#000000';
+        const iconColor = `var(--qr-toolbar-text, ${baseIconColor})`;
         const iconSize = isLandscape ? 14 : 16;
         if (isAudioLoading) {
             return <Loader2 size={iconSize} strokeWidth={2.3} className="animate-spin relative z-10 quran-play-svg" style={{ color: iconColor }} />;
@@ -1226,7 +1223,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             <Play
                 size={iconSize}
                 strokeWidth={2.2}
-                fill={iconColor}
+                fill="currentColor"
                 className="relative z-10 quran-play-svg"
                 style={{ color: iconColor, transform: 'translateX(1px)' }}
             />
@@ -1465,6 +1462,27 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
         </>
     );
 
+    const isThemeDarkForBars = isDarkQuranTheme(currentTheme);
+    const defaultThemeBgForBars = (isThemeDarkForBars ? (currentTheme.bg || '#000000') : '#ffffff').trim().toLowerCase();
+    const liveCustomPageBg =
+        Boolean(mushafDisplaySettings.applyBgToBarsAndHeader) &&
+        mushafDisplaySettings.bgColor &&
+        mushafDisplaySettings.bgColor !== 'transparent' &&
+        mushafDisplaySettings.bgColor !== 'rgba(0, 0, 0, 0)' &&
+        mushafDisplaySettings.bgColor.trim().toLowerCase() !== defaultThemeBgForBars
+            ? mushafDisplaySettings.bgColor
+            : null;
+    const liveCustomPageText = Boolean(mushafDisplaySettings.applyTextToBarsAndHeader)
+        ? (
+            mushafDisplaySettings.textColor &&
+            mushafDisplaySettings.textColor !== 'transparent' &&
+            mushafDisplaySettings.textColor !== 'rgba(0, 0, 0, 0)'
+                ? mushafDisplaySettings.textColor
+                : (currentTheme.text || (isThemeDarkForBars ? '#ffffff' : '#000000'))
+        )
+        : null;
+    const madinahBarPalette = getMadinahBarPalette(currentTheme);
+
     return (
         <div 
             ref={appContainerRef}
@@ -1474,7 +1492,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             style={{ 
             backgroundColor: (mushafDisplaySettings.bgColor && mushafDisplaySettings.bgColor !== 'transparent')
                 ? mushafDisplaySettings.bgColor
-                : (!isDarkQuranTheme(currentTheme) ? '#ffffff' : (currentTheme.bg || '#000000')), 
+                : (!isThemeDarkForBars ? '#ffffff' : (currentTheme.bg || '#000000')), 
             color: (mushafDisplaySettings.textColor && mushafDisplaySettings.textColor !== 'transparent') ? mushafDisplaySettings.textColor : currentTheme.text, 
             fontFamily: mushafDisplaySettings.fontFamily, 
             position: 'relative', 
@@ -1482,8 +1500,12 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
             minHeight: (readingMode === 'madinah' && lockedMadinahHeight) ? `${lockedMadinahHeight}px` : undefined,
             overflow: 'hidden',
             boxSizing: 'border-box',
-            '--quran-border-color': getMadinahBarPalette(currentTheme).primary || currentTheme.barBorder || currentTheme.accent || '#000000',
-            ...madinahMenuVars
+            '--quran-border-color': madinahBarPalette.primary || currentTheme.barBorder || currentTheme.accent || '#000000',
+            ...madinahMenuVars,
+            '--qr-toolbar-bg': liveCustomPageBg || (isThemeDarkForBars ? madinahBarPalette.frameBg : '#ffffff'),
+            '--qr-surah-header-bg': liveCustomPageBg || undefined,
+            '--qr-toolbar-text': liveCustomPageText || undefined,
+            '--qr-surah-header-text': liveCustomPageText || undefined,
         } as React.CSSProperties}>
             <div
                 className={readingMode === 'madinah' ? 'madinah-shell' : 'contents'}
@@ -1607,6 +1629,7 @@ const QuranReader: FC<{ page: string, onBack: () => void, onNavigate: (pageId: s
                 PREDEFINED_COLORS={PREDEFINED_COLORS}
                 currentTheme={currentTheme}
                 isLandscape={isLandscape}
+                tooltipScopeKey={`ayah:${isWirdMode ? 'wird' : localIsMemorizationMode ? 'memorization' : readingMode}`}
             />
             )}
 

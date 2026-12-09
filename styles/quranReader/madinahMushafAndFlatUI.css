@@ -1003,6 +1003,28 @@
     fill: none !important;
 }
 
+/* Settings Modal (.madinah-settings-modal-panel) — theme-matched header & section labels across all reading modes */
+#app-container.quran-reader-container .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar {
+    background: var(--qr-header-bg, var(--qr-modal-bg, #ffffff)) !important;
+    background-color: var(--qr-header-bg, var(--qr-modal-bg, #ffffff)) !important;
+    color: var(--qr-header-text, var(--qr-modal-text, #0f172a)) !important;
+    -webkit-text-fill-color: var(--qr-header-text, var(--qr-modal-text, #0f172a)) !important;
+}
+
+#app-container.quran-reader-container .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar .app-top-bar__title,
+#app-container.quran-reader-container .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar button,
+#app-container.quran-reader-container .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar button i,
+#app-container.quran-reader-container .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar button svg,
+#app-container.quran-reader-container .quran-fullscreen-modal-panel.madinah-settings-modal-panel header.app-top-bar.settings-top-bar:not(#_none) * {
+    color: var(--qr-header-text, var(--qr-modal-text, #0f172a)) !important;
+    -webkit-text-fill-color: var(--qr-header-text, var(--qr-modal-text, #0f172a)) !important;
+}
+
+#app-container.quran-reader-container .madinah-settings-modal-panel label {
+    color: var(--qr-header-text, var(--qr-modal-text, #0f172a)) !important;
+    opacity: 1 !important;
+}
+
 /* 5. Zero Shadows / Filters / Embossing on All Internal Menu Descendants (Preserve Share Artboard Image Content) */
 #app-container.quran-reader-container #floating-menu *,
 #app-container.quran-reader-container .modal-skinned:not(.toast-element) *,

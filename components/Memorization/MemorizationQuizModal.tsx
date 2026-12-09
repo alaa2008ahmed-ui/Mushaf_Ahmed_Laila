@@ -13,7 +13,10 @@ import {
   Brain,
   Check,
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  Volume2,
+  Square,
+  Loader2
 } from 'lucide-react';
 import { getAyahsInRange, normalizeForSpeechMatch } from '../../utils/quran/quranMemorizationUtils';
 import {
@@ -37,6 +40,7 @@ interface MemorizationQuizModalProps {
   toSurah: number;
   toAyah: number;
   rangeId?: string;
+  readerId?: string;
   primaryColor: string;
   btnTextColor: string;
   isEn: boolean;
@@ -70,6 +74,7 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
   toSurah,
   toAyah,
   rangeId,
+  readerId = 'Abdul_Basit_Murattal_192kbps',
   primaryColor,
   btnTextColor,
   isEn,
@@ -99,7 +104,14 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
   const [spokenText, setSpokenText] = useState('');
   const [audioLevel, setAudioLevel] = useState(0);
+  const [voiceErrorMsg, setVoiceErrorMsg] = useState<string | null>(null);
   const [voiceMatchResult, setVoiceMatchResult] = useState<{ score: number; matchedWords: boolean[]; ayahWords: string[] } | null>(null);
+
+  // Ayah audio re-listen state (on error or in report)
+  const [isPlayingAyahAudio, setIsPlayingAyahAudio] = useState(false);
+  const [isLoadingAyahAudio, setIsLoadingAyahAudio] = useState(false);
+  const [playingReportIdx, setPlayingReportIdx] = useState<number | null>(null);
+  const [ayahAudioError, setAyahAudioError] = useState<string | null>(null);
 
   // Refs for dedicated audio filtering monitor, speech recognition lifecycle & multi-hypothesis buffer
   const isListeningRef = useRef(false);
@@ -108,14 +120,45 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
   const silenceTimerRef = useRef<any>(null);
   const maxTimerRef = useRef<any>(null);
   const restartTimerRef = useRef<any>(null);
+  const autoAdvanceTimerRef = useRef<any>(null);
   const latestTranscriptRef = useRef<string>('');
   const candidateTranscriptsRef = useRef<string[]>([]);
   const accumulatedPrefixRef = useRef<string>('');
+  const voiceSessionIdRef = useRef<number>(0);
+  const evalHandledRef = useRef<boolean>(false);
+  const currentStepRef = useRef<number>(currentStep);
+  currentStepRef.current = currentStep;
+  const ayahAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ayahAudioBlobUrlRef = useRef<string | null>(null);
 
   const ayahs = React.useMemo(() => {
     if (!isOpen) return [];
     return getAyahsInRange(fromSurah, fromAyah, toSurah, toAyah);
   }, [isOpen, fromSurah, fromAyah, toSurah, toAyah]);
+
+  // Stop ayah audio playback cleanly
+  const stopAyahPlayback = useCallback(() => {
+    if (ayahAudioRef.current) {
+      try {
+        ayahAudioRef.current.onended = null;
+        ayahAudioRef.current.onerror = null;
+        ayahAudioRef.current.oncanplay = null;
+        ayahAudioRef.current.pause();
+        ayahAudioRef.current.src = '';
+      } catch {}
+      ayahAudioRef.current = null;
+    }
+    if (ayahAudioBlobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(ayahAudioBlobUrlRef.current);
+      } catch {}
+      ayahAudioBlobUrlRef.current = null;
+    }
+    setIsPlayingAyahAudio(false);
+    setIsLoadingAyahAudio(false);
+    setPlayingReportIdx(null);
+    releaseListenInterruption('mem-quiz-ayah');
+  }, []);
 
   // Back button interceptor
   useEffect(() => {
@@ -146,8 +189,8 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
     }
   };
 
-  // Stop recognition & audio filter monitor cleanly without evaluation
-  const stopVoiceRecognition = useCallback(async () => {
+  // Stop recognition & audio filter monitor cleanly without ever hanging evaluation
+  const stopVoiceRecognition = useCallback(async (clearAutoAdvance = true) => {
     isListeningRef.current = false;
     setIsListening(false);
     setAudioLevel(0);
@@ -165,6 +208,10 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
       clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
     }
+    if (clearAutoAdvance && autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
 
     if (audioMonitorRef.current) {
       audioMonitorRef.current.stop();
@@ -174,8 +221,14 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
     try {
       if (Capacitor.isNativePlatform()) {
         const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
-        await SpeechRecognition.stop().catch(() => {});
-        await SpeechRecognition.removeAllListeners().catch(() => {});
+        // Never block caller if native SpeechRecognition.stop() hangs on already-ended sessions
+        await Promise.race([
+          (async () => {
+            await SpeechRecognition.stop().catch(() => {});
+            await SpeechRecognition.removeAllListeners().catch(() => {});
+          })(),
+          new Promise(resolve => setTimeout(resolve, 350))
+        ]);
       } else if (recognitionRef.current) {
         try {
           recognitionRef.current.onend = null;
@@ -188,23 +241,149 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
     } catch (e) {}
   }, []);
 
-  // Stop voice recording and perform Uthmani-aware multi-hypothesis evaluation
-  const stopAndEvaluateVoice = useCallback(async (textToEvaluate?: string) => {
+  // General advancement logic
+  const advanceNextQuestion = useCallback(() => {
+    stopVoiceRecognition();
+    stopAyahPlayback();
+    if (currentStepRef.current < ayahs.length - 1) {
+      setCurrentStep(s => s + 1);
+    } else {
+      setIsFinished(true);
+    }
+  }, [ayahs.length, stopVoiceRecognition, stopAyahPlayback]);
+
+  // Play ayah audio for "Re-listen to Ayah" when an error happens or in the summary report
+  const playAyahAudio = useCallback(async (surahNum: number, ayahNum: number, reportIdx: number | null = null) => {
+    // Toggle off if already playing the same target
+    if (reportIdx !== null && playingReportIdx === reportIdx && isPlayingAyahAudio) {
+      stopAyahPlayback();
+      return;
+    }
+    if (reportIdx === null && playingReportIdx === null && isPlayingAyahAudio) {
+      stopAyahPlayback();
+      return;
+    }
+
+    stopVoiceRecognition(false);
+    stopAyahPlayback();
+    setAyahAudioError(null);
+    setIsLoadingAyahAudio(true);
+    if (reportIdx !== null) {
+      setPlayingReportIdx(reportIdx);
+    }
+
+    const sStr = String(surahNum).padStart(3, '0');
+    const aStr = String(ayahNum).padStart(3, '0');
+    const activeReader = readerId || 'Abdul_Basit_Murattal_192kbps';
+    const remoteUrl = `https://everyayah.com/data/${activeReader}/${sStr}${aStr}.mp3`;
+
+    let audioSrc = remoteUrl;
+    if ('caches' in window) {
+      try {
+        const cache = await caches.open('quran-audio-cache');
+        const cachedRes = await cache.match(remoteUrl);
+        if (cachedRes) {
+          const blob = await cachedRes.blob();
+          if (blob.size > 0) {
+            const blobUrl = URL.createObjectURL(blob);
+            ayahAudioBlobUrlRef.current = blobUrl;
+            audioSrc = blobUrl;
+          }
+        }
+      } catch {}
+    }
+
+    try {
+      acquireListenInterruption('mem-quiz-ayah');
+      const audio = new Audio(audioSrc);
+      ayahAudioRef.current = audio;
+
+      audio.oncanplay = () => {
+        setIsLoadingAyahAudio(false);
+      };
+      audio.onplay = () => {
+        setIsLoadingAyahAudio(false);
+        setIsPlayingAyahAudio(true);
+      };
+      audio.onended = () => {
+        stopAyahPlayback();
+      };
+      audio.onerror = () => {
+        stopAyahPlayback();
+        setAyahAudioError(
+          isEn
+            ? 'Could not load verse audio. Please check your internet connection.'
+            : 'تعذر تشغيل صوت الآية. يرجى التأكد من الاتصال بالإنترنت.'
+        );
+      };
+
+      await audio.play();
+    } catch {
+      stopAyahPlayback();
+      setAyahAudioError(
+        isEn
+          ? 'Could not play verse audio right now.'
+          : 'تعذر تشغيل صوت الآية حالياً.'
+      );
+    }
+  }, [isEn, isPlayingAyahAudio, playingReportIdx, readerId, stopAyahPlayback, stopVoiceRecognition]);
+
+  // Stop voice recording and perform Uthmani-aware multi-hypothesis evaluation immediately (never blocked on native stop)
+  const stopAndEvaluateVoice = useCallback((
+    textToEvaluate?: string,
+    sessionId?: number,
+    options?: { allowIdleOnEmpty?: boolean }
+  ) => {
+    if (sessionId !== undefined && sessionId !== voiceSessionIdRef.current) return;
+    if (evalHandledRef.current) return;
+
     const candidatesSnapshot = [...candidateTranscriptsRef.current];
     const fallbackText = (textToEvaluate !== undefined ? textToEvaluate : latestTranscriptRef.current).trim();
     if (fallbackText) candidatesSnapshot.unshift(fallbackText);
+    const hasSpeechText = candidatesSnapshot.some(Boolean);
 
-    await stopVoiceRecognition();
+    if (!hasSpeechText && options?.allowIdleOnEmpty) {
+      evalHandledRef.current = true;
+      void stopVoiceRecognition();
+      setVoiceStatus('idle');
+      setVoiceErrorMsg(
+        isEn
+          ? 'No clear speech detected. Tap the microphone and recite again.'
+          : 'لم يتم التقاط صوت واضح، اضغط على المايكروفون وتلُ الآية بوضوح.'
+      );
+      return;
+    }
 
-    const currentAyah = ayahs[currentStep];
-    if (!currentAyah) return;
+    evalHandledRef.current = true;
+    // Fire stop cleanup immediately without awaiting potentially slow/hanging native SpeechRecognition.stop()
+    void stopVoiceRecognition();
+
+    const stepIdx = currentStepRef.current;
+    const currentAyah = ayahs[stepIdx];
+    if (!currentAyah) {
+      setVoiceStatus('idle');
+      return;
+    }
 
     const cleanAyahText = stripQuranTajweedTags(currentAyah.text);
     const ayahWords = cleanAyahText.split(/\s+/).filter(Boolean);
 
-    if (candidatesSnapshot.filter(Boolean).length === 0) {
+    if (!hasSpeechText) {
       setVoiceStatus('wrong');
       setVoiceMatchResult({ score: 0, matchedWords: ayahWords.map(() => false), ayahWords });
+      setResultsMap(prev => ({
+        ...prev,
+        [stepIdx]: {
+          surahNumber: currentAyah.surahNumber,
+          ayahNumber: currentAyah.ayahNumber,
+          text: currentAyah.text,
+          passed: false,
+          score: 0,
+          heardText: '',
+          attempts: (prev[stepIdx]?.attempts || 0) + 1,
+          quizType: 'voice'
+        }
+      }));
       playSound('wrong');
       return;
     }
@@ -219,20 +398,55 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
     });
 
     if (res.passed) {
+      setVoiceErrorMsg(null);
       setVoiceStatus('correct');
       playSound('correct');
+      setResultsMap(prev => ({
+        ...prev,
+        [stepIdx]: {
+          surahNumber: currentAyah.surahNumber,
+          ayahNumber: currentAyah.ayahNumber,
+          text: currentAyah.text,
+          passed: true,
+          score: res.score,
+          heardText: res.bestTranscript,
+          attempts: (prev[stepIdx]?.attempts || 0) + 1,
+          quizType: 'voice'
+        }
+      }));
+      setScore(s => s + 1);
+
+      if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = setTimeout(() => {
+        advanceNextQuestion();
+      }, 1350);
     } else {
       setVoiceStatus('wrong');
+      setResultsMap(prev => ({
+        ...prev,
+        [stepIdx]: {
+          surahNumber: currentAyah.surahNumber,
+          ayahNumber: currentAyah.ayahNumber,
+          text: currentAyah.text,
+          passed: false,
+          score: res.score,
+          heardText: res.bestTranscript,
+          attempts: (prev[stepIdx]?.attempts || 0) + 1,
+          quizType: 'voice'
+        }
+      }));
       playSound('wrong');
     }
-  }, [ayahs, currentStep, stopVoiceRecognition]);
+  }, [advanceNextQuestion, ayahs, isEn, stopVoiceRecognition]);
 
-  // Clean-up when question changes or modal closes
+  // Clean-up when modal unmounts
   useEffect(() => {
     return () => {
-      stopVoiceRecognition();
+      voiceSessionIdRef.current += 1;
+      void stopVoiceRecognition();
+      stopAyahPlayback();
     };
-  }, [stopVoiceRecognition]);
+  }, [stopAyahPlayback, stopVoiceRecognition]);
 
   // Reset question state whenever currentStep changes
   useEffect(() => {
@@ -240,11 +454,16 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
     const currentAyah = ayahs[currentStep];
     const cleanText = stripTajweed(currentAyah.text);
 
-    // Stop previous voice instance if active
-    stopVoiceRecognition();
+    // Stop previous voice instance & audio playback if active
+    voiceSessionIdRef.current += 1;
+    evalHandledRef.current = false;
+    void stopVoiceRecognition();
+    stopAyahPlayback();
     setVoiceStatus('idle');
     setSpokenText('');
     setAudioLevel(0);
+    setVoiceErrorMsg(null);
+    setAyahAudioError(null);
     setVoiceMatchResult(null);
     latestTranscriptRef.current = '';
     candidateTranscriptsRef.current = [];
@@ -278,19 +497,30 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
     setChoices(allChoices);
     setSelectedChoice(null);
     setChoiceStatus('idle');
-  }, [isOpen, currentStep, ayahs, stopVoiceRecognition]);
+  }, [isOpen, currentStep, ayahs, stopAyahPlayback, stopVoiceRecognition]);
 
   // Start Dedicated Audio-Filtered Voice Recognition with VAD & multi-hypothesis matching
   const startVoiceRecognition = async () => {
     if (isListeningRef.current) {
       // Manual tap while recording -> stop and evaluate immediately
-      await stopAndEvaluateVoice();
+      stopAndEvaluateVoice(undefined, voiceSessionIdRef.current);
       return;
     }
+
+    stopAyahPlayback();
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+
+    const sessionId = ++voiceSessionIdRef.current;
+    evalHandledRef.current = false;
 
     try {
       setSpokenText('');
       setAudioLevel(0);
+      setVoiceErrorMsg(null);
+      setAyahAudioError(null);
       setVoiceMatchResult(null);
       latestTranscriptRef.current = '';
       candidateTranscriptsRef.current = [];
@@ -302,51 +532,87 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
 
       // Max recording safety timer (25 seconds for longer ayahs)
       maxTimerRef.current = setTimeout(() => {
-        if (isListeningRef.current) {
-          stopAndEvaluateVoice();
+        if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+          stopAndEvaluateVoice(undefined, sessionId, { allowIdleOnEmpty: true });
         }
       }, 25000);
 
       if (Capacitor.isNativePlatform()) {
         const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
         const perm = await SpeechRecognition.checkPermissions();
+        if (voiceSessionIdRef.current !== sessionId) return;
+
         if (perm.speechRecognition !== 'granted') {
           const req = await SpeechRecognition.requestPermissions();
+          if (voiceSessionIdRef.current !== sessionId) return;
           if (req.speechRecognition !== 'granted') {
             setIsListening(false);
             isListeningRef.current = false;
             setVoiceStatus('idle');
             releaseListenInterruption('mem-quiz-mic');
-            alert(isEn ? 'Microphone permission is required to recite' : 'يرجى إعطاء إذن المايكروفون للتمكن من التسميع الصوتي');
+            setVoiceErrorMsg(
+              isEn
+                ? 'Microphone permission is required to recite.'
+                : 'يرجى إعطاء إذن المايكروفون للتمكن من التسميع الصوتي.'
+            );
             return;
           }
         }
-        await SpeechRecognition.removeAllListeners();
+        await SpeechRecognition.removeAllListeners().catch(() => {});
+        if (voiceSessionIdRef.current !== sessionId) return;
 
-        SpeechRecognition.addListener('partialResults', (data: any) => {
-          if (!isListeningRef.current) return;
+        await SpeechRecognition.addListener('partialResults', (data: any) => {
+          if (!isListeningRef.current || voiceSessionIdRef.current !== sessionId) return;
           if (data?.matches?.length) {
             const heard = data.matches[0];
             setSpokenText(heard);
             latestTranscriptRef.current = heard;
-            candidateTranscriptsRef.current = data.matches.filter(Boolean);
+            candidateTranscriptsRef.current = Array.from(
+              new Set([...data.matches.filter(Boolean), ...candidateTranscriptsRef.current])
+            );
 
-            // Real-time silence debounce timer: 1650ms after last recognized speech
+            // Real-time silence debounce timer: 1500ms after last recognized speech
             if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
             silenceTimerRef.current = setTimeout(() => {
-              if (isListeningRef.current) {
-                stopAndEvaluateVoice(heard);
+              if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+                stopAndEvaluateVoice(heard, sessionId);
               }
-            }, 1650);
+            }, 1500);
           }
         });
 
-        await SpeechRecognition.start({
+        await SpeechRecognition.addListener('listeningState', (data: any) => {
+          if (!isListeningRef.current || voiceSessionIdRef.current !== sessionId) return;
+          if (data?.status === 'stopped') {
+            // Native Android recognizer ended naturally after utterance — allow 220ms for any final partial packet
+            if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+            silenceTimerRef.current = setTimeout(() => {
+              if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+                stopAndEvaluateVoice(undefined, sessionId, { allowIdleOnEmpty: true });
+              }
+            }, 220);
+          }
+        });
+
+        const startResult = await SpeechRecognition.start({
           language: 'ar-SA',
           maxResults: 5,
           prompt: isEn ? 'Recite the verse clearly' : 'اتلُ الآية الكريمة بصوت واضح',
-          partialResults: true
+          partialResults: true,
+          popup: false
         });
+
+        if (voiceSessionIdRef.current !== sessionId || evalHandledRef.current) return;
+
+        if (startResult?.matches?.length) {
+          const finalHeard = startResult.matches[0];
+          setSpokenText(finalHeard);
+          latestTranscriptRef.current = finalHeard;
+          candidateTranscriptsRef.current = Array.from(
+            new Set([...startResult.matches.filter(Boolean), ...candidateTranscriptsRef.current])
+          );
+          stopAndEvaluateVoice(finalHeard, sessionId);
+        }
       } else {
         const SpeechRecognitionAPI = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
         if (!SpeechRecognitionAPI) {
@@ -354,37 +620,51 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
           isListeningRef.current = false;
           setVoiceStatus('idle');
           releaseListenInterruption('mem-quiz-mic');
-          alert(isEn ? 'Speech recognition is not supported in this browser' : 'التعرف الصوتي غير مدعوم في هذا المتصفح، يمكنك استخدام ترتيب الكلمات أو الاختيار.');
+          setVoiceErrorMsg(
+            isEn
+              ? 'Speech recognition is not supported in this browser. Try Word Order or Multiple Choice.'
+              : 'التعرف الصوتي غير مدعوم في هذا المتصفح، يمكنك استخدام ترتيب الكلمات أو الاختيار.'
+          );
           return;
         }
 
-        // 1. Start Dedicated Web Audio DSP Filtering & VAD Monitor (High-Pass + Low-Pass + Presence EQ + Compressor)
-        const monitor = new QuranVoiceAudioMonitor();
-        audioMonitorRef.current = monitor;
-        await monitor.start({
-          silenceTimeoutMs: 1700,
-          onLevel: (lvl) => {
-            if (isListeningRef.current) {
-              setAudioLevel(lvl);
+        // 1. Start Dedicated Web Audio DSP Filtering & VAD Monitor non-fatally
+        try {
+          const monitor = new QuranVoiceAudioMonitor();
+          audioMonitorRef.current = monitor;
+          await monitor.start({
+            silenceTimeoutMs: 1650,
+            onLevel: (lvl) => {
+              if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+                setAudioLevel(lvl);
+              }
+            },
+            onSilenceAfterSpeech: () => {
+              if (!isListeningRef.current || voiceSessionIdRef.current !== sessionId) return;
+              // Allow 350ms grace window for final ASR result packet to arrive
+              if (latestTranscriptRef.current.trim().length > 0) {
+                if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+                silenceTimerRef.current = setTimeout(() => {
+                  if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+                    stopAndEvaluateVoice(undefined, sessionId);
+                  }
+                }, 350);
+              }
             }
-          },
-          onSilenceAfterSpeech: () => {
-            if (!isListeningRef.current) return;
-            // Allow 350ms grace window for final ASR result packet to arrive
-            if (latestTranscriptRef.current.trim().length > 0) {
-              if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-              silenceTimerRef.current = setTimeout(() => {
-                if (isListeningRef.current) {
-                  stopAndEvaluateVoice();
-                }
-              }, 350);
-            }
+          });
+        } catch {
+          if (audioMonitorRef.current) {
+            audioMonitorRef.current.stop();
+            audioMonitorRef.current = null;
           }
-        });
+        }
+
+        if (voiceSessionIdRef.current !== sessionId || !isListeningRef.current) return;
 
         // 2. Start Multi-Alternative Speech Recognition with continuous accumulation
+        let releasedMonitorOnCaptureConflict = false;
         const spawnWebRecognizer = () => {
-          if (!isListeningRef.current) return;
+          if (!isListeningRef.current || voiceSessionIdRef.current !== sessionId) return;
           const recognition = new SpeechRecognitionAPI();
           recognition.lang = 'ar-SA';
           recognition.continuous = true;
@@ -394,7 +674,7 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
           let currentSessionFinal = '';
 
           recognition.onresult = (event: any) => {
-            if (!isListeningRef.current) return;
+            if (!isListeningRef.current || voiceSessionIdRef.current !== sessionId) return;
 
             let sessionFinal = '';
             let sessionInterim = '';
@@ -429,32 +709,60 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
               latestTranscriptRef.current = fullPrimary;
               candidateTranscriptsRef.current = Array.from(new Set([fullPrimary, ...hypotheses]));
 
-              // Auto-evaluate after 1.65s of silence following recognized words
+              // Auto-evaluate after 1.55s of silence following recognized words
               if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
               silenceTimerRef.current = setTimeout(() => {
-                if (isListeningRef.current) {
-                  stopAndEvaluateVoice();
+                if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+                  stopAndEvaluateVoice(undefined, sessionId);
                 }
-              }, 1650);
+              }, 1550);
             }
           };
 
           recognition.onerror = (e: any) => {
-            if (!isListeningRef.current) return;
+            if (!isListeningRef.current || voiceSessionIdRef.current !== sessionId) return;
+
+            // If audio-capture conflicts with Web Audio monitor on some mobile devices, release monitor and retry once
+            if (e?.error === 'audio-capture' && audioMonitorRef.current && !releasedMonitorOnCaptureConflict) {
+              releasedMonitorOnCaptureConflict = true;
+              audioMonitorRef.current.stop();
+              audioMonitorRef.current = null;
+              restartTimerRef.current = setTimeout(() => {
+                if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+                  try {
+                    spawnWebRecognizer();
+                  } catch {
+                    void stopVoiceRecognition();
+                    setVoiceStatus('idle');
+                  }
+                }
+              }, 150);
+              return;
+            }
+
+            if (latestTranscriptRef.current.trim().length > 0) {
+              stopAndEvaluateVoice(undefined, sessionId);
+              return;
+            }
+
             if (e?.error === 'no-speech') {
               // Keep waiting gently while mic is active
               return;
             }
-            if (latestTranscriptRef.current.trim().length > 0) {
-              stopAndEvaluateVoice();
-            } else {
-              stopVoiceRecognition();
-              setVoiceStatus('idle');
+
+            void stopVoiceRecognition();
+            setVoiceStatus('idle');
+            if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+              setVoiceErrorMsg(
+                isEn
+                  ? 'Microphone permission was denied.'
+                  : 'تم رفض إذن المايكروفون، يرجى السماح بالوصول للمحاولة.'
+              );
             }
           };
 
           recognition.onend = () => {
-            if (!isListeningRef.current) return;
+            if (!isListeningRef.current || voiceSessionIdRef.current !== sessionId) return;
             if (currentSessionFinal) {
               accumulatedPrefixRef.current = (accumulatedPrefixRef.current + ' ' + currentSessionFinal).trim();
             }
@@ -462,18 +770,18 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
             if (latestTranscriptRef.current.trim().length > 0) {
               if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
               silenceTimerRef.current = setTimeout(() => {
-                if (isListeningRef.current) {
-                  stopAndEvaluateVoice();
+                if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
+                  stopAndEvaluateVoice(undefined, sessionId);
                 }
-              }, 250);
+              }, 220);
             } else {
               // Browser ended early before user started speaking -> smoothly re-arm recognizer
               restartTimerRef.current = setTimeout(() => {
-                if (isListeningRef.current) {
+                if (isListeningRef.current && voiceSessionIdRef.current === sessionId) {
                   try {
                     spawnWebRecognizer();
                   } catch {
-                    stopVoiceRecognition();
+                    void stopVoiceRecognition();
                     setVoiceStatus('idle');
                   }
                 }
@@ -489,63 +797,67 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
       }
     } catch (e) {
       console.warn('Speech recognition error:', e);
-      stopVoiceRecognition();
-      setVoiceStatus('idle');
+      if (voiceSessionIdRef.current !== sessionId || evalHandledRef.current) return;
+      if (latestTranscriptRef.current.trim().length > 0) {
+        stopAndEvaluateVoice(undefined, sessionId);
+      } else {
+        void stopVoiceRecognition();
+        setVoiceStatus('idle');
+        setVoiceErrorMsg(
+          isEn
+            ? 'Could not start microphone. Please try again.'
+            : 'تعذر تشغيل المايكروفون، يرجى المحاولة مرة أخرى.'
+        );
+      }
     }
   };
 
   // User explicitly chooses to retry reciting current ayah
   const handleRetryVoice = () => {
-    stopVoiceRecognition();
+    voiceSessionIdRef.current += 1;
+    evalHandledRef.current = false;
+    void stopVoiceRecognition();
+    stopAyahPlayback();
     setVoiceStatus('idle');
     setSpokenText('');
     setAudioLevel(0);
+    setVoiceErrorMsg(null);
+    setAyahAudioError(null);
     setVoiceMatchResult(null);
     latestTranscriptRef.current = '';
     candidateTranscriptsRef.current = [];
     accumulatedPrefixRef.current = '';
     // Automatically trigger mic on retry for seamless UX
     setTimeout(() => {
-      startVoiceRecognition();
+      void startVoiceRecognition();
     }, 150);
   };
 
-  // User confirms correct recitation and proceeds to next ayah
+  // Immediate proceed if user clicks Next manually before auto-advance timer fires
   const handleProceedVoiceCorrect = () => {
-    const currentAyah = ayahs[currentStep];
-    if (currentAyah) {
-      setResultsMap(prev => ({
-        ...prev,
-        [currentStep]: {
-          surahNumber: currentAyah.surahNumber,
-          ayahNumber: currentAyah.ayahNumber,
-          text: currentAyah.text,
-          passed: true,
-          score: voiceMatchResult?.score ?? 100,
-          heardText: spokenText,
-          attempts: (prev[currentStep]?.attempts || 0) + 1,
-          quizType: 'voice'
-        }
-      }));
-      setScore(s => s + 1);
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
     }
     advanceNextQuestion();
   };
 
   // User chooses to skip / move to next ayah with the mistake recorded
   const handleProceedVoiceWithMistake = () => {
-    const currentAyah = ayahs[currentStep];
+    stopAyahPlayback();
+    const stepIdx = currentStepRef.current;
+    const currentAyah = ayahs[stepIdx];
     if (currentAyah) {
       setResultsMap(prev => ({
         ...prev,
-        [currentStep]: {
+        [stepIdx]: {
           surahNumber: currentAyah.surahNumber,
           ayahNumber: currentAyah.ayahNumber,
           text: currentAyah.text,
           passed: false,
           score: voiceMatchResult?.score ?? 0,
           heardText: spokenText,
-          attempts: (prev[currentStep]?.attempts || 0) + 1,
+          attempts: prev[stepIdx]?.attempts || 1,
           quizType: 'voice'
         }
       }));
@@ -647,30 +959,26 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
     setTimeout(() => advanceNextQuestion(), 1400);
   };
 
-  // General advancement logic
-  const advanceNextQuestion = () => {
-    stopVoiceRecognition();
-    if (currentStep < ayahs.length - 1) {
-      setCurrentStep(s => s + 1);
-    } else {
-      setIsFinished(true);
-    }
-  };
-
   // Reset & retry full test from step 0
   const handleRestartFullQuiz = () => {
-    stopVoiceRecognition();
+    voiceSessionIdRef.current += 1;
+    evalHandledRef.current = false;
+    void stopVoiceRecognition();
+    stopAyahPlayback();
     setCurrentStep(0);
     setScore(0);
     setResultsMap({});
     setIsFinished(false);
     setVoiceStatus('idle');
     setSpokenText('');
+    setVoiceErrorMsg(null);
+    setAyahAudioError(null);
     setVoiceMatchResult(null);
   };
 
   // Save review grade in Spaced Repetition (SM-2)
   const handleGradeMastery = (grade: MasteryLevel) => {
+    stopAyahPlayback();
     if (rangeId) {
       memorizationService.updateReviewMastery(rangeId, grade);
     } else {
@@ -679,7 +987,7 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
         fromAyah,
         toSurah,
         toAyah,
-        readerId: 'Abdul_Basit_Murattal_192kbps',
+        readerId: readerId || 'Abdul_Basit_Murattal_192kbps',
         masteryLevel: grade
       });
     }
@@ -767,7 +1075,9 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    stopVoiceRecognition();
+                    voiceSessionIdRef.current += 1;
+                    void stopVoiceRecognition();
+                    stopAyahPlayback();
                     setQuizType('next_ayah');
                   }}
                   className={`py-2.5 px-2 rounded-2xl transition-all border-0 cursor-pointer flex items-center justify-center ${
@@ -782,7 +1092,9 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    stopVoiceRecognition();
+                    voiceSessionIdRef.current += 1;
+                    void stopVoiceRecognition();
+                    stopAyahPlayback();
                     setQuizType('scramble');
                   }}
                   className={`py-2.5 px-2 rounded-2xl transition-all border-0 cursor-pointer flex items-center justify-center ${
@@ -797,7 +1109,9 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    stopVoiceRecognition();
+                    voiceSessionIdRef.current += 1;
+                    void stopVoiceRecognition();
+                    stopAyahPlayback();
                     setQuizType('voice');
                   }}
                   className={`py-2.5 px-2 rounded-2xl transition-all border-0 cursor-pointer flex items-center justify-center ${
@@ -899,7 +1213,7 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                       {isListening && (
                         <button
                           type="button"
-                          onClick={() => stopAndEvaluateVoice()}
+                          onClick={() => stopAndEvaluateVoice(undefined, voiceSessionIdRef.current)}
                           className="app-inner-3d-box unified-3d-btn border-0 mt-1.5 px-3.5 py-1.5 rounded-full text-[11px] text-red-600 dark:text-red-400 bg-red-500/12 hover:bg-red-500/18 font-bold cursor-pointer inline-flex items-center justify-center mx-auto"
                         >
                           {isEn ? 'Tap here to stop & evaluate now' : 'انقر هنا للإنهاء والمطابقة فوراً'}
@@ -907,6 +1221,14 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {/* Inline non-blocking voice error/permission feedback */}
+                  {voiceErrorMsg && (
+                    <div className="wird-inner-raised p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-center justify-center gap-2">
+                      <AlertTriangle size={15} className="text-amber-500 shrink-0" />
+                      <span>{voiceErrorMsg}</span>
+                    </div>
+                  )}
 
                   {/* Live Spoken Text Feedback */}
                   {spokenText && (
@@ -920,42 +1242,47 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                     </div>
                   )}
 
-                  {/* Feedback State 1: Recitation MATCHES the Ayah — Compact Notice + Continue Button */}
+                  {/* Feedback State 1: Recitation MATCHES the Ayah — Auto-advances to next ayah or completion */}
                   {voiceStatus === 'correct' && (
                     <div className="space-y-3 animate-fadeIn text-right" dir={isEn ? 'ltr' : 'rtl'}>
-                      {/* Small Correct Notice */}
-                      <div className="wird-inner-raised px-3.5 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 ring-1 ring-emerald-500/60 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
-                          <CheckCircle2 size={17} className="text-emerald-500 shrink-0" />
-                          <span>
-                            {isEn ? 'Recitation matches the verse correctly' : 'تمت مطابقة القراءة مع الآية بشكل صحيح'}
+                      <div className="wird-inner-raised px-3.5 py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 ring-1 ring-emerald-500/60 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
+                            <CheckCircle2 size={17} className="text-emerald-500 shrink-0" />
+                            <span>
+                              {isEn ? 'Recitation matches the verse correctly' : 'تمت مطابقة القراءة مع الآية بشكل صحيح'}
+                            </span>
+                          </div>
+                          <span className="app-3d-badge border-0 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500 text-white font-black shrink-0">
+                            {voiceMatchResult?.score}%
                           </span>
                         </div>
-                        <span className="app-3d-badge border-0 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500 text-white font-black shrink-0">
-                          {voiceMatchResult?.score}%
-                        </span>
+                        <div className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-300/80">
+                          {currentStep < ayahs.length - 1
+                            ? (isEn ? 'Moving automatically to the next verse...' : 'جارٍ الانتقال إلى الآية التالية تلقائياً...')
+                            : (isEn ? 'All verses completed! Showing confirmation...' : 'تم الانتهاء من جميع الآيات! جارٍ عرض تأكيد الحفظ...')}
+                        </div>
                       </div>
 
-                      {/* Continue Button to proceed through all selected verses */}
                       <button
                         type="button"
                         onClick={handleProceedVoiceCorrect}
-                        className="w-full py-3.5 px-4 rounded-2xl font-bold text-sm border-0 cursor-pointer active:translate-y-[2px] transition-all flex items-center justify-center gap-2 bg-emerald-600 text-white"
+                        className="w-full py-3 px-4 rounded-2xl font-bold text-xs border-0 cursor-pointer active:translate-y-[2px] transition-all flex items-center justify-center gap-2 bg-emerald-600 text-white"
                         style={{
                           boxShadow: '0 4px 0 #047857, inset 0 1.5px 2px rgba(255,255,255,0.4)'
                         }}
                       >
                         <span>
                           {currentStep < ayahs.length - 1
-                            ? (isEn ? 'Continue to Next Verse' : 'تكملة للآية التالية')
-                            : (isEn ? 'Continue & Finish Test' : 'تكملة وإنهاء الاختبار')}
+                            ? (isEn ? 'Next Verse Now' : 'الانتقال للآية التالية الآن')
+                            : (isEn ? 'Show Confirmation Now' : 'عرض تأكيد الحفظ الآن')}
                         </span>
-                        {isEn ? <ArrowRight size={18} /> : <ArrowLeft size={18} />}
+                        {isEn ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
                       </button>
                     </div>
                   )}
 
-                  {/* Feedback State 2: Recitation does NOT match — Word check + Retry Reading Again Button */}
+                  {/* Feedback State 2: Recitation does NOT match — Word check + Re-listen to Ayah + Retry / Next */}
                   {voiceStatus === 'wrong' && (
                     <div className="app-page-card border-0 p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 ring-2 ring-red-400/80 space-y-3 animate-fadeIn text-right" dir={isEn ? 'ltr' : 'rtl'}>
                       <div className="flex items-center gap-2 text-red-700 dark:text-red-300 font-bold text-xs sm:text-sm">
@@ -993,15 +1320,44 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                         </div>
                       )}
 
-                      {/* Primary Retry Reading Again + Secondary Next Verse */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      {ayahAudioError && (
+                        <div className="text-[11px] font-semibold text-red-700 dark:text-red-300 bg-white/70 dark:bg-[#0F172A]/70 px-3 py-2 rounded-xl">
+                          {ayahAudioError}
+                        </div>
+                      )}
+
+                      {/* Primary: Re-listen to Ayah audio */}
+                      <button
+                        type="button"
+                        onClick={() => playAyahAudio(currentAyah.surahNumber, currentAyah.ayahNumber)}
+                        className="w-full py-3 px-4 rounded-xl font-bold text-xs border-0 cursor-pointer active:translate-y-[2px] transition-all flex items-center justify-center gap-2"
+                        style={primary3DStyle}
+                      >
+                        {isLoadingAyahAudio && playingReportIdx === null ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : isPlayingAyahAudio && playingReportIdx === null ? (
+                          <Square size={15} />
+                        ) : (
+                          <Volume2 size={16} />
+                        )}
+                        <span>
+                          {isLoadingAyahAudio && playingReportIdx === null
+                            ? (isEn ? 'Loading Verse Audio...' : 'جارٍ تحميل صوت الآية...')
+                            : isPlayingAyahAudio && playingReportIdx === null
+                            ? (isEn ? 'Stop Listening' : 'إيقاف الاستماع للآية')
+                            : (isEn ? 'Re-listen to the Verse' : 'إعادة الاستماع للآية')}
+                        </span>
+                      </button>
+
+                      {/* Secondary: Retry Reciting Again + Proceed to Next Verse */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <button
                           type="button"
                           onClick={handleRetryVoice}
                           className="app-page-card border-0 py-3 px-3 rounded-xl font-bold text-xs bg-white dark:bg-[#0F172A] text-slate-800 dark:text-white cursor-pointer transition-all flex items-center justify-center gap-1.5"
                         >
                           <RotateCcw size={15} />
-                          <span>{isEn ? 'Read Again' : 'إعادة القراءة مرة أخرى'}</span>
+                          <span>{isEn ? 'Recite Again' : 'إعادة التسميع مرة أخرى'}</span>
                         </button>
 
                         <button
@@ -1014,7 +1370,7 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                         >
                           <span>
                             {currentStep < ayahs.length - 1
-                              ? (isEn ? 'Next Verse' : 'الآية التالية')
+                              ? (isEn ? 'Continue to Next Verse' : 'الآية التالية')
                               : (isEn ? 'Finish Test' : 'إنهاء الاختبار')}
                           </span>
                           {isEn ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}
@@ -1184,7 +1540,7 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                 <div>
                   <h4 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
                     {isAllCorrect 
-                      ? (isEn ? 'All Verses Correct! (100%)' : 'صحيحة بالكامل! ما شاء الله (100%) 🎉') 
+                      ? (isEn ? 'Memorization Confirmed! (100%)' : 'تم تأكيد الحفظ بنجاح! ما شاء الله (100%) 🎉') 
                       : (isEn 
                           ? `Result: ${correctCount} of ${totalCount} Correct (${overallPercentage}%)` 
                           : `إجمالي النتيجة: ${correctCount} من ${totalCount} صحيحة (${overallPercentage}%)`)}
@@ -1192,11 +1548,11 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                   <p className="text-xs opacity-75 mt-1 max-w-sm mx-auto leading-relaxed font-medium">
                     {isAllCorrect 
                       ? (isEn 
-                          ? `You mastered all ${totalCount} verses without any errors. Excellent memorization!` 
-                          : `أتممت تسميع جميع الآيات (${totalCount} من ${totalCount}) بنجاح وبدون أي أخطاء. حفظ متقن وراسخ!`) 
+                          ? `You recited all ${totalCount} verses accurately without any errors. Confirm your memorization below!` 
+                          : `أتممت تسميع جميع الآيات المحددة (${totalCount} من ${totalCount}) بنجاح وبدون أخطاء. حفظ متقن وراسخ!`) 
                       : (isEn 
-                          ? `There are mistakes in ${errorCount} verse(s). You can review details below and strengthen your review schedule.` 
-                          : `يوجد أخطاء في ${errorCount} ${errorCount === 1 ? 'آية' : 'آيات'} تحتاج إلى تثبيت ومراجعة. يمكنك مراجعة التفاصيل أدناه:`)}
+                          ? `Completed all ${totalCount} verses with mistakes in ${errorCount} verse(s). Listen and review details below:` 
+                          : `تم الانتهاء من جميع الآيات (${totalCount}) مع وجود أخطاء في ${errorCount} ${errorCount === 1 ? 'آية' : 'آيات'}. يمكنك الاستماع للآية أو إعادة الاختبار:`)}
                   </p>
                 </div>
 
@@ -1216,6 +1572,20 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                     }}
                   ></div>
                 </div>
+
+                {isAllCorrect && (
+                  <button
+                    type="button"
+                    onClick={() => handleGradeMastery('perfect')}
+                    className="w-full py-3.5 px-4 rounded-2xl font-bold text-sm border-0 cursor-pointer active:translate-y-[2px] transition-all flex items-center justify-center gap-2 bg-emerald-600 text-white"
+                    style={{
+                      boxShadow: '0 4px 0 #047857, inset 0 1.5px 2px rgba(255,255,255,0.4)'
+                    }}
+                  >
+                    <CheckCircle2 size={18} />
+                    <span>{isEn ? 'Confirm Memorization & Save' : 'تأكيد الحفظ وإغلاق'}</span>
+                  </button>
+                )}
               </div>
 
               {/* Detailed Verses Report */}
@@ -1269,6 +1639,27 @@ const MemorizationQuizModal: React.FC<MemorizationQuizModalProps> = ({
                           <span className="font-bold">ما تم قراءته في التسجيل: </span>
                           <span className="italic">"{res.heardText}"</span>
                         </div>
+                      )}
+
+                      {!res.passed && (
+                        <button
+                          type="button"
+                          onClick={() => playAyahAudio(res.surahNumber, res.ayahNumber, idx)}
+                          className="app-page-card border-0 mt-2.5 px-3 py-2 rounded-xl bg-white dark:bg-[#0F172A] text-slate-800 dark:text-zinc-100 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          {isLoadingAyahAudio && playingReportIdx === idx ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : isPlayingAyahAudio && playingReportIdx === idx ? (
+                            <Square size={12} />
+                          ) : (
+                            <Volume2 size={14} style={{ color: primaryColor }} />
+                          )}
+                          <span>
+                            {isPlayingAyahAudio && playingReportIdx === idx
+                              ? (isEn ? 'Stop Audio' : 'إيقاف الاستماع')
+                              : (isEn ? 'Re-listen to Verse' : 'إعادة الاستماع للآية')}
+                          </span>
+                        </button>
                       )}
                     </div>
                   ))}

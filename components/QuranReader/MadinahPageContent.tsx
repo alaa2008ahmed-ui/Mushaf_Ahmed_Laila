@@ -180,7 +180,7 @@ const MadinahSurahBanner: React.FC<{
             dir="rtl"
             className="madinah-qpc-surah-banner select-none"
             style={{
-                backgroundColor: palette.bg,
+                backgroundColor: `var(--qr-surah-header-bg, ${palette.bg})`,
                 borderColor: palette.border,
             }}
         >
@@ -221,7 +221,7 @@ const MadinahSurahBanner: React.FC<{
                 <div className="madinah-qpc-surah-side madinah-qpc-surah-side-right">
                     <span
                         className="madinah-qpc-surah-meta"
-                        style={{ color: palette.metaText, fontSize: `${metaFontSize}px` }}
+                        style={{ color: `var(--qr-surah-header-text, ${palette.metaText})`, fontSize: `${metaFontSize}px` }}
                     >
                         {ayahCountText}
                     </span>
@@ -235,7 +235,7 @@ const MadinahSurahBanner: React.FC<{
                     <span
                         className="madinah-qpc-surah-title"
                         style={{
-                            color: palette.text,
+                            color: `var(--qr-surah-header-text, ${palette.text})`,
                             fontFamily: ARABIC_TITLE_FONT,
                             fontSize: `${bannerFontSize}px`,
                         }}
@@ -249,7 +249,7 @@ const MadinahSurahBanner: React.FC<{
                     {renderWingFiligree('left')}
                     <span
                         className="madinah-qpc-surah-meta"
-                        style={{ color: palette.metaText, fontSize: `${metaFontSize}px` }}
+                        style={{ color: `var(--qr-surah-header-text, ${palette.metaText})`, fontSize: `${metaFontSize}px` }}
                     >
                         {surahType}
                     </span>

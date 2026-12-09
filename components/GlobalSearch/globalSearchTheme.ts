@@ -36,15 +36,15 @@ export const getReaderTheme = (isLandscape = false, readingMode = 'mushaf') => {
         const originalTheme = THEMES[themeId as keyof typeof THEMES] || THEMES.black;
 
         const isDeepBlack = themeId === 'deep_black';
-        const bgColor = isDeepBlack ? '#000000' : (quranSettings.bgColor || originalTheme.bg);
-        const textColor = isDeepBlack ? '#FFFFFF' : (quranSettings.textColor || originalTheme.text);
+        const isOriginalDark = isDarkQuranTheme(originalTheme);
+        const bgColor = isDeepBlack ? '#000000' : (isOriginalDark ? (originalTheme.bg || '#000000') : '#ffffff');
+        const textColor = isDeepBlack ? '#FFFFFF' : (originalTheme.text || (isOriginalDark ? '#FFFFFF' : '#000000'));
         const accent = isDeepBlack ? '#FFFFFF' : (quranSettings.highlightTextColor || originalTheme.accent);
         const isDark =
-            textColor.toLowerCase() === '#ffffff' ||
             isDeepBlack ||
+            isOriginalDark ||
             themeId.startsWith('i_') ||
-            isHexColorDark(bgColor) ||
-            ['#000000', '#0a0a0a', '#18181b', '#09090b', '#022c22', '#450a0a', '#1e3a8a', '#422006', '#78350f', '#4c1d95', '#280a1e', '#041e3a', '#1e1b4b', '#0f172a', '#064e3b', '#134e4a', '#334155'].includes(bgColor.toLowerCase());
+            isHexColorDark(bgColor);
 
         return {
             ...originalTheme,

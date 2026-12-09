@@ -180,15 +180,6 @@ const ThematicEncyclopediaModal: React.FC<ThematicEncyclopediaModalProps> = ({
             <span className={`quran-modal-header-title ${isLandscape ? 'text-xs' : 'text-xs sm:text-sm'} font-black tracking-wide truncate`} style={{ color: p.headerAccent }}>
               {isEn ? "Thematic Quranic Encyclopedia" : "الموسوعة والفهرس الموضوعي للقرآن"}
             </span>
-            <button 
-              type="button"
-              onClick={onClose} 
-              className={`${isLandscape ? 'w-7 h-7' : 'w-8 h-8'} quran-raised-btn rounded-full flex items-center justify-center border-0 cursor-pointer shrink-0`}
-              style={{ backgroundColor: p.closeBg, color: p.headerAccent }}
-              aria-label={isEn ? "Close" : "إغلاق"}
-            >
-              <X size={isLandscape ? 14 : 16} />
-            </button>
           </div>
         </div>
 

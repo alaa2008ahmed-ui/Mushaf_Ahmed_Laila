@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Minus, Plus } from 'lucide-react';
 import { toArabic } from '../constants';
 import {
@@ -11,6 +12,168 @@ import {
 import { renderScenicBackdropThumbDataUrl } from '../../../utils/share/shareCardDesignsScenic';
 import { renderBreathtakingBackdropThumbDataUrl } from '../../../utils/share/shareCardDesignsBreathtaking';
 
+interface BismillahColorPickerButtonProps {
+    bismillahColor: string | null;
+    setBismillahColor: React.Dispatch<React.SetStateAction<string | null>>;
+    defaultColor: string;
+    isEn: boolean;
+    palette: ShareStudioPalette;
+    disabled?: boolean;
+}
+
+export const BismillahColorPickerButton: React.FC<BismillahColorPickerButtonProps> = ({
+    bismillahColor,
+    setBismillahColor,
+    defaultColor,
+    isEn,
+    palette,
+    disabled = false,
+}) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const btnRef = useRef<HTMLButtonElement>(null);
+    const [popoverPos, setPopoverPos] = useState<{ left: number; bottom: number }>({ left: 12, bottom: 72 });
+    const activeColor = bismillahColor || defaultColor;
+    const { accentBg, surfaceBg, flatNeutralBorder, tactileNeutralShadow } = palette;
+
+    const updatePosition = () => {
+        const el = btnRef.current;
+        if (!el || typeof window === 'undefined') return;
+        const rect = el.getBoundingClientRect();
+        const menuWidth = 196;
+        const margin = 10;
+        const preferredLeft = rect.left + rect.width / 2 - menuWidth / 2;
+        const clampedLeft = Math.max(margin, Math.min(window.innerWidth - menuWidth - margin, preferredLeft));
+        const bottom = Math.max(margin, window.innerHeight - rect.top + 8);
+        setPopoverPos({ left: clampedLeft, bottom });
+    };
+
+    useEffect(() => {
+        if (!isOpen) return;
+        updatePosition();
+        const handleReposition = () => updatePosition();
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsOpen(false);
+            }
+        };
+        window.addEventListener('resize', handleReposition);
+        window.addEventListener('scroll', handleReposition, true);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => {
+            window.removeEventListener('resize', handleReposition);
+            window.removeEventListener('scroll', handleReposition, true);
+            window.removeEventListener('keydown', handleKeyDown, true);
+        };
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (disabled && isOpen) {
+            setIsOpen(false);
+        }
+    }, [disabled, isOpen]);
+
+    return (
+        <>
+            <button
+                ref={btnRef}
+                type="button"
+                disabled={disabled}
+                aria-disabled={disabled}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    if (disabled) return;
+                    if (!isOpen) updatePosition();
+                    setIsOpen((prev) => !prev);
+                }}
+                className={`w-7 h-7 rounded-full shrink-0 transition-opacity ${
+                    disabled
+                        ? 'opacity-35 grayscale cursor-default pointer-events-none'
+                        : 'cursor-pointer transition-transform active:scale-90'
+                }`}
+                style={{
+                    backgroundColor: activeColor,
+                    border: !disabled && isOpen
+                        ? `2.5px solid ${accentBg}`
+                        : '2px solid rgba(148,163,184,0.65)',
+                    boxShadow: disabled ? 'none' : tactileNeutralShadow,
+                }}
+                title={isEn ? 'Bismillah color' : 'لون البسملة'}
+                aria-label={isEn ? 'Bismillah color' : 'لون البسملة'}
+                aria-expanded={!disabled && isOpen}
+            />
+            {!disabled && isOpen && typeof document !== 'undefined' && createPortal(
+                <>
+                    <div
+                        role="presentation"
+                        className="fixed inset-0 z-[1900] bg-transparent"
+                        style={{ touchAction: 'none' }}
+                        onPointerDown={(e) => {
+                            e.stopPropagation();
+                        }}
+                        onMouseDown={(e) => {
+                            e.stopPropagation();
+                        }}
+                        onTouchStart={(e) => {
+                            e.stopPropagation();
+                        }}
+                        onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setIsOpen(false);
+                        }}
+                    />
+                    <div
+                        className="fixed z-[1910] p-2.5 rounded-2xl animate-fadeIn"
+                        style={{
+                            left: `${popoverPos.left}px`,
+                            bottom: `${popoverPos.bottom}px`,
+                            width: '196px',
+                            backgroundColor: surfaceBg,
+                            border: flatNeutralBorder,
+                            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.22)',
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="grid grid-cols-5 gap-2 place-items-center" dir="ltr">
+                            {TEXT_COLORS.map((color) => {
+                                const isSelected = activeColor.toLowerCase() === color.toLowerCase();
+                                return (
+                                    <button
+                                        key={color}
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            setBismillahColor(color);
+                                        }}
+                                        className={`w-7 h-7 rounded-full shrink-0 cursor-pointer transition-transform active:scale-90 ${
+                                            isSelected ? 'scale-110' : 'opacity-90 hover:opacity-100'
+                                        }`}
+                                        style={{
+                                            backgroundColor: color,
+                                            border: isSelected
+                                                ? `2.5px solid ${accentBg}`
+                                                : '1.5px solid rgba(148,163,184,0.45)',
+                                            boxShadow: 'none',
+                                        }}
+                                        aria-label={color}
+                                    />
+                                );
+                            })}
+                        </div>
+                    </div>
+                </>,
+                document.body
+            )}
+        </>
+    );
+};
+
 interface ShareCustomizationPanelProps {
     selectedFont: string;
     setSelectedFont: React.Dispatch<React.SetStateAction<string>>;
@@ -18,6 +181,9 @@ interface ShareCustomizationPanelProps {
     setFontSize: React.Dispatch<React.SetStateAction<number>>;
     textColor: string;
     setTextColor: React.Dispatch<React.SetStateAction<string>>;
+    bismillahColor: string | null;
+    setBismillahColor: React.Dispatch<React.SetStateAction<string | null>>;
+    defaultBismillahColor: string;
     customText: string;
     setCustomText: React.Dispatch<React.SetStateAction<string>>;
     showBismillah: boolean;
@@ -33,6 +199,9 @@ export const ShareCustomizationPanel: React.FC<ShareCustomizationPanelProps> = (
     setFontSize,
     textColor,
     setTextColor,
+    bismillahColor,
+    setBismillahColor,
+    defaultBismillahColor,
     customText,
     setCustomText,
     showBismillah,
@@ -153,6 +322,14 @@ export const ShareCustomizationPanel: React.FC<ShareCustomizationPanelProps> = (
                     maxLength={50}
                     dir={isEn ? 'ltr' : 'rtl'}
                 />
+                <BismillahColorPickerButton
+                    bismillahColor={bismillahColor}
+                    setBismillahColor={setBismillahColor}
+                    defaultColor={defaultBismillahColor}
+                    isEn={isEn}
+                    palette={palette}
+                    disabled={!showBismillah}
+                />
                 <button
                     type="button"
                     onClick={() => setShowBismillah((prev) => !prev)}
@@ -181,6 +358,7 @@ interface ShareBackgroundGalleryProps {
     palette: ShareStudioPalette;
     maxGridHeightClass?: string;
     compact?: boolean;
+    stripOnly?: boolean;
 }
 
 export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
@@ -191,6 +369,7 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
     palette,
     maxGridHeightClass = 'max-h-[215px]',
     compact = false,
+    stripOnly = false,
 }) => {
     const [filter, setFilter] = useState<'scenic' | 'breathtaking' | 'islamic' | 'all'>(() =>
         selectedBg.isBreathtaking
@@ -202,12 +381,12 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
     const activeThumbRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
-        if (!compact) return;
+        if (!compact && !stripOnly) return;
         const timer = setTimeout(() => {
             activeThumbRef.current?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
         }, 60);
         return () => clearTimeout(timer);
-    }, [compact, filter, selectedBg.id]);
+    }, [compact, stripOnly, filter, selectedBg.id]);
 
     const {
         accentBg,
@@ -221,11 +400,12 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
     } = palette;
 
     const filteredBgs = useMemo(() => {
+        if (stripOnly) return SHARE_DESIGN_BGS;
         if (filter === 'scenic') return SHARE_DESIGN_BGS.filter((bg) => bg.isScenic);
         if (filter === 'breathtaking') return SHARE_DESIGN_BGS.filter((bg) => bg.isBreathtaking);
         if (filter === 'islamic') return SHARE_DESIGN_BGS.filter((bg) => !bg.isScenic && !bg.isBreathtaking);
         return SHARE_DESIGN_BGS;
-    }, [filter]);
+    }, [filter, stripOnly]);
 
     const filterOptions: { id: 'scenic' | 'breathtaking' | 'islamic' | 'all'; label: string }[] = [
         { id: 'scenic', label: isEn ? 'Landscapes' : 'مناظر طبيعية' },
@@ -235,37 +415,39 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
     ];
 
     return (
-        <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
-            <div
-                className={`grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl ${compact ? 'p-0.5' : 'p-1'}`}
-                style={{ backgroundColor: trackBg, border: flatNeutralBorder }}
-            >
-                {filterOptions.map((opt) => {
-                    const isActive = filter === opt.id;
-                    return (
-                        <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setFilter(opt.id)}
-                            className={`rounded-lg font-extrabold border-0 cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
-                                compact ? 'py-1 px-1.5 text-[10.5px]' : 'py-1.5 px-2 text-[11px]'
-                            }`}
-                            style={{
-                                backgroundColor: isActive ? accentBg : surfaceBg,
-                                color: isActive ? accentText : textMuted,
-                                border: isActive ? flatActiveBorder : '1px solid transparent',
-                            }}
-                        >
-                            {opt.label}
-                        </button>
-                    );
-                })}
-            </div>
+        <div className={stripOnly ? '' : compact ? 'space-y-1.5' : 'space-y-2.5'}>
+            {!stripOnly && (
+                <div
+                    className={`grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl ${compact ? 'p-0.5' : 'p-1'}`}
+                    style={{ backgroundColor: trackBg, border: flatNeutralBorder }}
+                >
+                    {filterOptions.map((opt) => {
+                        const isActive = filter === opt.id;
+                        return (
+                            <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setFilter(opt.id)}
+                                className={`rounded-lg font-extrabold border-0 cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
+                                    compact ? 'py-1 px-1.5 text-[10.5px]' : 'py-1.5 px-2 text-[11px]'
+                                }`}
+                                style={{
+                                    backgroundColor: isActive ? accentBg : surfaceBg,
+                                    color: isActive ? accentText : textMuted,
+                                    border: isActive ? flatActiveBorder : '1px solid transparent',
+                                }}
+                            >
+                                {opt.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
 
             <div
                 className={
-                    compact
-                        ? 'flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5 hide-scrollbar'
+                    stripOnly || compact
+                        ? 'flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5 hide-scrollbar overscroll-x-contain touch-pan-x'
                         : `grid grid-cols-5 gap-2 overflow-y-auto px-0.5 py-1 hide-scrollbar ${maxGridHeightClass}`
                 }
             >
@@ -285,9 +467,12 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
                             key={bg.id}
                             ref={isSelected ? activeThumbRef : undefined}
                             type="button"
-                            onClick={() => handleSelectBg(bg)}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectBg(bg);
+                            }}
                             className={`relative rounded-xl overflow-hidden p-0 border-0 cursor-pointer transition-transform active:scale-95 ${
-                                compact ? 'w-[52px] h-[52px] shrink-0' : 'aspect-square'
+                                stripOnly ? 'w-[48px] h-[48px] shrink-0' : compact ? 'w-[52px] h-[52px] shrink-0' : 'aspect-square'
                             }`}
                             style={{
                                 backgroundImage: thumbSrc ? undefined : bg.value,
@@ -329,7 +514,7 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
                     );
                 })}
             </div>
-            {!compact && (
+            {!compact && !stripOnly && (
                 <p className="text-[11px] font-bold text-center truncate" style={{ color: textPrimary }}>
                     {isEn ? selectedBg.nameEn || selectedBg.name : selectedBg.name}
                 </p>

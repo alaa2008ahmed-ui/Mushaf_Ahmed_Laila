@@ -22,7 +22,7 @@ import { quranData as rawQuranData } from '../../utils/quran/quranData';
 import { RECITERS, SURAH_LIST } from '../../data/listenQuran/listenQuranData';
 import { getQuranThemeIdForLayout } from '../../utils/quran/quranThemeHelper';
 import { normalizeMadinahFrameDesign, getSurahHeaderDesignForFrame } from '../QuranReader/madinahFrameDesigns';
-import { syncClusterSettings, getClusterSettings, getMadinahSettings, saveMadinahSettings } from '../../utils/quran/quranClusterSync';
+import { syncClusterSettings, getClusterSettings, getMadinahSettings, saveMadinahSettings, isPerThemeReadingSettingsEnabled, setPerThemeReadingSettingsEnabled } from '../../utils/quran/quranClusterSync';
 import { getShowPageGuides, setShowPageGuides } from '../../utils/app/guideManager';
 import { showGlobalAppToast } from '../../utils/notifications/appNotificationSettings';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
@@ -103,6 +103,7 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
   const [showSmartInsightsModal, setShowSmartInsightsModal] = useState<boolean>(false);
   const [activeDownloadType, setActiveDownloadType] = useState<'mushaf' | 'listen' | 'memorization' | null>(null);
   const [activeQuranSubModal, setActiveQuranSubModal] = useState<string | null>(null);
+  const [perThemeReadingSettings, setPerThemeReadingSettings] = useState<boolean>(() => isPerThemeReadingSettingsEnabled());
 
   const listenMockQuranData = React.useMemo(() => ({
     surahs: SURAH_LIST.map((s) => ({
@@ -611,6 +612,40 @@ export const HomeScreenSettingsModal: React.FC<HomeScreenSettingsModalProps> = (
                   <h4 className="text-base sm:text-lg font-black truncate">
                     {isEn ? 'Landscape Reading Settings' : 'إعدادات القراءة العرضية'}
                   </h4>
+                </button>
+
+                {/* Card 4: Per-Theme Independent Reading Settings Toggle */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={perThemeReadingSettings}
+                  onClick={() => {
+                    const next = !perThemeReadingSettings;
+                    setPerThemeReadingSettings(next);
+                    setPerThemeReadingSettingsEnabled(next);
+                  }}
+                  className="w-full text-start p-3.5 sm:p-4 rounded-2xl transition-all active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 white-3d-card-btn shadow-xs border-0"
+                >
+                  <h4 className="text-base sm:text-lg font-black truncate min-w-0 flex-1">
+                    {isEn ? 'Settings per theme' : 'إعدادات خاصة لكل ثيم'}
+                  </h4>
+                  <div
+                    aria-hidden="true"
+                    className={`app-3d-switch-track relative w-13 h-7 rounded-full transition-colors duration-200 ease-in-out shrink-0 p-0.5 pointer-events-none ${
+                      !perThemeReadingSettings ? (isNightMode ? 'bg-zinc-700' : 'bg-slate-300') : ''
+                    }`}
+                    style={{
+                      backgroundColor: perThemeReadingSettings ? themeAccentColor : undefined
+                    }}
+                  >
+                    <motion.div
+                      layout
+                      transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                      className={`app-3d-switch-thumb w-6 h-6 rounded-full bg-white transform ${
+                        perThemeReadingSettings ? (isEn ? 'translate-x-6' : '-translate-x-6') : 'translate-x-0'
+                      }`}
+                    />
+                  </div>
                 </button>
               </div>
             </div>

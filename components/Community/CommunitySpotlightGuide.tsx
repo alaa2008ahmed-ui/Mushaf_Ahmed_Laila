@@ -186,10 +186,13 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
   const { language, formatNumber } = useLanguage();
   const { isNightMode, homeThemeVariant, themeKey } = useTheme();
   const effectiveIsEn = isEn || language === 'en';
-  const isSingleStep = steps.length === 1;
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [measuredCardHeight, setMeasuredCardHeight] = useState<number | null>(null);
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 380,
+    h: typeof window !== 'undefined' ? window.innerHeight : 700,
+  }));
   const cardRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
 
@@ -211,7 +214,7 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
         setMeasuredCardHeight(h);
       }
     }
-  }, [isOpen, currentStepIndex, step?.id, isSingleStep, effectiveIsEn]);
+  }, [isOpen, currentStepIndex, step?.id, effectiveIsEn]);
 
   useEffect(() => {
     if (isOpen && step && onStepChange) {
@@ -403,7 +406,14 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
       }
     } catch (e) {}
 
-    // 2. Perform initial rect computation
+    // 2. Sync viewport dimensions and perform initial rect computation
+    if (typeof window !== 'undefined') {
+      setViewportSize(prev =>
+        prev.w === window.innerWidth && prev.h === window.innerHeight
+          ? prev
+          : { w: window.innerWidth, h: window.innerHeight }
+      );
+    }
     updateRect();
 
     // 3. Continuous RAF tracking loop while the smooth scroll animates
@@ -425,6 +435,13 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
     const t5 = setTimeout(updateRect, 750);
 
     const handleResizeOrScroll = () => {
+      if (typeof window !== 'undefined') {
+        setViewportSize(prev =>
+          prev.w === window.innerWidth && prev.h === window.innerHeight
+            ? prev
+            : { w: window.innerWidth, h: window.innerHeight }
+        );
+      }
       updateRect();
     };
 
@@ -476,41 +493,40 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
   let cardPositionStyle: React.CSSProperties = {};
   let pointerPlacement: 'top' | 'bottom' | 'center' = 'center';
 
-  const screenHeight = typeof window !== 'undefined' ? window.innerHeight : 700;
-  const screenWidth = typeof window !== 'undefined' ? window.innerWidth : 380;
-  const sizeScale = isSingleStep ? 0.8 : 1;
-  const cardWidth = Math.round(Math.min(380, screenWidth - 28) * sizeScale);
-  const margin = isSingleStep ? 12 : 14;
-  const fallbackCardHeight = isSingleStep ? 192 : 240;
+  const screenHeight = viewportSize.h;
+  const screenWidth = viewportSize.w;
+  const isLandscapeLayout = screenWidth > screenHeight && screenHeight <= 540;
+  const edgeMargin = 12;
+  const cardWidth = Math.max(220, screenWidth - edgeMargin * 2);
+  const margin = isLandscapeLayout ? 10 : 12;
+  const fallbackCardHeight = isLandscapeLayout ? 175 : 220;
   const cardHeight = cardRef.current?.offsetHeight || measuredCardHeight || fallbackCardHeight;
+  const maxCardHeight = Math.max(150, screenHeight - 24);
 
-  let beakLeft = Math.round(cardWidth / 2 - (isSingleStep ? 6 : 8));
+  let beakLeft = Math.round(cardWidth / 2 - 6);
 
   if (targetRect) {
     const targetCenterX = targetRect.left + targetRect.width / 2;
     const spaceBelow = screenHeight - targetRect.bottom;
     const spaceAbove = targetRect.top;
-    const isTargetVeryLarge = targetRect.height > screenHeight * 0.40;
+    const isTargetVeryLarge = targetRect.height > screenHeight * (isLandscapeLayout ? 0.65 : 0.45);
 
-    const computedLeft = Math.max(14, Math.min(screenWidth - cardWidth - 14, Math.round(targetCenterX - cardWidth / 2)));
-    beakLeft = Math.max(18, Math.min(cardWidth - 24, Math.round(targetCenterX - computedLeft - (isSingleStep ? 6 : 8))));
+    const computedLeft = edgeMargin;
+    beakLeft = Math.max(18, Math.min(cardWidth - 24, Math.round(targetCenterX - computedLeft - 6)));
 
-    const minCardMaxHeight = isSingleStep
-      ? Math.max(176, Math.min(336, screenHeight - 80))
-      : Math.max(220, Math.min(420, screenHeight - 100));
+    const minCardMaxHeight = Math.min(maxCardHeight, Math.max(190, Math.min(380, screenHeight - 40)));
 
     // Smart placement: center the card when target is very large, center is requested, or space is cramped
-    const neededTooltipSpace = isSingleStep ? Math.max(176, cardHeight + margin) : Math.max(220, cardHeight + margin);
-    const spaceThreshold = isSingleStep ? 160 : 200;
-    const minSubHeight = isSingleStep ? 144 : 180;
+    const neededTooltipSpace = Math.max(190, cardHeight + margin);
+    const spaceThreshold = 175;
+    const minSubHeight = 150;
 
     if (step.preferredPlacement === 'center' || isTargetVeryLarge) {
       pointerPlacement = 'center';
-      const centeredLeft = Math.max(14, Math.round((screenWidth - cardWidth) / 2));
-      const centeredTop = Math.max(24, Math.round((screenHeight - cardHeight) / 2));
+      const centeredTop = Math.max(12, Math.round((screenHeight - Math.min(cardHeight, minCardMaxHeight)) / 2));
       cardPositionStyle = {
         top: centeredTop,
-        left: centeredLeft,
+        left: computedLeft,
         width: cardWidth,
         maxHeight: minCardMaxHeight
       };
@@ -518,46 +534,45 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
       // Requested top and has ample room above — anchor by bottom so card never overlaps target
       pointerPlacement = 'bottom';
       cardPositionStyle = {
-        bottom: Math.max(16, screenHeight - targetRect.top + margin),
+        bottom: Math.max(12, screenHeight - targetRect.top + margin),
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(minSubHeight, targetRect.top - margin - 20)
+        maxHeight: Math.max(minSubHeight, targetRect.top - margin - 16)
       };
     } else if (spaceBelow >= neededTooltipSpace || (spaceBelow >= spaceThreshold && spaceBelow >= spaceAbove) || targetRect.top <= 160) {
       // Target is near top of screen or has ample room below: place cleanly below target
       pointerPlacement = 'top';
       cardPositionStyle = {
-        top: Math.max(16, targetRect.bottom + margin),
+        top: Math.max(12, targetRect.bottom + margin),
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(minSubHeight, screenHeight - targetRect.bottom - margin - 16)
+        maxHeight: Math.max(minSubHeight, screenHeight - targetRect.bottom - margin - 12)
       };
     } else if (spaceAbove >= spaceThreshold) {
       // Ample space above: anchor bottom edge cleanly above targetRect.top
       pointerPlacement = 'bottom';
       cardPositionStyle = {
-        bottom: Math.max(16, screenHeight - targetRect.top + margin),
+        bottom: Math.max(12, screenHeight - targetRect.top + margin),
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(minSubHeight, targetRect.top - margin - 20)
+        maxHeight: Math.max(minSubHeight, targetRect.top - margin - 16)
       };
-    } else if (spaceBelow >= (isSingleStep ? 136 : 170)) {
+    } else if (spaceBelow >= 140) {
       // Tight space fallback preferring below without shifting up over target
       pointerPlacement = 'top';
       cardPositionStyle = {
-        top: Math.max(16, targetRect.bottom + margin),
+        top: Math.max(12, targetRect.bottom + margin),
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(isSingleStep ? 128 : 160, screenHeight - targetRect.bottom - margin - 16)
+        maxHeight: Math.max(136, screenHeight - targetRect.bottom - margin - 12)
       };
     } else {
       // Safe fallback: center on screen
       pointerPlacement = 'center';
-      const centeredLeft = Math.max(14, Math.round((screenWidth - cardWidth) / 2));
-      const centeredTop = Math.max(24, Math.round((screenHeight - cardHeight) / 2));
+      const centeredTop = Math.max(12, Math.round((screenHeight - Math.min(cardHeight, minCardMaxHeight)) / 2));
       cardPositionStyle = {
         top: centeredTop,
-        left: centeredLeft,
+        left: computedLeft,
         width: cardWidth,
         maxHeight: minCardMaxHeight
       };
@@ -565,15 +580,12 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
   } else {
     // Center of screen when no specific target is supplied
     pointerPlacement = 'center';
-    const centeredLeft = Math.max(14, Math.round((screenWidth - cardWidth) / 2));
-    const centeredTop = Math.max(24, Math.round((screenHeight - cardHeight) / 2));
+    const centeredTop = Math.max(12, Math.round((screenHeight - Math.min(cardHeight, maxCardHeight)) / 2));
     cardPositionStyle = {
       top: centeredTop,
-      left: centeredLeft,
+      left: edgeMargin,
       width: cardWidth,
-      maxHeight: isSingleStep
-        ? Math.max(192, Math.round((screenHeight - 48) * 0.8))
-        : Math.max(240, screenHeight - 48)
+      maxHeight: maxCardHeight
     };
   }
 
@@ -714,20 +726,18 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
         </div>
       )}
 
-      {/* Floating Tooltip Card — Unified 3D Elevated Style */}
+      {/* Floating Tooltip Card — Unified Style Matching All Guides */}
       <div
         key={`card-${step.id}`}
         ref={cardRef}
         data-guide-card="true"
-        className={`fixed z-[100003] pointer-events-auto border-2 flex flex-col overflow-visible box-border max-w-[calc(100vw-28px)] ${
-          isSingleStep ? 'rounded-[20px] p-3 sm:p-4' : 'rounded-3xl p-4 sm:p-5'
-        }`}
+        className="fixed z-[100003] pointer-events-auto border-2 flex flex-col overflow-visible box-border max-w-[calc(100vw-24px)] rounded-[21px] p-3.5 sm:p-4"
         style={{
           ...cardPositionStyle,
           background: cardSurface.bg,
           color: cardSurface.text,
           borderColor: currentAccent,
-          boxShadow: `0 ${isSingleStep ? '5.5px' : '7px'} 0 ${cardSurface.lip}, ${cardSurface.outerShadow}, inset 0 2px 2px ${cardSurface.inset}`
+          boxShadow: `0 6px 0 ${cardSurface.lip}, ${cardSurface.outerShadow}, inset 0 2px 2px ${cardSurface.inset}`
         }}
         onClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
@@ -738,9 +748,7 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
         {/* Pointer Beak pointing dynamically toward highlighted target */}
         {pointerPlacement === 'top' && (
           <div 
-            className={`absolute rotate-45 border-t-2 border-l-2 ${
-              isSingleStep ? '-top-[7px] w-3 h-3' : '-top-2.5 w-4 h-4'
-            }`}
+            className="absolute rotate-45 border-t-2 border-l-2 -top-[7px] w-3 h-3"
             style={{
               backgroundColor: cardSurface.beakTopBg,
               borderColor: currentAccent,
@@ -750,9 +758,7 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
         )}
         {pointerPlacement === 'bottom' && (
           <div 
-            className={`absolute rotate-45 border-b-2 border-r-2 ${
-              isSingleStep ? '-bottom-[7px] w-3 h-3' : '-bottom-2.5 w-4 h-4'
-            }`}
+            className="absolute rotate-45 border-b-2 border-r-2 -bottom-[7px] w-3 h-3"
             style={{
               backgroundColor: cardSurface.beakBottomBg,
               borderColor: currentAccent,
@@ -763,41 +769,33 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
 
         {/* Top Accent Bevel Bar */}
         <div 
-          className={`absolute top-0 rounded-b-full opacity-90 pointer-events-none ${
-            isSingleStep ? 'inset-x-8 h-[3px]' : 'inset-x-10 h-1'
-          }`}
+          className="absolute top-0 rounded-b-full opacity-90 pointer-events-none inset-x-8 h-[3px]"
           style={{
             backgroundImage: `linear-gradient(to right, ${currentAccent}, #ffffff, ${currentAccent})`
           }}
         />
 
         {/* Scrollable Content Container */}
-        <div className={`flex-1 min-h-0 overflow-y-auto hide-scrollbar pe-0.5 ${isSingleStep ? 'mb-2' : 'mb-2.5'}`}>
+        <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar pe-0.5 mb-2.5">
           {/* Top Header: Badge, Step counter, Close / Skip */}
-          <div className={`flex items-center justify-between ${isSingleStep ? 'gap-1.5 mb-2' : 'gap-2 mb-2.5'}`}>
-            <div className={`flex items-center min-w-0 ${isSingleStep ? 'gap-1.5' : 'gap-2'}`}>
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center min-w-0 gap-2">
               {/* Step Icon inside 3D pedestal */}
               <div 
-                className={`flex items-center justify-center font-bold flex-shrink-0 ${
-                  isSingleStep ? 'w-7 h-7 rounded-xl' : 'w-9 h-9 rounded-2xl'
-                }`}
+                className="flex items-center justify-center font-bold flex-shrink-0 w-8 h-8 rounded-[12px]"
                 style={{
                   backgroundColor: currentAccent,
                   backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(0,0,0,0.12) 100%)',
                   color: '#ffffff',
-                  boxShadow: `0 ${isSingleStep ? '2.5px' : '3.5px'} 0 rgba(0,0,0,0.28), 0 6px 12px ${currentAccent}45, inset 0 1.5px 1px rgba(255,255,255,0.45)`
+                  boxShadow: `0 3px 0 rgba(0,0,0,0.28), 0 6px 12px ${currentAccent}45, inset 0 1.5px 1px rgba(255,255,255,0.45)`
                 }}
               >
-                {renderStepIcon(step.iconName, currentAccent, isSingleStep ? 13 : 16)}
+                {renderStepIcon(step.iconName, currentAccent, 16)}
               </div>
 
               {/* Step Tag */}
               <span 
-                className={`font-extrabold rounded-full uppercase tracking-wider truncate ${
-                  isSingleStep
-                    ? 'text-[9.5px] px-2 py-0.5 max-w-[145px]'
-                    : 'text-[11px] px-2.5 py-0.5 max-w-[180px]'
-                }`}
+                className="font-extrabold rounded-full uppercase tracking-wider truncate text-[11px] sm:text-xs px-2.5 py-0.5 max-w-[240px]"
                 style={{
                   backgroundColor: isDarkCard ? `${currentAccent}28` : `${currentAccent}1a`,
                   color: isDarkCard ? '#f8fafc' : '#0f172a',
@@ -814,43 +812,35 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
             <button
               type="button"
               onClick={handleSkip}
-              className={`unified-3d-btn rounded-full flex items-center justify-center hover:text-red-500 cursor-pointer shrink-0 ${
-                isSingleStep ? 'w-[26px] h-[26px]' : 'w-8 h-8'
-              }`}
+              className="unified-3d-btn rounded-full flex items-center justify-center hover:text-red-500 cursor-pointer shrink-0 w-7 h-7"
               style={{
                 background: cardSurface.pillBg,
                 color: cardSurface.pillText,
                 border: `1px solid ${cardSurface.pillBorder}`,
-                boxShadow: `0 ${isSingleStep ? '2px' : '2.5px'} 0 ${cardSurface.pillLip}, 0 4px 8px rgba(0,0,0,0.14), inset 0 1px 1px ${cardSurface.inset}`
+                boxShadow: `0 2.5px 0 ${cardSurface.pillLip}, 0 4px 8px rgba(0,0,0,0.14), inset 0 1px 1px ${cardSurface.inset}`
               }}
               title={effectiveIsEn ? "Skip Tour" : "تخطي الإرشاد"}
             >
-              <X size={isSingleStep ? 12 : 15} strokeWidth={2.5} />
+              <X size={14} strokeWidth={2.5} />
             </button>
           </div>
 
           {/* Title */}
-          <h3 className={`font-black font-cairo flex items-center gap-1.5 leading-snug ${
-            isSingleStep ? 'text-[13px] sm:text-[14.5px] mb-1' : 'text-base sm:text-lg mb-1.5'
-          }`}>
+          <h3 className="font-black font-cairo flex items-center gap-1.5 leading-snug text-[15.5px] sm:text-[17px] mb-1.5">
             <span style={{ color: isDarkCard ? currentAccent : '#0f172a' }}>
               {effectiveIsEn ? (step.titleEn || step.titleAr) : step.titleAr}
             </span>
           </h3>
 
           {/* Detailed Explanation */}
-          <p className={`leading-relaxed font-medium whitespace-pre-line ${
-            isSingleStep ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
-          }`} style={{ color: cardSurface.descText }}>
+          <p className="font-medium whitespace-pre-line text-[13px] sm:text-[14px] leading-[1.6]" style={{ color: cardSurface.descText }}>
             {effectiveIsEn ? (step.descEn || formatNumber(step.descAr)) : step.descAr}
           </p>
         </div>
 
         {/* Bottom Bar: Dots Progress & Action Controls */}
         <div 
-          className={`flex items-center justify-between shrink-0 mt-auto w-full min-w-0 ${
-            isSingleStep ? 'gap-1.5 pt-2' : 'gap-2 pt-2.5'
-          }`}
+          className="flex items-center justify-between shrink-0 mt-auto w-full min-w-0 gap-1.5 pt-2.5"
           style={{ borderTop: `1px solid ${cardSurface.divider}` }}
         >
           {/* Progress Dots or Compact Step Indicator */}
@@ -859,9 +849,9 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
               {steps.map((_, idx) => (
                 <span
                   key={idx}
-                  className={`${isSingleStep ? 'h-1' : 'h-1.5'} rounded-full transition-all duration-300 shrink-0`}
+                  className="h-[5px] rounded-full transition-all duration-300 shrink-0"
                   style={{
-                    width: idx === currentStepIndex ? (isSingleStep ? '13px' : '16px') : (isSingleStep ? '4px' : '5px'),
+                    width: idx === currentStepIndex ? '14px' : '5px',
                     backgroundColor: idx === currentStepIndex ? currentAccent : cardSurface.dotInactive
                   }}
                 />
@@ -895,9 +885,9 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
                     return (
                       <span
                         key={actualIdx}
-                        className="h-1.5 rounded-full transition-all duration-300 shrink-0"
+                        className="h-[5px] rounded-full transition-all duration-300 shrink-0"
                         style={{
-                          width: actualIdx === currentStepIndex ? '14px' : '4px',
+                          width: actualIdx === currentStepIndex ? '12px' : '4px',
                           backgroundColor: actualIdx === currentStepIndex ? currentAccent : cardSurface.dotInactive
                         }}
                       />
@@ -909,12 +899,12 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
           )}
 
           {/* Buttons: Prev & Next */}
-          <div className="flex items-center gap-2 shrink-0 ms-auto">
+          <div className="flex items-center gap-1.5 shrink-0 ms-auto">
             {!isFirstStep && (
               <button
                 type="button"
                 onClick={handlePrev}
-                className="unified-3d-btn px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                className="unified-3d-btn px-3 py-1.5 rounded-[11px] text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
                 style={{
                   background: cardSurface.pillBg,
                   color: cardSurface.pillText,
@@ -922,7 +912,7 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
                   boxShadow: `0 3px 0 ${cardSurface.pillLip}, 0 5px 10px rgba(0,0,0,0.14), inset 0 1.5px 1px ${cardSurface.inset}`
                 }}
               >
-                {effectiveIsEn ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+                {effectiveIsEn ? <ChevronLeft size={13} /> : <ChevronRight size={13} />}
                 <span>{effectiveIsEn ? 'Back' : 'السابق'}</span>
               </button>
             )}
@@ -930,16 +920,12 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
             <button
               type="button"
               onClick={handleNext}
-              className={`unified-3d-btn font-black flex items-center cursor-pointer shrink-0 relative z-10 whitespace-nowrap ${
-                isSingleStep
-                  ? 'px-2.5 py-1 rounded-[10px] text-[10.5px] gap-1'
-                  : 'px-3.5 py-1.5 rounded-xl text-xs gap-1.5'
-              }`}
+              className="unified-3d-btn font-black flex items-center cursor-pointer shrink-0 relative z-10 whitespace-nowrap px-3.5 py-1.5 rounded-[11px] text-xs gap-1"
               style={{
                 backgroundColor: currentAccent,
                 backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(0,0,0,0.08) 100%)',
                 color: '#ffffff',
-                boxShadow: `0 ${isSingleStep ? '3px' : '4px'} 0 rgba(0,0,0,0.32), 0 8px 16px -2px ${currentAccent}55, inset 0 1.5px 1px rgba(255,255,255,0.45)`
+                boxShadow: `0 3.5px 0 rgba(0,0,0,0.32), 0 8px 16px -2px ${currentAccent}55, inset 0 1.5px 1px rgba(255,255,255,0.45)`
               }}
             >
               <span>
@@ -948,9 +934,9 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
                   : (effectiveIsEn ? 'Next' : 'التالي')}
               </span>
               {!isLastStep ? (
-                effectiveIsEn ? <ChevronRight size={isSingleStep ? 12 : 14} /> : <ChevronLeft size={isSingleStep ? 12 : 14} />
+                effectiveIsEn ? <ChevronRight size={13} /> : <ChevronLeft size={13} />
               ) : (
-                <Check size={isSingleStep ? 12 : 14} className="stroke-[3]" />
+                <Check size={13} className="stroke-[3]" />
               )}
             </button>
           </div>

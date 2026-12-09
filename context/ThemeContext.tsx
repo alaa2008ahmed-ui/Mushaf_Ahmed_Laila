@@ -1,7 +1,7 @@
 import React, { createContext, useState, useContext, useEffect, useLayoutEffect, useMemo, useCallback, ReactNode } from 'react';
 import { presetThemes, Theme } from './themes';
 import { syncWidgetThemeColors } from '../utils/notifications/widgetUtils';
-import { getQuranThemeForLayout, THEMES as QURAN_THEMES, applyQuranThemeForHomeVariant, isDarkQuranTheme } from '../components/QuranReader/constants';
+import { getQuranThemeForLayout, THEMES as QURAN_THEMES, applyQuranThemeForHomeVariant, resetQuranReadingColorsForNightMode, isDarkQuranTheme } from '../components/QuranReader/constants';
 import { syncCurrentSplashImage } from '../utils/styles/splashThemeHelper';
 import { syncSystemStatusBar } from '../utils/styles/statusBar';
 import {
@@ -233,6 +233,11 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
             try {
                 localStorage.setItem('night_mode_active_modern', String(active));
                 localStorage.setItem('night_mode_active', String(active));
+                if (active) {
+                    resetQuranReadingColorsForNightMode();
+                } else {
+                    applyQuranThemeForHomeVariant(homeThemeVariant);
+                }
             } catch (e) {}
             syncCurrentSplashImage(active, homeThemeVariant);
             setSelectedShareDesign(
@@ -244,6 +249,8 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
         setIsNightMode(active);
         setTimeout(() => {
             window.dispatchEvent(new Event('themeChanged'));
+            window.dispatchEvent(new Event('theme-change'));
+            window.dispatchEvent(new Event('settings-change'));
         }, 0);
     };
 
@@ -253,6 +260,11 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
             try {
                 localStorage.setItem('night_mode_active_modern', String(nextVal));
                 localStorage.setItem('night_mode_active', String(nextVal));
+                if (nextVal) {
+                    resetQuranReadingColorsForNightMode();
+                } else {
+                    applyQuranThemeForHomeVariant(homeThemeVariant);
+                }
             } catch (e) {}
             syncCurrentSplashImage(nextVal, homeThemeVariant);
             setSelectedShareDesign(
@@ -266,6 +278,8 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
 
         setTimeout(() => {
             window.dispatchEvent(new Event('themeChanged'));
+            window.dispatchEvent(new Event('theme-change'));
+            window.dispatchEvent(new Event('settings-change'));
         }, 0);
     };
 

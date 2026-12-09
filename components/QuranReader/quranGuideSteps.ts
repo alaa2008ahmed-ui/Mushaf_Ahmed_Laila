@@ -524,3 +524,219 @@ export const QURAN_TAFSEER_SELECT_STEPS: QuranGuideStep[] = [
     accentColor: '#f59e0b',
   },
 ];
+
+export interface QuranSettingsGuideOptions {
+  isMadinahMode?: boolean;
+  isStorageLandscape?: boolean;
+  readingMode?: string;
+}
+
+export const getQuranSettingsGuideSteps = ({
+  isMadinahMode = false,
+  isStorageLandscape = false,
+  readingMode = 'mushaf',
+}: QuranSettingsGuideOptions = {}): QuranGuideStep[] => {
+  const steps: QuranGuideStep[] = [];
+  const isTranslationOnly = readingMode === 'translation';
+
+  if (!isMadinahMode) {
+    steps.push(
+      {
+        id: 'settings_font_size',
+        targetSelector: '#font-size-row',
+        titleAr: 'ضبط حجم الخط',
+        titleEn: 'Adjust Font Size',
+        descAr: 'حرّك شريط التمرير لتكبير أو تصغير حجم خط الآيات والترجمة بدقة من (0.50 إلى 4.50) بما يريح نظرك أثناء القراءة.',
+        descEn: 'Drag the slider to precisely scale the Quran and translation font size from 0.50 to 4.50 for comfortable reading.',
+        badgeAr: 'حجم الخط',
+        badgeEn: 'Font Size',
+        iconType: 'zoom',
+        accentColor: '#10b981',
+      },
+      {
+        id: 'settings_font_family',
+        targetSelector: '#font-family-row',
+        titleAr: isTranslationOnly ? 'تخصيص الخط الإنجليزي والسماكة' : 'تخصيص نوع الخط والسماكة',
+        titleEn: isTranslationOnly ? 'English Font & Bold Weight' : 'Font Style & Bold Weight',
+        descAr: isTranslationOnly
+          ? 'اضغط على "سماكة" لجعل الحروف الإنجليزية عريضة وأكثر وضوحاً، واضغط على اسم الخط لاختيار الخط الإنجليزي المناسب.'
+          : 'اضغط على "سماكة" لتعريض الخط وزيادة وضوحه، واضغط على اسم الخط لفتح قائمة الخطوط المعتمدة واختيار الخط الذي تفضله.',
+        descEn: isTranslationOnly
+          ? 'Tap "Bold" to thicken the English text for sharper contrast, or tap the font button to choose your preferred English typeface.'
+          : 'Tap "Bold" to make the text thicker and clearer, or tap the font button to pick from the available Quran calligraphy styles.',
+        badgeAr: isTranslationOnly ? 'الخط الإنجليزي' : 'تخصيص الخط',
+        badgeEn: isTranslationOnly ? 'English Font' : 'Font Style',
+        iconType: 'text',
+        accentColor: '#0ea5e9',
+      }
+    );
+  }
+
+  steps.push(
+    {
+      id: 'settings_colors',
+      targetSelector: '#colors-section',
+      titleAr: 'تخصيص الألوان والأشرطة',
+      titleEn: 'Colors & Toolbar Styling',
+      descAr: 'اضغط على "لون النص" أو "لون الخلفية" أو "لون التحديد" لفتح لوحة الألوان واختيار اللون المناسب. عند فتح لون النص أو الخلفية يظهر زر تبديل أعلى اللوحة لتطبيق اللون على الأشرطة العلوية والسفلية ورأس السورة أيضاً.',
+      descEn: 'Tap "Text Color", "Background", or "Highlight" to pick your preferred colors. For text and background colors, a switch at the top of the palette lets you also apply the color to the top/bottom bars and Surah header.',
+      badgeAr: 'الألوان والمظهر',
+      badgeEn: 'Colors',
+      iconType: 'theme',
+      accentColor: '#8b5cf6',
+    },
+    {
+      id: 'settings_reciter',
+      targetSelector: '#reciter-section',
+      titleAr: 'اختيار القارئ',
+      titleEn: 'Select Audio Reciter',
+      descAr: 'اضغط لفتح قائمة القراء والمشايخ واختيار صوتك المفضل لتلاوة صفحات وآيات القرآن الكريم.',
+      descEn: 'Tap to browse the reciters directory and select your preferred reciter for Quran audio playback.',
+      badgeAr: 'القارئ',
+      badgeEn: 'Reciter',
+      iconType: 'audio',
+      accentColor: '#ec4899',
+    },
+    {
+      id: 'settings_tafseer',
+      targetSelector: '#tafseer-section',
+      titleAr: 'اختيار كتاب التفسير',
+      titleEn: 'Select Tafseer Book',
+      descAr: 'اضغط لاختيار كتاب التفسير المعتمد المفضل لديك (مثل الجلالين، الميسر، السعدي، ابن كثير، وغيرها) ليُعرض مباشرة عند الضغط على الآيات.',
+      descEn: 'Tap to pick your preferred verified Tafseer book (such as Jalalayn, Muyassar, As-Sa\'di, or Ibn Kathir) displayed when tapping verses.',
+      badgeAr: 'التفسير',
+      badgeEn: 'Tafseer',
+      iconType: 'book',
+      accentColor: '#6366f1',
+    },
+    {
+      id: 'settings_ayah_repeat',
+      targetSelector: '#ayah-repeat-section',
+      titleAr: 'تكرار الآية للحفظ والمراجعة',
+      titleEn: 'Ayah Repeat for Memorization',
+      descAr: 'اختر عدد مرات تكرار كل آية تلقائياً أثناء التلاوة الصوتية (من ١ إلى ٥ مرات) لتسهيل الحفظ وتثبيت المراجعة.',
+      descEn: 'Select how many times each Ayah repeats automatically during audio recitation (from 1 to 5 times) to support memorization and review.',
+      badgeAr: 'تكرار الآية',
+      badgeEn: 'Ayah Repeat',
+      iconType: 'ayah',
+      accentColor: '#f59e0b',
+    }
+  );
+
+  if (!isMadinahMode) {
+    steps.push(
+      {
+        id: 'settings_scroll_speed',
+        targetSelector: '#scroll-speed-section',
+        titleAr: 'سرعة التمرير التلقائي',
+        titleEn: 'Auto-Scroll Speed',
+        descAr: 'اضغط لضبط مدة وسرعة التمرير التلقائي للصفحة (بالدقائق) لقراءة متواصلة ومريحة بدون لمس الشاشة.',
+        descEn: 'Tap to configure the hands-free auto-scroll duration speed (in minutes) for smooth continuous reading.',
+        badgeAr: 'سرعة التمرير',
+        badgeEn: 'Scroll Speed',
+        iconType: 'scroll',
+        accentColor: '#a855f7',
+      },
+      {
+        id: 'settings_hide_toolbars',
+        targetSelector: '#hide-toolbars-section',
+        titleAr: 'إخفاء الأشرطة أثناء القراءة',
+        titleEn: 'Hide Toolbars Mode',
+        descAr: 'فعّل هذا الخيار لإخفاء الشريط العلوي والسفلي أثناء التلاوة والحصول على مساحة قراءة أوسع وأكثر تركيزاً، مع إمكانية إظهارهما بالنقر المزدوج.',
+        descEn: 'Enable this switch to hide the top and bottom toolbars while reading for a cleaner, distraction-free view. Double-tap anytime to toggle them back.',
+        badgeAr: 'إخفاء الأشرطة',
+        badgeEn: 'Hide Toolbars',
+        iconType: 'settings',
+        accentColor: '#64748b',
+      },
+      {
+        id: 'settings_sajdah_card',
+        targetSelector: '#sajdah-section',
+        titleAr: 'إظهار بطاقة السجدة الكبرى',
+        titleEn: 'Show Sajdah Alert Card',
+        descAr: 'عند التفعيل تظهر بطاقة تنبيه تتضمن دعاء سجدة التلاوة المأثور تلقائياً عند الوصول إلى أي آية من آيات السجدة الـ ١٥.',
+        descEn: 'When enabled, a reminder card with the authentic prostration supplication appears automatically upon reaching any of the 15 Sajdah verses.',
+        badgeAr: 'بطاقة السجدة',
+        badgeEn: 'Sajdah Card',
+        iconType: 'sajdah',
+        accentColor: '#10b981',
+      }
+    );
+  } else {
+    steps.push({
+      id: 'settings_madinah_bold',
+      targetSelector: '#madinah-bold-section',
+      titleAr: 'سماكة نص مصحف المدينة',
+      titleEn: 'Bold Text in Madinah Mushaf',
+      descAr: 'فعّل هذا الخيار لتسميك وتغميق خط آيات مصحف المدينة العثماني لزيادة الوضوح والتباين أثناء القراءة.',
+      descEn: 'Enable this toggle to make the Uthmani calligraphy in Madinah Mushaf bolder for stronger readability and contrast.',
+      badgeAr: 'سماكة النص',
+      badgeEn: 'Bold Text',
+      iconType: 'text',
+      accentColor: '#0ea5e9',
+    });
+  }
+
+  steps.push({
+    id: 'settings_word_highlight',
+    targetSelector: '#word-highlight-section',
+    titleAr: 'تظليل كلمة بكلمة ولون النطق',
+    titleEn: 'Word Sync Audio & Color',
+    descAr: 'عند تفعيل هذا الخيار يتم تمييز كل كلمة ينطق بها القارئ لحظة بلحظة أثناء التلاوة، كما تظهر أسفله دوائر ألوان لاختيار لون الكلمة المنطوقة.',
+    descEn: 'When enabled, each spoken word is highlighted in real time during recitation, revealing color circles below to customize the spoken word highlight color.',
+    badgeAr: 'متابعة التلاوة',
+    badgeEn: 'Word Sync',
+    iconType: 'sparkles',
+    accentColor: '#06b6d4',
+  });
+
+  if (isMadinahMode) {
+    steps.push({
+      id: 'settings_madinah_direction',
+      targetSelector: '#madinah-reading-direction-section',
+      titleAr: 'وضع القراءة (أفقي / رأسي)',
+      titleEn: 'Reading Mode (Horizontal / Vertical)',
+      descAr: 'اختر "الوضع الأفقي" لتقليب صفحات مصحف المدينة بالسحب يميناً ويساراً كالمصحف المطبوع، أو "الوضع الرأسي" للتمرير المتواصل لأعلى وأسفل مع دعم التمرير التلقائي.',
+      descEn: 'Choose "Horizontal" to swipe Madinah Mushaf pages left and right like a printed Mushaf, or "Vertical" for continuous scrolling with auto-scroll support.',
+      badgeAr: 'وضع القراءة',
+      badgeEn: 'Reading Direction',
+      iconType: 'page',
+      accentColor: '#3b82f6',
+    });
+  }
+
+  if (!isStorageLandscape) {
+    steps.push({
+      id: 'settings_page_frame',
+      targetSelector: '#madinah-frame-design-section',
+      titleAr: 'إطارات وزخارف ورأس الصفحة',
+      titleEn: 'Page Frame & Header Design',
+      descAr: isMadinahMode
+        ? 'اضغط لفتح قائمة تصاميم الإطارات الإسلامية وزخارف رأس السورة الخاصة بمصحف المدينة ومعاينتها قبل الاختيار.'
+        : 'يمكنك إظهار أو إخفاء إطار الصفحة الزخرفي، كما يمكنك فتح القائمة لاختيار تصميم الإطار وزخرفة رأس السورة المناسبين لذوقك.',
+      descEn: isMadinahMode
+        ? 'Tap to open the gallery of Islamic page frame and Surah header designs for Madinah Mushaf and preview them before selecting.'
+        : 'Toggle whether to display the decorative page frame, and tap the selector to preview and pick your preferred frame and Surah header style.',
+      badgeAr: 'الزخارف والإطارات',
+      badgeEn: 'Frames & Headers',
+      iconType: 'star',
+      accentColor: '#eab308',
+    });
+  }
+
+  steps.push({
+    id: 'settings_downloads',
+    targetSelector: '#downloads-section',
+    titleAr: 'التحميل للاستخدام بدون إنترنت',
+    titleEn: 'Offline Quran & Tafseer Downloads',
+    descAr: 'اضغط على "تحميل القرآن الكريم" لتنزيل السور والتلاوات، أو "تحميل التفسير" لحفظ كتب التفسير على جهازك للقراءة والاستماع في أي وقت بدون إنترنت.',
+    descEn: 'Tap "Download Quran" to store chapters and audio recitations, or "Download Tafseer" to save exegesis books locally for anytime offline access.',
+    badgeAr: 'التحميل أوفلاين',
+    badgeEn: 'Offline Downloads',
+    iconType: 'download',
+    accentColor: '#10b981',
+  });
+
+  return steps;
+};
+

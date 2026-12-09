@@ -1,4 +1,112 @@
-import { ReadingMode, THEMES, DEFAULT_SETTINGS, getToolbarColorsForTheme, isNightModeForLayout, isDarkQuranTheme, isLegacyThemeBgColor } from '../../components/QuranReader/constants';
+import { ReadingMode, THEMES, DEFAULT_SETTINGS, getToolbarColorsForTheme, getQuranThemeForLayout, isNightModeForLayout, isDarkQuranTheme, isLegacyThemeBgColor } from '../../components/QuranReader/constants';
+
+export const PER_THEME_READING_SETTINGS_KEY = 'quran_per_theme_reading_settings_enabled';
+
+export const isPerThemeReadingSettingsEnabled = (): boolean => {
+    try {
+        return typeof localStorage !== 'undefined' && localStorage.getItem(PER_THEME_READING_SETTINGS_KEY) === 'true';
+    } catch {
+        return false;
+    }
+};
+
+export const setPerThemeReadingSettingsEnabled = (enabled: boolean): void => {
+    try {
+        localStorage.setItem(PER_THEME_READING_SETTINGS_KEY, enabled ? 'true' : 'false');
+        window.dispatchEvent(new Event('settings-change'));
+    } catch {}
+};
+
+export const getPerThemeSettingsStorageKey = (
+    themeId: string,
+    mode: string = 'mushaf',
+    isLandscape: boolean = false
+): string => {
+    const orient = isLandscape ? 'h' : 'v';
+    const safeTheme = (themeId || 'gold').trim();
+    const safeMode = (mode || 'mushaf').trim();
+    return `quran_theme_profile_v1_${safeTheme}_${safeMode}_${orient}`;
+};
+
+export const resolveActiveThemeIdForSettings = (
+    mode: string = 'mushaf',
+    isLandscape: boolean = false,
+    explicitThemeId?: string
+): string => {
+    if (explicitThemeId && (THEMES as any)[explicitThemeId]) return explicitThemeId;
+    const orient = isLandscape ? 'h' : 'v';
+    const modeSuffix = mode === 'mushaf' ? `_${orient}` : `_${mode}_${orient}`;
+    return getQuranThemeForLayout('modern', modeSuffix, mode);
+};
+
+export const buildDefaultSettingsForTheme = (themeId: string, mode: string = 'mushaf'): any => {
+    const theme = (THEMES as any)[themeId] || THEMES.gold;
+    const isDark = isDarkQuranTheme(theme);
+    const defaultBg = isDark ? (theme.bg || '#000000') : '#ffffff';
+    return {
+        ...DEFAULT_SETTINGS,
+        ...(mode === 'madinah' ? { fontSize: 1.6 } : {}),
+        fontFamily: theme.font || DEFAULT_SETTINGS.fontFamily,
+        textColor: theme.text || (isDark ? '#ffffff' : '#000000'),
+        bgColor: defaultBg,
+        highlightTextColor: theme.highlightText || theme.accent || DEFAULT_SETTINGS.highlightTextColor,
+        lockHighlightColor: false,
+        applyBgToBarsAndHeader: false,
+        applyTextToBarsAndHeader: false,
+        showSajdahCard: true,
+        hideToolbarsEnabled: false,
+        transparentMode: false,
+        theme: theme.id || themeId,
+    };
+};
+
+export const getPerThemeReadingSettings = (
+    mode: string = 'mushaf',
+    isLandscape: boolean = false,
+    explicitThemeId?: string
+): any | null => {
+    try {
+        const themeId = resolveActiveThemeIdForSettings(mode, isLandscape, explicitThemeId);
+        const key = getPerThemeSettingsStorageKey(themeId, mode, isLandscape);
+        const raw = localStorage.getItem(key);
+        const defaults = buildDefaultSettingsForTheme(themeId, mode);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                return { ...defaults, ...parsed, theme: themeId };
+            }
+        }
+        return defaults;
+    } catch {
+        return null;
+    }
+};
+
+export const savePerThemeReadingSettings = (
+    newSettings: any,
+    mode: string = 'mushaf',
+    isLandscape: boolean = false,
+    explicitThemeId?: string,
+    options?: { markCustomColors?: boolean }
+): void => {
+    try {
+        if (!newSettings || typeof newSettings !== 'object') return;
+        const themeId = resolveActiveThemeIdForSettings(mode, isLandscape, explicitThemeId);
+        const key = getPerThemeSettingsStorageKey(themeId, mode, isLandscape);
+        const existingRaw = localStorage.getItem(key);
+        const existing = existingRaw ? JSON.parse(existingRaw) : buildDefaultSettingsForTheme(themeId, mode);
+        const payload = {
+            ...existing,
+            ...newSettings,
+            theme: themeId,
+            ...(options?.markCustomColors ? { _hasCustomColors: true } : {}),
+        };
+        localStorage.setItem(key, JSON.stringify(payload));
+        window.dispatchEvent(new Event('settings-change'));
+    } catch (e) {
+        console.warn('Failed to save per-theme reading settings', e);
+    }
+};
 
 export type ReadingCluster = 'unified' | 'ar' | 'en';
 
@@ -65,6 +173,9 @@ const readRawMadinahBaseSettings = (isLandscape: boolean = false): any => {
 
 export const getMadinahSettings = (isLandscape: boolean = false): any => {
     try {
+        if (isPerThemeReadingSettingsEnabled()) {
+            return getPerThemeReadingSettings('madinah', isLandscape);
+        }
         const orient = isLandscape ? 'h' : 'v';
         const baseParsed = readRawMadinahBaseSettings(isLandscape);
         const isNight = isNightModeForLayout('modern');
@@ -130,6 +241,12 @@ export const saveMadinahSettings = (
     try {
         if (!newSettings || typeof newSettings !== 'object') return;
         const isLandscape = Boolean(options?.isLandscape);
+        if (isPerThemeReadingSettingsEnabled()) {
+            savePerThemeReadingSettings(newSettings, 'madinah', isLandscape, undefined, {
+                markCustomColors: options?.markCustomColors,
+            });
+            return;
+        }
         const orient = isLandscape ? 'h' : 'v';
         const isNight = isNightModeForLayout('modern');
         const existingDay = readRawMadinahBaseSettings(isLandscape) || {};
@@ -469,6 +586,13 @@ export const syncClusterSettings = (
             return;
         }
 
+        if (isPerThemeReadingSettingsEnabled()) {
+            savePerThemeReadingSettings(newSettings, mode, isLandscape, undefined, {
+                markCustomColors: options?.markCustomColors,
+            });
+            return;
+        }
+
         const orient = isLandscape ? 'h' : 'v';
         const modeSuffix = mode === 'mushaf' ? `_${orient}` : `_${mode}_${orient}`;
         const existingRaw =
@@ -566,6 +690,19 @@ export const syncClusterTheme = (
         localStorage.setItem(`toolbar_colors_v2${modeSuffix}`, colorsJson);
         localStorage.setItem(`quran_layout_${currentLayout}_${readingMode}_toolbar_colors${o}`, colorsJson);
 
+        if (isPerThemeReadingSettingsEnabled()) {
+            window.dispatchEvent(new Event('theme-change'));
+            window.dispatchEvent(new Event('settings-change'));
+            return;
+        }
+
+        localStorage.removeItem(`quran_settings_${readingMode}_colors_custom_${orient}`);
+        localStorage.removeItem(`quran_settings_${readingMode}_night_colors_custom_${orient}`);
+        if (readingMode === 'madinah' && orient === 'v') {
+            localStorage.removeItem('quran_settings_madinah_colors_custom');
+            localStorage.removeItem('quran_settings_madinah_night_colors_custom');
+        }
+
         const existingStr =
             localStorage.getItem(`quran_settings_modern_${readingMode}_${orient}`) ||
             localStorage.getItem(`quran_settings_${readingMode}_${orient}`) ||
@@ -577,8 +714,11 @@ export const syncClusterTheme = (
             ...existing,
             bgColor: defaultBg,
             textColor: theme.text,
-            fontFamily: theme.font || existing.fontFamily,
-            highlightTextColor: existing.lockHighlightColor ? existing.highlightTextColor : (theme.highlightText || theme.accent),
+            fontFamily: theme.font || DEFAULT_SETTINGS.fontFamily,
+            highlightTextColor: theme.highlightText || theme.accent,
+            lockHighlightColor: false,
+            applyBgToBarsAndHeader: false,
+            applyTextToBarsAndHeader: false,
             theme: theme.id
         };
         syncClusterSettings('unified', updated, isLandscape, { readingMode });
@@ -601,6 +741,10 @@ export const getClusterSettings = (
         const mode = currentMode || 'mushaf';
         if (mode === 'madinah') {
             return getMadinahSettings(isLandscape);
+        }
+
+        if (isPerThemeReadingSettingsEnabled()) {
+            return getPerThemeReadingSettings(mode, isLandscape);
         }
 
         const orient = isLandscape ? 'h' : 'v';

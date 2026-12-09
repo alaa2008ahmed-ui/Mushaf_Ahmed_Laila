@@ -21,6 +21,7 @@ interface ShareHiddenCaptureNodesProps {
     selectedFrame: ShareFrameOption;
     selectedFont: string;
     textColor: string;
+    bismillahColor?: string | null;
     customText: string;
     showBismillah: boolean;
     isMushafLikeMode: boolean;
@@ -43,6 +44,7 @@ export const ShareHiddenCaptureNodes: React.FC<ShareHiddenCaptureNodesProps> = (
     selectedFrame,
     selectedFont,
     textColor,
+    bismillahColor,
     customText,
     showBismillah,
     isMushafLikeMode,
@@ -172,7 +174,7 @@ export const ShareHiddenCaptureNodes: React.FC<ShareHiddenCaptureNodesProps> = (
                                             style={{
                                                 fontFamily: 'var(--font-amiri-quran), var(--font-hafs), serif',
                                                 fontSize: `${chunkTypo.bismillahSize}px`,
-                                                color: quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent,
+                                                color: bismillahColor || (quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent),
                                                 margin: 0,
                                                 textShadow: (selectedBg.id === 'bg_white' || selectedBg.isLight) ? 'none' : '0 6px 12px rgba(0,0,0,0.5)',
                                                 fontWeight: 'bold'
@@ -266,7 +268,7 @@ export const ShareHiddenCaptureNodes: React.FC<ShareHiddenCaptureNodesProps> = (
                                                                         display: 'block',
                                                                         fontFamily: 'var(--font-amiri-quran), var(--font-hafs), serif',
                                                                         fontSize: `${Math.round(chunkTypo.bismillahSize * 0.88)}px`,
-                                                                        color: quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent,
+                                                                        color: bismillahColor || (quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent),
                                                                         marginBottom: '8px',
                                                                         lineHeight: 1.4,
                                                                         fontWeight: 'bold',

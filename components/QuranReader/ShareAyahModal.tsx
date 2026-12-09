@@ -40,7 +40,7 @@ import {
 } from './ShareAyah/shareStudioConstants';
 import { ShareHiddenCaptureNodes } from './ShareAyah/ShareHiddenCaptureNodes';
 import { ShareLiveArtboard, ShareNonImagePreview } from './ShareAyah/ShareLiveArtboard';
-import { ShareCustomizationPanel, ShareBackgroundGallery, SharePrimaryCTA } from './ShareAyah/ShareStudioControls';
+import { BismillahColorPickerButton, ShareCustomizationPanel, ShareBackgroundGallery, SharePrimaryCTA } from './ShareAyah/ShareStudioControls';
 import { ShareAyahRangeModal } from './ShareAyah/ShareAyahRangeModal';
 
 const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
@@ -117,6 +117,11 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
     const [selectedFont, setSelectedFont] = useState(() => getDefaultFontForOpen(initialPrefs));
     const [fontSize, setFontSize] = useState(() => getDefaultFontSizeForOpen(initialPrefs));
     const [textColor, setTextColor] = useState(() => getDefaultTextColorForOpen(initialBgResolved, initialPrefs));
+    const [bismillahColor, setBismillahColor] = useState<string | null>(() =>
+        typeof initialPrefs.bismillahColor === 'string' && initialPrefs.bismillahColor.trim()
+            ? initialPrefs.bismillahColor
+            : null
+    );
     const [studioGroup, setStudioGroup] = useState<'typography' | 'backgrounds' | null>(null);
     const [desktopPanelTab, setDesktopPanelTab] = useState<'backgrounds' | 'typography'>('backgrounds');
     const [hideDesktopCustomization, setHideDesktopCustomization] = useState(false);
@@ -424,11 +429,12 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
             fontId: selectedFont,
             fontSize,
             textColor,
+            bismillahColor: bismillahColor || undefined,
             customText,
             showBismillah,
             shareType,
         });
-    }, [isOpen, instantShareMode, selectedBg, selectedFrame, selectedFont, fontSize, textColor, customText, showBismillah, shareType]);
+    }, [isOpen, instantShareMode, selectedBg, selectedFrame, selectedFont, fontSize, textColor, bismillahColor, customText, showBismillah, shareType]);
 
     useEffect(() => {
         const start = Math.min(fromAyah, toAyah);
@@ -1141,6 +1147,7 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
             selectedFrame={selectedFrame}
             selectedFont={selectedFont}
             textColor={textColor}
+            bismillahColor={bismillahColor}
             customText={customText}
             showBismillah={showBismillah}
             isMushafLikeMode={isMushafLikeMode}
@@ -1160,6 +1167,10 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
     if (instantShareMode) {
         return hiddenCaptureNodes;
     }
+
+    const defaultBismillahColor = quranPagePalette
+        ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep)
+        : selectedBg.accent;
 
     const palette = buildShareStudioPalette(currentTheme, isFlatMadinah);
     const {
@@ -1314,7 +1325,7 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                     {/* Main Studio Body */}
                     <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-clip">
                         <div
-                            className={`lg:hidden px-3.5 shrink-0 ${studioGroup === 'backgrounds' ? 'pt-1.5 pb-0.5' : 'pt-2.5 pb-1'}`}
+                            className="lg:hidden px-3.5 shrink-0 pt-1.5 pb-1"
                             style={{ backgroundColor: studioBg }}
                         >
                             <div
@@ -1345,8 +1356,8 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
 
                         <div
                             ref={previewStageRef}
-                            className={`flex-1 min-h-0 min-w-0 flex flex-col items-center justify-center overflow-clip relative ${
-                                studioGroup === 'backgrounds' ? 'px-2 py-1 sm:p-3' : 'p-2.5 sm:p-4'
+                            className={`flex-1 min-h-0 min-w-0 flex flex-col items-center justify-start lg:justify-center overflow-clip relative ${
+                                studioGroup === 'backgrounds' ? 'px-2 pt-1 pb-1 lg:p-3' : 'px-2 pt-1 pb-1 lg:p-4'
                             }`}
                             style={{ background: studioBg }}
                         >
@@ -1368,6 +1379,7 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                                     setFontSize={setFontSize}
                                     textColor={textColor}
                                     setTextColor={setTextColor}
+                                    bismillahColor={bismillahColor}
                                     customText={customText}
                                     showBismillah={showBismillah}
                                     isMushafLikeMode={isMushafLikeMode}
@@ -1500,6 +1512,9 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                                                     setFontSize={setFontSize}
                                                     textColor={textColor}
                                                     setTextColor={setTextColor}
+                                                    bismillahColor={bismillahColor}
+                                                    setBismillahColor={setBismillahColor}
+                                                    defaultBismillahColor={defaultBismillahColor}
                                                     customText={customText}
                                                     setCustomText={setCustomText}
                                                     showBismillah={showBismillah}
@@ -1579,6 +1594,22 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
 
                         {(shareType === 'image' || shareType === 'page') && studioGroup === 'typography' && (
                             <div
+                                className="px-2.5 py-1.5 border-b animate-fadeIn"
+                                style={{ borderColor: dividerColor, backgroundColor: surfaceBg }}
+                            >
+                                <ShareBackgroundGallery
+                                    selectedBg={selectedBg}
+                                    handleSelectBg={handleSelectBg}
+                                    shareDesignThumbs={shareDesignThumbs}
+                                    isEn={isEn}
+                                    palette={palette}
+                                    stripOnly
+                                />
+                            </div>
+                        )}
+
+                        {(shareType === 'image' || shareType === 'page') && studioGroup === 'typography' && (
+                            <div
                                 className="px-3.5 py-2 border-b animate-fadeIn flex items-center gap-2"
                                 style={{ borderColor: dividerColor, backgroundColor: surfaceBg }}
                             >
@@ -1596,6 +1627,14 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                                     }}
                                     maxLength={50}
                                     dir={isEn ? 'ltr' : 'rtl'}
+                                />
+                                <BismillahColorPickerButton
+                                    bismillahColor={bismillahColor}
+                                    setBismillahColor={setBismillahColor}
+                                    defaultColor={defaultBismillahColor}
+                                    isEn={isEn}
+                                    palette={palette}
+                                    disabled={!showBismillah}
                                 />
                                 <button
                                     type="button"

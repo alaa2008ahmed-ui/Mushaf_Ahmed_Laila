@@ -640,31 +640,23 @@ export const getLinkedQuranThemeForHomeVariant = (variant?: string | null): stri
 export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald' | 'burgundy' | string) => {
     const quranThemeId = getLinkedQuranThemeForHomeVariant(variant);
     const theme = (THEMES as any)[quranThemeId] || THEMES['gold'];
-    const modes = ['mushaf', 'madinah', 'tafseer', 'meanings', 'bilingual', 'translation'] as const;
+    const modes = ['mushaf', 'madinah', 'tafseer', 'meanings', 'bilingual', 'translation', 'wird', 'memorization'] as const;
     const orients = ['_v', '_h'] as const;
     const colors = getToolbarColorsForTheme(theme);
     const colorsJson = JSON.stringify(colors);
 
     try {
+        const perThemeEnabled = localStorage.getItem('quran_per_theme_reading_settings_enabled') === 'true';
         localStorage.setItem('quran_synced_home_theme_variant', variant);
-        
+
         // Root fallbacks
         localStorage.setItem('current_theme_id', quranThemeId);
         localStorage.setItem('current_theme_id_v', quranThemeId);
         localStorage.setItem('current_theme_id_h', quranThemeId);
 
         for (const m of modes) {
-            let modeHasAnyUserChosenTheme = false;
-            try {
-                modeHasAnyUserChosenTheme = orients.some(
-                    orient => Boolean(localStorage.getItem(`quran_user_chosen_theme_modern_${m}${orient}`))
-                );
-            } catch {}
-
-            if (!modeHasAnyUserChosenTheme) {
-                localStorage.setItem(`current_theme_id_${m}`, quranThemeId);
-                localStorage.setItem(`current_theme_id_modern_${m}`, quranThemeId);
-            }
+            localStorage.setItem(`current_theme_id_${m}`, quranThemeId);
+            localStorage.setItem(`current_theme_id_modern_${m}`, quranThemeId);
 
             for (const orient of orients) {
                 const scopedKey = `current_theme_id_modern_${m}${orient}`;
@@ -672,74 +664,124 @@ export const applyQuranThemeForHomeVariant = (variant: 'gold' | 'sky' | 'emerald
                 const altKey = `quran_layout_modern_${m}_theme${orient}`;
                 const userChosenKey = `quran_user_chosen_theme_modern_${m}${orient}`;
 
-                const hasUserChosenTheme = Boolean(localStorage.getItem(userChosenKey));
+                localStorage.removeItem(userChosenKey);
+                localStorage.setItem(scopedKey, quranThemeId);
+                localStorage.setItem(mSuffixKey, quranThemeId);
+                localStorage.setItem(altKey, quranThemeId);
 
-                if (!hasUserChosenTheme) {
-                    localStorage.setItem(scopedKey, quranThemeId);
-                    localStorage.setItem(mSuffixKey, quranThemeId);
-                    localStorage.setItem(altKey, quranThemeId);
-                }
-
-                // Scoped suffix used by QuranReader
                 const scopedSuffix = m === 'mushaf' ? orient : `_${m}${orient}`;
+                localStorage.setItem(`quran_layout_modern_${m}_toolbar_colors${orient}`, colorsJson);
+                localStorage.setItem(`toolbar_colors_v2${scopedSuffix}`, colorsJson);
 
-                // Toolbar colors (strictly scoped to mode+orient)
-                if (!hasUserChosenTheme) {
-                    localStorage.setItem(`quran_layout_modern_${m}_toolbar_colors${orient}`, colorsJson);
-                    localStorage.setItem(`toolbar_colors_v2${scopedSuffix}`, colorsJson);
+                // In per-theme mode, each theme keeps its own saved profile untouched
+                if (perThemeEnabled) continue;
+
+                const orientKey = orient === '_h' ? 'h' : 'v';
+                // Clear custom color flags so the new theme always displays with its default colors
+                localStorage.removeItem(`quran_settings_${m}_colors_custom_${orientKey}`);
+                localStorage.removeItem(`quran_settings_${m}_night_colors_custom_${orientKey}`);
+                if (m === 'madinah' && orientKey === 'v') {
+                    localStorage.removeItem('quran_settings_madinah_colors_custom');
+                    localStorage.removeItem('quran_settings_madinah_night_colors_custom');
                 }
 
-                // Scoped settings
-                const orientKey = orient === '_h' ? 'h' : 'v';
                 const scopedSettingsKey = `quran_settings_modern_${m}_${orientKey}`;
+                const modeOrientSettingsKey = `quran_settings_${m}_${orientKey}`;
+                const layoutSettingsKey = `quran_layout_modern_${m}_settings_${orientKey}`;
                 const generalSettingsKey = `quran_settings${scopedSuffix}`;
-                
-                const existingScoped = localStorage.getItem(scopedSettingsKey)
-                    || localStorage.getItem(generalSettingsKey)
-                    || (m === 'madinah' && orientKey === 'v' ? localStorage.getItem('quran_settings_madinah') : null);
+
+                const existingScoped =
+                    localStorage.getItem(scopedSettingsKey) ||
+                    localStorage.getItem(modeOrientSettingsKey) ||
+                    localStorage.getItem(generalSettingsKey) ||
+                    (m === 'madinah' && orientKey === 'v' ? localStorage.getItem('quran_settings_madinah') : null);
                 const baseScoped = existingScoped ? JSON.parse(existingScoped) : {};
-                const hasExplicitCustomColors =
-                    localStorage.getItem(`quran_settings_${m}_colors_custom_${orientKey}`) === 'true' ||
-                    (m === 'madinah' && orientKey === 'v' && localStorage.getItem('quran_settings_madinah_colors_custom') === 'true');
-                const preserveCustomColors =
-                    hasUserChosenTheme ||
-                    hasExplicitCustomColors;
                 const defaultModeBg = !isDarkQuranTheme(theme) ? '#ffffff' : (theme.bg || '#000000');
 
-                const updatedScoped = preserveCustomColors
-                    ? {
-                        ...DEFAULT_SETTINGS,
-                        ...(m === 'madinah' ? { fontSize: 1.6 } : {}),
-                        ...baseScoped,
-                        bgColor: (!isDarkQuranTheme(theme) && (!hasExplicitCustomColors || isLegacyThemeBgColor(baseScoped.bgColor)))
-                            ? '#ffffff'
-                            : (baseScoped.bgColor || defaultModeBg),
-                        textColor: baseScoped.textColor || theme.text,
-                        fontFamily: baseScoped.fontFamily || theme.font,
-                        highlightTextColor: baseScoped.highlightTextColor || (theme.highlightText || theme.accent),
-                        theme: baseScoped.theme || theme.id
-                    }
-                    : {
-                        ...DEFAULT_SETTINGS,
-                        ...(m === 'madinah' ? { fontSize: 1.6 } : {}),
-                        ...baseScoped,
-                        bgColor: defaultModeBg,
-                        textColor: theme.text,
-                        fontFamily: baseScoped.fontFamily || theme.font,
-                        ...(baseScoped.lockHighlightColor ? {} : { highlightTextColor: theme.highlightText || theme.accent }),
-                        theme: theme.id
-                    };
-                localStorage.setItem(scopedSettingsKey, JSON.stringify(updatedScoped));
-                localStorage.setItem(generalSettingsKey, JSON.stringify(updatedScoped));
+                const updatedScoped = {
+                    ...DEFAULT_SETTINGS,
+                    ...(m === 'madinah' ? { fontSize: 1.6 } : {}),
+                    ...baseScoped,
+                    bgColor: defaultModeBg,
+                    textColor: theme.text,
+                    fontFamily: theme.font || DEFAULT_SETTINGS.fontFamily,
+                    highlightTextColor: theme.highlightText || theme.accent,
+                    lockHighlightColor: false,
+                    applyBgToBarsAndHeader: false,
+                    applyTextToBarsAndHeader: false,
+                    theme: theme.id,
+                };
+                const serialized = JSON.stringify(updatedScoped);
+                localStorage.setItem(scopedSettingsKey, serialized);
+                localStorage.setItem(modeOrientSettingsKey, serialized);
+                localStorage.setItem(layoutSettingsKey, serialized);
+                localStorage.setItem(generalSettingsKey, serialized);
                 if (m === 'madinah' && orientKey === 'v') {
-                    localStorage.setItem('quran_settings_madinah', JSON.stringify(updatedScoped));
+                    localStorage.setItem('quran_settings_madinah', serialized);
                 }
             }
         }
-        
+
         localStorage.setItem('quran_theme_changed', 'true');
     } catch (e) {
         console.error('Failed to apply linked Quran theme', e);
+    }
+};
+
+export const resetQuranReadingColorsForNightMode = () => {
+    try {
+        if (localStorage.getItem('quran_per_theme_reading_settings_enabled') === 'true') return;
+        const theme = THEMES['deep_black'];
+        const modes = ['mushaf', 'madinah', 'tafseer', 'meanings', 'bilingual', 'translation', 'wird', 'memorization'] as const;
+        const orients = ['v', 'h'] as const;
+        const defaultBg = theme.bg || '#000000';
+        const defaultHighlight = theme.highlightText || theme.accent;
+
+        for (const m of modes) {
+            for (const orientKey of orients) {
+                localStorage.removeItem(`quran_settings_${m}_night_colors_custom_${orientKey}`);
+                localStorage.removeItem(`quran_settings_${m}_night_${orientKey}`);
+                if (m === 'madinah' && orientKey === 'v') {
+                    localStorage.removeItem('quran_settings_madinah_night_colors_custom');
+                    localStorage.removeItem('quran_settings_madinah_night');
+                }
+                const scopedSuffix = m === 'mushaf' ? `_${orientKey}` : `_${m}_${orientKey}`;
+                const keys = [
+                    `quran_settings_modern_${m}_${orientKey}`,
+                    `quran_settings_${m}_${orientKey}`,
+                    `quran_layout_modern_${m}_settings_${orientKey}`,
+                    `quran_settings${scopedSuffix}`,
+                    ...(m === 'madinah' && orientKey === 'v' ? ['quran_settings_madinah'] : []),
+                ];
+                const existingRaw = keys.map((k) => localStorage.getItem(k)).find(Boolean);
+                if (existingRaw) {
+                    try {
+                        const parsed = JSON.parse(existingRaw);
+                        const updated = {
+                            ...parsed,
+                            fontFamily: theme.font || DEFAULT_SETTINGS.fontFamily,
+                            highlightTextColor: defaultHighlight,
+                            lockHighlightColor: false,
+                            applyBgToBarsAndHeader: false,
+                            applyTextToBarsAndHeader: false,
+                        };
+                        const serialized = JSON.stringify(updated);
+                        keys.forEach((k) => {
+                            if (localStorage.getItem(k) !== null) localStorage.setItem(k, serialized);
+                        });
+                    } catch {}
+                }
+                const nightPayload = {
+                    bgColor: defaultBg,
+                    textColor: theme.text || '#ffffff',
+                    highlightTextColor: defaultHighlight,
+                    theme: theme.id,
+                };
+                localStorage.setItem(`quran_settings_${m}_night_${orientKey}`, JSON.stringify(nightPayload));
+            }
+        }
+    } catch (e) {
+        console.error('Failed to reset Quran night mode colors', e);
     }
 };
 

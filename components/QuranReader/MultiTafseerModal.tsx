@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Volume2, VolumeX, Copy, Check, Share2, ZoomIn, ChevronDown, Sparkles, RefreshCw, ArrowRight, X } from 'lucide-react';
-import { TAFSEERS, getTafseerDisplayName, SURAH_NAMES_AR, SURAH_NAMES_EN, toArabic } from './constants';
+import { Volume2, VolumeX, Copy, Check, Share2, ZoomIn, ChevronDown, Sparkles, RefreshCw, ArrowRight } from 'lucide-react';
+import { getTafseerDisplayName, SURAH_NAMES_AR, SURAH_NAMES_EN, toArabic } from './constants';
 import { useLanguage } from '../../context/LanguageContext';
 import { shareAsImage } from '../../utils/share/shareAsImage';
 import { playTTS, stopTTS, subscribeTTS } from '../../utils/audio/ttsEngine';
 import { resolveQuranModalPalette } from './modalThemeUtils';
+import TafseerSelectionModal from './TafseerSelectionModal';
 
 interface MultiTafseerModalProps {
     isOpen: boolean;
@@ -44,6 +45,7 @@ export const MultiTafseerModal: React.FC<MultiTafseerModalProps> = React.memo(({
 
     const [tafseer1Id, setTafseer1Id] = useState<string>('ar.jalalayn');
     const [tafseer2Id, setTafseer2Id] = useState<string>('ar.muyassar');
+    const [activePickerSlot, setActivePickerSlot] = useState<1 | 2 | null>(null);
 
     const [text1, setText1] = useState<string>(() => {
         const cached = sharedMultiTafseerCache[`${surahNumber}_ar.jalalayn`];
@@ -245,6 +247,7 @@ export const MultiTafseerModal: React.FC<MultiTafseerModalProps> = React.memo(({
     };
 
     return (
+        <>
         <div 
             className={`quran-modal-sheet-backdrop fixed inset-0 z-[1300] bg-black/70 flex flex-col select-none ${isLandscape ? 'justify-center items-center p-2.5' : 'justify-end'}`}
             onClick={onClose}
@@ -297,16 +300,6 @@ export const MultiTafseerModal: React.FC<MultiTafseerModalProps> = React.memo(({
                                 </span>
                             </div>
                         </div>
-
-                        <button 
-                            type="button"
-                            onClick={onClose} 
-                            className={`${isLandscape ? 'w-7 h-7' : 'w-8 h-8'} quran-raised-btn rounded-full flex items-center justify-center border-0 cursor-pointer shrink-0`}
-                            style={{ backgroundColor: p.closeBg, color: p.headerAccent }}
-                            aria-label={isEn ? "Close" : "إغلاق"}
-                        >
-                            <X size={isLandscape ? 14 : 16} />
-                        </button>
                     </div>
                 </div>
 
@@ -340,26 +333,20 @@ export const MultiTafseerModal: React.FC<MultiTafseerModalProps> = React.memo(({
                                 color: p.cardText
                             }}
                         >
-                            <div 
-                                className="app-3d-recessed-field flex items-center justify-between gap-2 px-3 py-2 mb-3 rounded-xl border-0"
-                                style={{ backgroundColor: p.subtleBg }}
+                            <button
+                                type="button"
+                                onClick={() => setActivePickerSlot(1)}
+                                className="quran-raised-btn w-full flex items-center justify-between gap-2 px-3 py-2 mb-3 rounded-xl border-0 cursor-pointer"
+                                style={{ backgroundColor: p.subtleBg, color: p.headerAccent }}
                             >
                                 <div className="flex items-center gap-2 flex-1 min-w-0">
                                     <Sparkles className="w-4 h-4 shrink-0" style={{ color: p.headerAccent }} />
-                                    <select 
-                                        value={tafseer1Id}
-                                        onChange={(e) => setTafseer1Id(e.target.value)}
-                                        className="font-extrabold text-sm sm:text-base bg-transparent outline-none cursor-pointer truncate w-full font-cairo"
-                                        style={{ color: p.headerAccent }}
-                                    >
-                                        {TAFSEERS.map(t => (
-                                            <option key={t.id} value={t.id} style={{ backgroundColor: p.modalBg, color: p.modalText }}>
-                                                {getTafseerDisplayName(t.id, isEn ? 'en' : 'ar')}
-                                            </option>
-                                        ))}
-                                    </select>
+                                    <span className="font-extrabold text-sm sm:text-base truncate font-cairo text-start">
+                                        {getTafseerDisplayName(tafseer1Id, isEn ? 'en' : 'ar')}
+                                    </span>
                                 </div>
-                            </div>
+                                <ChevronDown className="w-4 h-4 shrink-0 opacity-80" style={{ color: p.headerAccent }} />
+                            </button>
 
                             <div className="py-1">
                                 {loading1 ? (
@@ -391,26 +378,20 @@ export const MultiTafseerModal: React.FC<MultiTafseerModalProps> = React.memo(({
                                 color: p.cardText
                             }}
                         >
-                            <div 
-                                className="app-3d-recessed-field flex items-center justify-between gap-2 px-3 py-2 mb-3 rounded-xl border-0"
-                                style={{ backgroundColor: p.subtleBg }}
+                            <button
+                                type="button"
+                                onClick={() => setActivePickerSlot(2)}
+                                className="quran-raised-btn w-full flex items-center justify-between gap-2 px-3 py-2 mb-3 rounded-xl border-0 cursor-pointer"
+                                style={{ backgroundColor: p.subtleBg, color: p.headerAccent }}
                             >
                                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                                    <Sparkles className="w-4 h-4 shrink-0 text-amber-500" />
-                                    <select 
-                                        value={tafseer2Id}
-                                        onChange={(e) => setTafseer2Id(e.target.value)}
-                                        className="font-extrabold text-sm sm:text-base bg-transparent outline-none cursor-pointer truncate w-full font-cairo"
-                                        style={{ color: p.headerAccent }}
-                                    >
-                                        {TAFSEERS.map(t => (
-                                            <option key={t.id} value={t.id} style={{ backgroundColor: p.modalBg, color: p.modalText }}>
-                                                {getTafseerDisplayName(t.id, isEn ? 'en' : 'ar')}
-                                            </option>
-                                        ))}
-                                    </select>
+                                    <Sparkles className="w-4 h-4 shrink-0" style={{ color: p.headerAccent }} />
+                                    <span className="font-extrabold text-sm sm:text-base truncate font-cairo text-start">
+                                        {getTafseerDisplayName(tafseer2Id, isEn ? 'en' : 'ar')}
+                                    </span>
                                 </div>
-                            </div>
+                                <ChevronDown className="w-4 h-4 shrink-0 opacity-80" style={{ color: p.headerAccent }} />
+                            </button>
 
                             <div className="py-1">
                                 {loading2 ? (
@@ -527,6 +508,20 @@ export const MultiTafseerModal: React.FC<MultiTafseerModalProps> = React.memo(({
                 </div>
             </div>
         </div>
+        <TafseerSelectionModal
+            isOpen={activePickerSlot !== null}
+            onClose={() => setActivePickerSlot(null)}
+            onSelect={(id) => {
+                if (activePickerSlot === 1) setTafseer1Id(id);
+                else if (activePickerSlot === 2) setTafseer2Id(id);
+                setActivePickerSlot(null);
+            }}
+            currentTafseerId={activePickerSlot === 2 ? tafseer2Id : tafseer1Id}
+            isLandscape={isLandscape}
+            currentTheme={currentTheme}
+            zIndexClass="z-[1350]"
+        />
+        </>
     );
 });
 

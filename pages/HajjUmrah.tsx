@@ -41,23 +41,23 @@ import {
 } from '../utils/prayerAndWorship/hajjUmrahTranslations';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { HAJJ_UMRAH_PAGE_STEPS } from '../components/Community/communityTourSteps';
-import { markPageAsSeen } from '../utils/app/badgeManager';
+import { markPageAsSeen, useSeenPages } from '../utils/app/badgeManager';
 import { hexToRgba } from '../utils/styles/flatDesignTokens';
 import { getCalculator3DStyles, Calculator3DStyles } from '../utils/styles/calculator3DStyles';
 
-const MasjidHaram3DViewer = React.lazy(() => import('../components/HajjUmrah/MasjidHaram3DViewer'));
-const MasjidNabawi3DViewer = React.lazy(() => import('../components/HajjUmrah/MasjidNabawi3DViewer'));
-const Umrah3DTourViewer = React.lazy(() => import('../components/HajjUmrah/Umrah3DTourViewer'));
-const Hajj3DTourViewer = React.lazy(() => import('../components/HajjUmrah/Hajj3DTourViewer'));
+const MasjidHaram3DViewer = React.lazy(() => import('../models3D/masjidHaram/MasjidHaram3DViewer'));
+const MasjidNabawi3DViewer = React.lazy(() => import('../models3D/masjidNabawi/MasjidNabawi3DViewer'));
+const Umrah3DTourViewer = React.lazy(() => import('../models3D/umrahTour/Umrah3DTourViewer'));
+const Hajj3DTourViewer = React.lazy(() => import('../models3D/hajjTour/Hajj3DTourViewer'));
 
 let haram3DPrefetchPromise: Promise<void> | null = null;
 const prefetchHaram3D = () => {
     if (!haram3DPrefetchPromise) {
         haram3DPrefetchPromise = Promise.all([
-            import('../components/HajjUmrah/MasjidHaram3DViewer'),
-            import('../components/HajjUmrah/Umrah3DTourViewer'),
-            import('../components/HajjUmrah/Hajj3DTourViewer'),
-            import('../utils/worship/masjidHaram3DTextures').then((m) => {
+            import('../models3D/masjidHaram/MasjidHaram3DViewer'),
+            import('../models3D/umrahTour/Umrah3DTourViewer'),
+            import('../models3D/hajjTour/Hajj3DTourViewer'),
+            import('../models3D/masjidHaram/masjidHaram3DTextures').then((m) => {
                 const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
                 if (typeof ric === 'function') {
                     ric(() => m.prewarmHaramTextureCanvases(), { timeout: 1500 });
@@ -78,8 +78,8 @@ let nabawi3DPrefetchPromise: Promise<void> | null = null;
 const prefetchNabawi3D = () => {
     if (!nabawi3DPrefetchPromise) {
         nabawi3DPrefetchPromise = Promise.all([
-            import('../components/HajjUmrah/MasjidNabawi3DViewer'),
-            import('../utils/worship/masjidNabawi3DTextures').then((m) => {
+            import('../models3D/masjidNabawi/MasjidNabawi3DViewer'),
+            import('../models3D/masjidNabawi/masjidNabawi3DTextures').then((m) => {
                 const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
                 if (typeof ric === 'function') {
                     ric(() => m.prewarmNabawiTextureCanvases(), { timeout: 1500 });
@@ -670,7 +670,19 @@ const CountersScreen = ({ s3d, cardTextScale, onZoom: _onZoom }: { s3d: Calculat
 
 const HomeScreen = ({ setScreen, onOpenHaram3D, onOpenNabawi3D, onOpenUmrahTour3D, onOpenHajjTour3D, s3d, cardTextScale, onZoom }: { setScreen: any, onOpenHaram3D: (focus?: Haram3DFocus) => void, onOpenNabawi3D: () => void, onOpenUmrahTour3D: () => void, onOpenHajjTour3D: () => void, s3d: Calculator3DStyles, cardTextScale: number, onZoom: (data: CardZoomData) => void }) => {
     const { language } = useLanguage();
+    const { themeKey, homeThemeVariant } = useTheme();
+    const { isPageSeen } = useSeenPages();
     const isEn = language === 'en';
+    const isBurgundyTheme = homeThemeVariant === 'burgundy' || themeKey === 'burgundy_mode';
+    const isSkyTheme = homeThemeVariant === 'sky' || themeKey === 'sky_mode';
+    const isEmeraldTheme = homeThemeVariant === 'emerald' || themeKey === 'emerald_mode';
+    const newBadgeColorClass = isBurgundyTheme
+        ? 'bg-rose-900'
+        : isSkyTheme
+            ? 'bg-sky-800'
+            : isEmeraldTheme
+                ? 'bg-emerald-800'
+                : 'bg-amber-600';
 
     const additions = isEn ? HOME_ADDITIONS_EN : homeScreenAdditions;
 
@@ -714,9 +726,20 @@ const HomeScreen = ({ setScreen, onOpenHaram3D, onOpenNabawi3D, onOpenUmrahTour3
                         type="button"
                         onPointerDown={prefetchHaram3D}
                         onMouseEnter={prefetchHaram3D}
-                        onClick={() => onOpenHaram3D('exterior')}
-                        className={`app-page-card tasbeeh-pressable border-0 relative flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
+                        onClick={() => {
+                            markPageAsSeen('hajj_umrah_haram_3d');
+                            onOpenHaram3D('exterior');
+                        }}
+                        className={`app-page-card tasbeeh-pressable border-0 relative flex items-center justify-center py-3.5 px-2.5 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
                     >
+                        {!isPageSeen('hajj_umrah_haram_3d') && (
+                            <span
+                                className={`app-3d-badge new-app-badge absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-white font-black text-[8px] leading-none z-20 pointer-events-none ${newBadgeColorClass}`}
+                                style={{ color: '#ffffff', WebkitTextFillColor: '#ffffff' }}
+                            >
+                                {isEn ? 'NEW' : 'جديد'}
+                            </span>
+                        )}
                         <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
                             {tHajj('cardHaram3D', language)}
                         </h2>
@@ -726,9 +749,20 @@ const HomeScreen = ({ setScreen, onOpenHaram3D, onOpenNabawi3D, onOpenUmrahTour3
                         type="button"
                         onPointerDown={prefetchNabawi3D}
                         onMouseEnter={prefetchNabawi3D}
-                        onClick={onOpenNabawi3D}
-                        className={`app-page-card tasbeeh-pressable border-0 relative flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
+                        onClick={() => {
+                            markPageAsSeen('hajj_umrah_nabawi_3d');
+                            onOpenNabawi3D();
+                        }}
+                        className={`app-page-card tasbeeh-pressable border-0 relative flex items-center justify-center py-3.5 px-2.5 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
                     >
+                        {!isPageSeen('hajj_umrah_nabawi_3d') && (
+                            <span
+                                className={`app-3d-badge new-app-badge absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-white font-black text-[8px] leading-none z-20 pointer-events-none ${newBadgeColorClass}`}
+                                style={{ color: '#ffffff', WebkitTextFillColor: '#ffffff' }}
+                            >
+                                {isEn ? 'NEW' : 'جديد'}
+                            </span>
+                        )}
                         <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
                             {tHajj('cardNabawi3D', language)}
                         </h2>
@@ -738,9 +772,20 @@ const HomeScreen = ({ setScreen, onOpenHaram3D, onOpenNabawi3D, onOpenUmrahTour3
                         type="button"
                         onPointerDown={prefetchHaram3D}
                         onMouseEnter={prefetchHaram3D}
-                        onClick={onOpenUmrahTour3D}
-                        className={`app-page-card tasbeeh-pressable border-0 relative flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
+                        onClick={() => {
+                            markPageAsSeen('hajj_umrah_umrah_3d');
+                            onOpenUmrahTour3D();
+                        }}
+                        className={`app-page-card tasbeeh-pressable border-0 relative flex items-center justify-center py-3.5 px-2.5 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
                     >
+                        {!isPageSeen('hajj_umrah_umrah_3d') && (
+                            <span
+                                className={`app-3d-badge new-app-badge absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-white font-black text-[8px] leading-none z-20 pointer-events-none ${newBadgeColorClass}`}
+                                style={{ color: '#ffffff', WebkitTextFillColor: '#ffffff' }}
+                            >
+                                {isEn ? 'NEW' : 'جديد'}
+                            </span>
+                        )}
                         <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
                             {tHajj('cardUmrahTour3D', language)}
                         </h2>
@@ -750,9 +795,20 @@ const HomeScreen = ({ setScreen, onOpenHaram3D, onOpenNabawi3D, onOpenUmrahTour3
                         type="button"
                         onPointerDown={prefetchHaram3D}
                         onMouseEnter={prefetchHaram3D}
-                        onClick={onOpenHajjTour3D}
-                        className={`app-page-card tasbeeh-pressable border-0 relative flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
+                        onClick={() => {
+                            markPageAsSeen('hajj_umrah_hajj_3d');
+                            onOpenHajjTour3D();
+                        }}
+                        className={`app-page-card tasbeeh-pressable border-0 relative flex items-center justify-center py-3.5 px-2.5 rounded-2xl transition-all cursor-pointer min-h-[54px] ${s3d.surfaceCardClass}`}
                     >
+                        {!isPageSeen('hajj_umrah_hajj_3d') && (
+                            <span
+                                className={`app-3d-badge new-app-badge absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-white font-black text-[8px] leading-none z-20 pointer-events-none ${newBadgeColorClass}`}
+                                style={{ color: '#ffffff', WebkitTextFillColor: '#ffffff' }}
+                            >
+                                {isEn ? 'NEW' : 'جديد'}
+                            </span>
+                        )}
                         <h2 className="relative z-10 font-extrabold text-center whitespace-nowrap leading-none" style={{ color: s3d.textColor, fontSize: `${13 * cardTextScale}px` }}>
                             {tHajj('cardHajjTour3D', language)}
                         </h2>

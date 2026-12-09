@@ -17,6 +17,8 @@ import {
     getClusterForLanguage,
     syncClusterSettings,
     saveMadinahSettings,
+    isPerThemeReadingSettingsEnabled,
+    savePerThemeReadingSettings,
 } from '../utils/quran/quranClusterSync';
 import { recordSmartInterest } from '../services/smartEngine/smartEngineService';
 
@@ -240,7 +242,10 @@ export const useQuranExplanations = ({
 
         const newSettings = { ...settings, tafseer: tafseerId };
         setSettings(newSettings);
-        if (readingMode === 'madinah' && !isWirdMode && !localIsMemorizationMode) {
+        if (isPerThemeReadingSettingsEnabled()) {
+            const effectiveScopeMode = isWirdMode ? 'wird' : localIsMemorizationMode ? 'memorization' : readingMode;
+            savePerThemeReadingSettings(newSettings, effectiveScopeMode, isLandscapeRef.current);
+        } else if (readingMode === 'madinah' && !isWirdMode && !localIsMemorizationMode) {
             saveMadinahSettings(newSettings, { isLandscape: isLandscapeRef.current });
         } else {
             localStorage.setItem('quran_settings' + themeSuffix, JSON.stringify(newSettings));

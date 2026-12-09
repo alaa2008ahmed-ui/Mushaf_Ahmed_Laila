@@ -319,7 +319,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {/* Juz Column */}
                 <div className="flex-[0.42] min-w-[34px] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'py-1.5 px-0.5 text-[10px]' : 'py-2 px-0.5 text-[11px]'} text-center font-bold border-0 whitespace-nowrap`}
+                        className={`${isLandscape ? 'py-1.5 px-0.5 text-xs' : 'py-2 px-0.5 text-[13px]'} text-center font-bold border-0 whitespace-nowrap`}
                         style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Juz" : "الجزء"}
@@ -331,7 +331,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                 id={j === 1 ? 'juz-item-1' : undefined}
                                 ref={el => { juzRefs.current[j] = el; }}
                                 onClick={() => handleJuzClick(j)}
-                                className={getRowClass(selectedJuz === j, `w-full ${isLandscape ? 'py-1.5 px-0.5 text-[11px] rounded-lg' : 'py-2.5 px-0.5 text-xs rounded-xl'} font-bold tabular-nums whitespace-nowrap transition border-0 ${j === 1 ? 'surah-juz-first-row-item' : ''}`)}
+                                className={getRowClass(selectedJuz === j, `w-full ${isLandscape ? 'py-1.5 px-0.5 text-xs rounded-lg' : 'py-2.5 px-0.5 text-sm rounded-xl'} font-bold tabular-nums whitespace-nowrap transition border-0 ${j === 1 ? 'surah-juz-first-row-item' : ''}`)}
                                 style={getRowStyle(selectedJuz === j)}
                             >
                                 {isEn ? j : toArabic(j)}
@@ -343,7 +343,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {/* Surah Column */}
                 <div className="flex-[2.00] min-w-0 flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'py-1.5 px-1 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0`}
+                        className={`${isLandscape ? 'py-1.5 px-1 text-xs' : 'p-2 text-sm'} text-center font-bold border-0`}
                         style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Surah" : "السورة"}
@@ -363,11 +363,11 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                     onPointerDown={() => handleSurahPointerDown(s.number, surahNameAr)}
                                     onPointerUp={handleSurahPointerUp}
                                     onPointerLeave={handleSurahPointerUp}
-                                    className={getRowClass(isSelected, `w-full ${isLandscape ? 'py-1.5 px-1.5 text-xs rounded-lg gap-1' : 'py-2.5 px-1.5 text-[13px] sm:text-sm rounded-xl gap-1'} font-bold text-center flex justify-center items-center transition select-none border-0 ${isFirstSurah ? 'surah-juz-first-row-item' : ''}`)}
+                                    className={getRowClass(isSelected, `w-full ${isLandscape ? 'py-1.5 px-1.5 text-[13px] rounded-lg gap-1' : 'py-2.5 px-1.5 text-[15px] sm:text-base rounded-xl gap-1'} font-bold text-center flex justify-center items-center transition select-none border-0 ${isFirstSurah ? 'surah-juz-first-row-item' : ''}`)}
                                     style={getRowStyle(isSelected)}
                                 >
                                     <span
-                                        className={`${isLandscape ? 'text-[10px]' : 'text-[11px] sm:text-xs'} shrink-0 whitespace-nowrap ${isSelected ? '' : 'opacity-65'}`}
+                                        className={`${isLandscape ? 'text-[11px]' : 'text-xs sm:text-sm'} shrink-0 whitespace-nowrap ${isSelected ? '' : 'opacity-65'}`}
                                         style={{ color: isSelected ? selectedControlText : bodyTextColor }}
                                     >
                                         {isEn ? s.number : toArabic(s.number)} -
@@ -377,7 +377,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                             );
                         })}
                         {filteredSurahs.length === 0 && (
-                            <div className="text-center py-4 text-xs opacity-50 font-bold">
+                            <div className="text-center py-4 text-sm opacity-50 font-bold">
                                 {isEn ? "No results found" : "لا توجد نتائج"}
                             </div>
                         )}
@@ -387,7 +387,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {/* Ayah Column */}
                 <div className="flex-[0.44] min-w-[36px] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'py-1.5 px-0.5 text-[10px]' : 'py-2 px-0.5 text-[11px]'} text-center font-bold border-0 whitespace-nowrap`}
+                        className={`${isLandscape ? 'py-1.5 px-0.5 text-xs' : 'py-2 px-0.5 text-[13px]'} text-center font-bold border-0 whitespace-nowrap`}
                         style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Ayah" : "الآية"}
@@ -399,7 +399,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                 id={a === 1 ? 'ayah-item-1' : undefined}
                                 ref={el => { ayahRefs.current[a] = el; }}
                                 onClick={() => handleAyahClick(a)}
-                                className={getRowClass(selectedAyah === a, `w-full ${isLandscape ? 'py-1.5 px-0.5 text-[11px] rounded-lg' : 'py-2.5 px-0.5 text-xs rounded-xl'} font-bold tabular-nums whitespace-nowrap transition border-0 ${a === 1 ? 'surah-juz-first-row-item' : ''}`)}
+                                className={getRowClass(selectedAyah === a, `w-full ${isLandscape ? 'py-1.5 px-0.5 text-xs rounded-lg' : 'py-2.5 px-0.5 text-sm rounded-xl'} font-bold tabular-nums whitespace-nowrap transition border-0 ${a === 1 ? 'surah-juz-first-row-item' : ''}`)}
                                 style={getRowStyle(selectedAyah === a)}
                             >
                                 {isEn ? a : toArabic(a)}
@@ -411,7 +411,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 {/* Hizb Quarter Column */}
                 <div className="flex-[1.83] min-w-[104px] flex flex-col border-0">
                     <div
-                        className={`${isLandscape ? 'py-1.5 px-1 text-[11px]' : 'p-2 text-xs'} text-center font-bold border-0 whitespace-nowrap`}
+                        className={`${isLandscape ? 'py-1.5 px-1 text-xs' : 'p-2 text-sm'} text-center font-bold border-0 whitespace-nowrap`}
                         style={{ color: p.headerAccent }}
                     >
                         {isEn ? "Hizb" : "الحزب"}
@@ -423,7 +423,7 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                 id={hq === 1 ? 'hizb-item-1' : undefined}
                                 ref={el => { hizbRefs.current[hq] = el; }}
                                 onClick={() => handleHizbQuarterClick(hq)}
-                                className={getRowClass(selectedHizbQuarter === hq, `w-full ${isLandscape ? 'py-1.5 px-1 text-[10.5px] leading-tight rounded-lg' : 'py-2.5 px-1 text-[11px] sm:text-xs leading-tight rounded-xl'} font-bold whitespace-nowrap transition border-0 ${hq === 1 ? 'surah-juz-first-row-item' : ''}`)}
+                                className={getRowClass(selectedHizbQuarter === hq, `w-full ${isLandscape ? 'py-1.5 px-1 text-[11.5px] leading-tight rounded-lg' : 'py-2.5 px-1 text-xs sm:text-[13px] leading-tight rounded-xl'} font-bold whitespace-nowrap transition border-0 ${hq === 1 ? 'surah-juz-first-row-item' : ''}`)}
                                 style={getRowStyle(selectedHizbQuarter === hq)}
                             >
                                 {formatHizbQuarter(hq)}
@@ -481,11 +481,11 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                                     onFocus={e => e.stopPropagation()}
                                     onMouseDown={e => e.stopPropagation()}
                                     onTouchStart={e => e.stopPropagation()}
-                                    className={`w-full p-2.5 ${isRTL ? 'pr-10' : 'pl-10'} rounded-2xl border-0 placeholder:opacity-55 text-sm font-bold focus:outline-none transition-all`}
+                                    className={`w-full p-2.5 ${isRTL ? 'pr-10' : 'pl-10'} rounded-2xl border-0 placeholder:opacity-55 text-[15px] font-bold focus:outline-none transition-all`}
                                     style={{ backgroundColor: cardSurfaceBg, color: bodyTextColor }}
                                 />
                                 <i
-                                    className={`fas fa-search absolute ${isRTL ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 text-sm opacity-75`}
+                                    className={`fas fa-search absolute ${isRTL ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 text-base opacity-75`}
                                     style={{ color: accentColor }}
                                 ></i>
                             </div>
@@ -518,14 +518,14 @@ const SurahJuzModal: React.FC<SurahJuzModalProps> = ({
                 >
                     <button 
                         onClick={() => onSelect(selectedSurah, selectedAyah)}
-                        className={`${isLandscape ? 'px-6 py-1.5 text-xs rounded-xl' : 'px-8 py-2.5 rounded-2xl'} font-bold border-0 quran-raised-btn-selected active:scale-95 transition`}
+                        className={`${isLandscape ? 'px-6 py-1.5 text-sm rounded-xl' : 'px-8 py-2.5 text-base sm:text-lg rounded-2xl'} font-bold border-0 quran-raised-btn-selected active:scale-95 transition`}
                         style={{ backgroundColor: selectedControlBg, color: selectedControlText, borderColor: selectedControlBg }}
                     >
                         {isEn ? "View" : "عرض"}
                     </button>
                     <button 
                         onClick={onClose}
-                        className={`${isLandscape ? 'px-6 py-1.5 text-xs rounded-xl' : 'px-8 py-2.5 rounded-2xl'} font-bold border-0 quran-raised-btn active:scale-95 transition`}
+                        className={`${isLandscape ? 'px-6 py-1.5 text-sm rounded-xl' : 'px-8 py-2.5 text-base sm:text-lg rounded-2xl'} font-bold border-0 quran-raised-btn active:scale-95 transition`}
                         style={{ backgroundColor: cardSurfaceBg, color: bodyTextColor, borderColor: borderSubtle }}
                     >
                         {isEn ? "Close" : "إغلاق"}

@@ -104,29 +104,157 @@ export const getAyahWordCount = (
     return store.ayahWordCountArr[(surah << 9) | ayah] || 1;
 };
 
-export const loadMadinahPageFont = (pageNumber: number): Promise<void> => {
+const MAX_ACTIVE_FONT_LOADS = 4;
+let activeFontLoadCount = 0;
+
+interface QueuedFontTask {
+    priority: number; // 0 = high (active page), 1 = low (background preload)
+    run: () => void;
+}
+
+const pendingFontQueue: QueuedFontTask[] = [];
+
+const pumpFontQueue = () => {
+    while (activeFontLoadCount < MAX_ACTIVE_FONT_LOADS && pendingFontQueue.length > 0) {
+        const next = pendingFontQueue.shift();
+        if (!next) break;
+        activeFontLoadCount++;
+        next.run();
+    }
+};
+
+const enqueueFontSlot = <T>(isBackground: boolean, fn: () => Promise<T>): Promise<T> => {
+    const priority = isBackground ? 1 : 0;
+    return new Promise<T>((resolve, reject) => {
+        const execute = () => {
+            fn()
+                .then(resolve, reject)
+                .finally(() => {
+                    activeFontLoadCount = Math.max(0, activeFontLoadCount - 1);
+                    pumpFontQueue();
+                });
+        };
+
+        if (activeFontLoadCount < MAX_ACTIVE_FONT_LOADS && pendingFontQueue.length === 0) {
+            activeFontLoadCount++;
+            execute();
+            return;
+        }
+
+        const task: QueuedFontTask = { priority, run: execute };
+        if (priority === 0) {
+            const firstLowIdx = pendingFontQueue.findIndex((item) => item.priority > 0);
+            if (firstLowIdx === -1) {
+                pendingFontQueue.push(task);
+            } else {
+                pendingFontQueue.splice(firstLowIdx, 0, task);
+            }
+        } else {
+            pendingFontQueue.push(task);
+        }
+        pumpFontQueue();
+    });
+};
+
+const sleepMs = (ms: number): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+const isDocumentFontAlreadyLoaded = (fontFamily: string): boolean => {
+    if (typeof document === 'undefined' || !document.fonts) return false;
+    try {
+        for (const face of document.fonts) {
+            if (face.family === fontFamily && face.status === 'loaded') {
+                return true;
+            }
+        }
+    } catch {}
+    return false;
+};
+
+const loadSingleFontAttempt = async (
+    fontFamily: string,
+    fontUrl: string,
+    useFetchFallback: boolean
+): Promise<FontFace> => {
+    if (useFetchFallback && typeof fetch === 'function') {
+        const response = await fetch(fontUrl, { cache: 'force-cache' });
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status} while fetching QPC font`);
+        }
+        const buffer = await response.arrayBuffer();
+        const fontFace = new FontFace(fontFamily, buffer);
+        return await fontFace.load();
+    }
+
+    const fontFace = new FontFace(fontFamily, `url("${fontUrl}")`);
+    return await fontFace.load();
+};
+
+export interface LoadMadinahFontOptions {
+    background?: boolean;
+}
+
+export const loadMadinahPageFont = (
+    pageNumber: number,
+    options?: LoadMadinahFontOptions
+): Promise<void> => {
     const safePage = Math.max(1, Math.min(TOTAL_PAGES, pageNumber));
     if (loadedFonts.has(safePage)) return Promise.resolve();
 
+    const fontFamily = getMadinahPageFontFamily(safePage);
+    if (isDocumentFontAlreadyLoaded(fontFamily)) {
+        loadedFonts.add(safePage);
+        return Promise.resolve();
+    }
+
     const existingPromise = fontLoadPromises.get(safePage);
     if (existingPromise) return existingPromise;
+
+    const isBackground = Boolean(options?.background);
 
     const p = (async () => {
         try {
             if (typeof document === 'undefined' || typeof FontFace === 'undefined') {
                 return;
             }
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                return;
+            }
             const fontUrl = getPageFontUrl(safePage);
             if (!fontUrl) {
                 throw new Error(`No local QPC font found for page ${safePage}`);
             }
-            const fontFamily = getMadinahPageFontFamily(safePage);
-            const fontFace = new FontFace(fontFamily, `url("${fontUrl}")`);
-            const loadedFace = await fontFace.load();
-            document.fonts.add(loadedFace);
-            loadedFonts.add(safePage);
+
+            const maxAttempts = isBackground ? 2 : 3;
+            let lastErr: unknown = null;
+
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    return;
+                }
+                if (attempt > 0) {
+                    await sleepMs(attempt === 1 ? 250 : 750);
+                }
+                try {
+                    const useFetchFallback = attempt === maxAttempts - 1;
+                    const loadedFace = await enqueueFontSlot(isBackground, () =>
+                        loadSingleFontAttempt(fontFamily, fontUrl, useFetchFallback)
+                    );
+                    document.fonts.add(loadedFace);
+                    loadedFonts.add(safePage);
+                    return;
+                } catch (err) {
+                    lastErr = err;
+                }
+            }
+
+            if (!isBackground && lastErr) {
+                console.warn(`Unable to load QPC font for page ${safePage} after retries:`, lastErr);
+            }
         } catch (err) {
-            console.error(`Failed to load QPC font for page ${safePage}:`, err);
+            if (!isBackground) {
+                console.warn(`Unable to load QPC font for page ${safePage}:`, err);
+            }
         } finally {
             fontLoadPromises.delete(safePage);
         }
@@ -141,7 +269,7 @@ export const preloadAdjacentMadinahFonts = (centerPage: number): void => {
     for (const offset of offsets) {
         const target = centerPage + offset;
         if (target >= 1 && target <= TOTAL_PAGES) {
-            void loadMadinahPageFont(target);
+            void loadMadinahPageFont(target, { background: true });
         }
     }
 };
@@ -158,31 +286,31 @@ export const preloadMadinahPagesForInput = (inputDigits: string): void => {
         if (exact < TOTAL_PAGES) toPreload.add(exact + 1);
     }
 
-    // Speculatively warm likely next-digit targets (e.g. typing "6" -> 60..69, "60" -> 600..604)
-    if (inputDigits.length <= 2) {
+    // Speculatively warm likely 2-digit/3-digit completion targets (capped to avoid request bursts)
+    if (inputDigits.length === 2) {
         const tensBase = exact * 10;
-        for (let d = 0; d <= 9; d++) {
+        for (let d = 0; d <= 9 && toPreload.size < 8; d++) {
             const candidate = tensBase + d;
             if (candidate >= 1 && candidate <= TOTAL_PAGES) {
                 toPreload.add(candidate);
             }
         }
-        if (inputDigits.length === 1 && exact <= 6) {
-            const hundredsBase = exact * 100;
-            if (hundredsBase <= TOTAL_PAGES) toPreload.add(hundredsBase);
-            if (hundredsBase + 4 <= TOTAL_PAGES) toPreload.add(hundredsBase + 4);
-        }
+    } else if (inputDigits.length === 1 && exact <= 6) {
+        const hundredsBase = exact * 100;
+        if (hundredsBase <= TOTAL_PAGES) toPreload.add(hundredsBase);
+        if (hundredsBase + 4 <= TOTAL_PAGES) toPreload.add(hundredsBase + 4);
     }
 
     toPreload.forEach((p) => {
         if (!loadedFonts.has(p)) {
-            void loadMadinahPageFont(p);
+            void loadMadinahPageFont(p, { background: true });
         }
     });
 };
 
-export const preloadMadinahPagesIdle = (pages: number[], batchSize = 6): void => {
+export const preloadMadinahPagesIdle = (pages: number[], batchSize = 2): void => {
     if (typeof window === 'undefined') return;
+    const safeBatchSize = Math.max(1, Math.min(3, batchSize));
     const queue: number[] = [];
     const seen = new Set<number>();
     for (let i = 0; i < pages.length; i++) {
@@ -195,34 +323,45 @@ export const preloadMadinahPagesIdle = (pages: number[], batchSize = 6): void =>
     if (queue.length === 0) return;
 
     let idx = 0;
+    const scheduleNext = (delayMs: number) => {
+        if (idx >= queue.length) return;
+        const ric = (window as any).requestIdleCallback;
+        if (typeof ric === 'function') {
+            window.setTimeout(() => {
+                ric(() => step(), { timeout: 600 });
+            }, delayMs);
+        } else {
+            window.setTimeout(step, delayMs);
+        }
+    };
+
     const step = () => {
         if (idx >= queue.length) return;
-        const end = Math.min(queue.length, idx + batchSize);
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            scheduleNext(1000);
+            return;
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            scheduleNext(2000);
+            return;
+        }
+
+        const end = Math.min(queue.length, idx + safeBatchSize);
         const batch: Promise<void>[] = [];
         for (; idx < end; idx++) {
             const p = queue[idx];
             if (!loadedFonts.has(p)) {
-                batch.push(loadMadinahPageFont(p));
+                batch.push(loadMadinahPageFont(p, { background: true }));
             }
         }
         Promise.all(batch).finally(() => {
             if (idx < queue.length) {
-                const ric = (window as any).requestIdleCallback;
-                if (typeof ric === 'function') {
-                    ric(() => step(), { timeout: 250 });
-                } else {
-                    window.setTimeout(step, 24);
-                }
+                scheduleNext(90);
             }
         });
     };
 
-    const ric = (window as any).requestIdleCallback;
-    if (typeof ric === 'function') {
-        ric(() => step(), { timeout: 250 });
-    } else {
-        window.setTimeout(step, 16);
-    }
+    scheduleNext(150);
 };
 
 const SHARED_STORE_KEY = '__alMushafQpcMadinahStore';
@@ -405,7 +544,7 @@ export const preloadQpcAndMadinahStartup = (
     for (let i = 0; i < immediatePages.length; i++) {
         const p = immediatePages[i];
         if (p >= 1 && p <= TOTAL_PAGES) {
-            void loadMadinahPageFont(p);
+            void loadMadinahPageFont(p, { background: true });
         }
     }
 
@@ -414,10 +553,9 @@ export const preloadQpcAndMadinahStartup = (
     idlePreloadStarted = true;
 
     dataPromise
-        .then((store) => {
-            const allPages = Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
-            // Warm up all 30 Juz start pages, 114 Surah start pages, and remaining pages in idle batches
-            preloadMadinahPagesIdle([...JUZ_START_PAGES, ...store.surahStartPages, ...allPages], 6);
+        .then(() => {
+            // Warm up only the 30 Juz start pages gently in batches of 2; individual pages and ±2 neighbors load on demand
+            preloadMadinahPagesIdle(JUZ_START_PAGES, 2);
         })
         .catch(() => {
             idlePreloadStarted = false;

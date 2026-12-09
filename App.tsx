@@ -990,7 +990,7 @@ function AppContent({
           }
         }
       } catch (e) {}
-      preloadQpcAndMadinahStartup(priorityPages);
+      preloadQpcAndMadinahStartup(priorityPages, { skipIdleAllPages: true });
     }, 120);
     return () => window.clearTimeout(timer);
   }, [isTourPreview]);
