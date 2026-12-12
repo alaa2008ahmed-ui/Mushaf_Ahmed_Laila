@@ -424,14 +424,14 @@ export function getHajjTourSteps(
         subtitleAr: 'المسعى — الصفا والمروة',
         subtitleEn: 'Al-Mas‘a — Safa & Marwah',
         instructionAr:
-          'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة فيكبر ويدعو ثلاث مرات، ثم يبدأ السعي 7 أشواط (يبدأ بالصفا ويختم بالمروة) مع الهرولة للرجال بين العلمين الأخضرين وتغطية الكتفين.',
+          'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة فيكبر ويدعو ثلاث مرات، ثم يبدأ السعي 7 أشواط (يبدأ بالصفا ويختم بالوقوف والدعاء على جبل المروة) بملابس الإحرام مع الهرولة للرجال بين العلمين الأخضرين وتغطية الكتفين.',
         instructionEn:
-          'Raise your hands atop Mount Safa facing the Kaaba for Takbeer and Dua (3x), then perform 7 laps between Safa and Marwah with brisk jogging for men between the green markers.',
+          'Raise your hands atop Mount Safa facing the Kaaba for Takbeer and Dua (3x), then perform 7 laps between Safa and Marwah in Ihram—concluding atop Mount Marwah with Dua—with brisk jogging for men between the green markers.',
         recommendedLighting: 'day',
         idtiba: false,
         wearingRegularClothes: false,
         hairShort: false,
-        durationSec: 156,
+        durationSec: 162,
         duas: [MASHAR_SUPPLICATIONS.haram[2]],
       },
       {
@@ -443,17 +443,17 @@ export function getHajjTourSteps(
         ritualKind: 'haram_tahallul_umrah',
         titleAr: 'الحلق أو التقصير والتحلل الكامل في منطقة الحلاقة',
         titleEn: 'Barber Salon Halq/Taqsir & Full Tahallul',
-        subtitleAr: 'نهاية العمرة — التحلل الكامل واللباس المعتاد',
-        subtitleEn: 'Umrah Complete — Normal Modest Attire',
+        subtitleAr: 'منطقة الحلاقة — الدخول بالإحرام والتحلل داخل الصالون',
+        subtitleEn: 'Barber Plaza — Enter in Ihram & Complete Tahallul Inside',
         instructionAr:
-          'بعد ختام السعي على المروة، ينتقل الحاج إلى منطقة الحلاقة في الساحة الخارجية بملابس الإحرام؛ وعند خروجه بعد الحلق أو التقصير يتحلل تحللاً كاملاً مرتدياً الثوب والغترة والحذاء (وتقصر المرأة قدر أنملة في ستر) حتى صباح يوم التروية.',
+          'عقب الدعاء على جبل المروة في الشوط السابع، ينتقل الحاج بملابس الإحرام إلى منطقة الحلاقة ويدخل الصالون للحلق أو التقصير؛ وعند إتمامه يتحول مظهره إلى حليق الرأس بالثوب الأبيض العادي ويخرج متحللاً (وتقصر المرأة قدر أنملة في ستر) حتى صباح يوم التروية.',
         instructionEn:
-          'After completing Sa‘i at Mount Marwah, proceed to the exterior Barber Plaza in Ihram and exit after Halq/Taqsir in full regular attire (Thobe, Ghutra & shoes; women trim a fingertip length modestly) until 8 Dhul-Hijjah.',
+          'After completing Dua on Mount Marwah, enter the exterior Barber Salon in Ihram for Halq or Taqsir; once complete inside, change into regular white Thobe (women trim a fingertip length modestly) and exit in full Tahallul until 8 Dhul-Hijjah.',
         recommendedLighting: 'sunset',
         idtiba: false,
-        wearingRegularClothes: true,
-        hairShort: true,
-        durationSec: 32,
+        wearingRegularClothes: false,
+        hairShort: false,
+        durationSec: 24,
         duas: [MASHAR_SUPPLICATIONS.haram[2]],
       }
     );
@@ -588,14 +588,14 @@ export function getHajjTourSteps(
           subtitleAr: 'المسعى — لا تحلل بعده',
           subtitleEn: 'Al-Mas‘a — Stay in Ihram',
           instructionAr:
-            'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة للدعاء ثلاث مرات، ثم يؤدي سعي الحج الواحد بين الصفا والمروة (7 أشواط) ويبقى محرماً حتى يوم التروية.',
+            'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة للدعاء ثلاث مرات، ثم يؤدي سعي الحج (7 أشواط) ويختم بالدعاء على جبل المروة بملابس الإحرام دون تحلل حتى يوم التروية.',
           instructionEn:
-            'Raise your hands atop Mount Safa facing the Kaaba for Dua (3x), then perform the single obligatory Sa‘i of Hajj (7 laps) while remaining in Ihram.',
+            'Raise your hands atop Mount Safa facing the Kaaba for Dua (3x), then perform the single obligatory Sa‘i of Hajj (7 laps) ending atop Mount Marwah while remaining in Ihram.',
           recommendedLighting: 'day',
           idtiba: false,
           wearingRegularClothes: false,
           hairShort: false,
-          durationSec: 156,
+          durationSec: 162,
           duas: [MASHAR_SUPPLICATIONS.haram[2]],
         }
       );
@@ -901,9 +901,9 @@ export function getHajjTourSteps(
             ? 'Second Obligatory Sa‘i for Tamattu‘'
             : 'Hajj Sa‘i following Tawaf al-Ifadah',
         instructionAr:
-          'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة للدعاء ثلاث مرات، ثم يسعى 7 أشواط بين الصفا والمروة لإتمام سعي الحج والتحلل الأكبر بالكامل.',
+          'يرفع الحاج يديه على جبل الصفا مستقبلاً الكعبة للدعاء ثلاث مرات، ثم يسعى 7 أشواط بين الصفا والمروة بالملابس العادية المحتشمة لإتمام سعي الحج والتحلل الأكبر بالكامل.',
         instructionEn:
-          'Raise your hands atop Mount Safa facing the Kaaba for Dua (3x), then complete 7 laps between Safa and Marwah for Hajj Sa‘i and Major Tahallul.',
+          'Raise your hands atop Mount Safa facing the Kaaba for Dua (3x), then complete 7 laps between Safa and Marwah in modest regular attire for Hajj Sa‘i and Major Tahallul.',
         recommendedLighting: 'day',
         idtiba: false,
         wearingRegularClothes: true,

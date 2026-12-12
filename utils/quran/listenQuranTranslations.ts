@@ -429,6 +429,10 @@ export const LISTEN_QURAN_STRINGS: Record<string, { ar: string; en: string }> = 
     ar: 'تشغيل متواصل (الانتقال للسورة التالية)',
     en: 'Continuous play (auto-next Surah)'
   },
+  ayahCardToggle: {
+    ar: 'بطاقة النص القرآني',
+    en: 'Qur\'an Text Card'
+  },
   downloadMushaf: {
     ar: 'تحميل المصحف',
     en: 'Download Qur\'an'

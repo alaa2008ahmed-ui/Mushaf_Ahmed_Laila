@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {
-  HARAM_DIMENSIONS,
+  buildGateInteriorWaypoints,
   HaramGateInfo,
 } from '../masjidHaram3DData';
 import { createBarberShopSignTexture } from '../masjidHaram3DTextures';
 import { createHeroCharacterRig, HeroCharacterRig } from '../../shared/characters/haramCharacters3D';
-import { BARBER_CENTER_X, BARBER_CENTER_Z, getMasaGroundHeightAt } from './typesAndPaths';
+import { BARBER_CENTER_X, BARBER_CENTER_Z } from './typesAndPaths';
 import type { HaramSceneContext } from './materialsAndContext';
 import { buildMakkahLandmarksGroup, disposeObjectGroup } from './makkahLandmarksBuilder';
 
@@ -93,41 +93,14 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
       }
       currentCurve = new THREE.CatmullRomCurve3(_curvePoints, false, 'catmullrom', 0.22);
     } else if (gate) {
-      const outsideX = gate.exteriorCamera[0] * 0.35 + gate.position[0] * 0.65;
-      const outsideZ = gate.exteriorCamera[2] * 0.35 + gate.position[2] * 0.65;
-      const outsidePt = new THREE.Vector3(outsideX, getHaramGroundHeightAt(outsideX, outsideZ), outsideZ);
-      const gatePt = new THREE.Vector3(
-        gate.position[0],
-        getHaramGroundHeightAt(gate.position[0], gate.position[2]),
-        gate.position[2]
-      );
-      const insidePt = new THREE.Vector3(
-        gate.interiorWalkPoint[0],
-        getHaramGroundHeightAt(gate.interiorWalkPoint[0], gate.interiorWalkPoint[2]),
-        gate.interiorWalkPoint[2]
-      );
-
-      _curvePoints.push(outsidePt, gatePt, insidePt);
-
-      if (gate.leadsTo === 'masa') {
-        const targetZ = gate.position[2] >= 0 ? HARAM_DIMENSIONS.safaZ - 8 : HARAM_DIMENSIONS.marwahZ + 8;
-        const targetY = getMasaGroundHeightAt(HARAM_DIMENSIONS.masaX, targetZ);
-        _curvePoints.push(new THREE.Vector3(HARAM_DIMENSIONS.masaX, targetY, targetZ));
-      } else if (gate.leadsTo === 'expansion') {
-        _curvePoints.push(new THREE.Vector3(0, getHaramGroundHeightAt(0, -68), -68));
-        _curvePoints.push(new THREE.Vector3(0, getHaramGroundHeightAt(0, -45), -45));
-        _curvePoints.push(new THREE.Vector3(0, getHaramGroundHeightAt(0, -18), -18));
-      } else {
-        const dirToKaaba = insidePt.clone().setY(0).normalize().multiplyScalar(15);
+      const gateWaypoints = buildGateInteriorWaypoints(gate);
+      for (let i = 0; i < gateWaypoints.length; i++) {
+        const wp = gateWaypoints[i];
         _curvePoints.push(
-          new THREE.Vector3(
-            dirToKaaba.x,
-            getHaramGroundHeightAt(dirToKaaba.x, dirToKaaba.z),
-            dirToKaaba.z
-          )
+          new THREE.Vector3(wp[0], getHaramGroundHeightAt(wp[0], wp[2]), wp[2])
         );
       }
-      currentCurve = new THREE.CatmullRomCurve3(_curvePoints);
+      currentCurve = new THREE.CatmullRomCurve3(_curvePoints, false, 'catmullrom', 0.22);
     }
 
     ctx.nav.currentCurve = currentCurve;
@@ -239,7 +212,8 @@ export function buildNavigationAndLandmarks(ctx: HaramSceneContext): void {
       transparent: true,
       opacity: 0.95,
     });
-    landmarkGateGeo = new THREE.TubeGeometry(landmarkGateCurve, 110, 0.12, 8, false);
+    const tubeSegs = Math.max(120, Math.min(260, Math.round(landmarkGateCurve.getLength() * 0.85)));
+    landmarkGateGeo = new THREE.TubeGeometry(landmarkGateCurve, tubeSegs, 0.12, 8, false);
     const tube = new THREE.Mesh(landmarkGateGeo, landmarkGateMat);
     landmarkGatePathGroup.add(tube);
 

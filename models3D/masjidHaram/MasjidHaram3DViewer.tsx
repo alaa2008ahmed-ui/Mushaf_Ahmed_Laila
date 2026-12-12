@@ -127,10 +127,6 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     [setters]
   );
 
-  const handleToggleCongregationalPrayer = useCallback(() => {
-    setters.setCongregationalPrayer((v) => !v);
-  }, [setters]);
-
   const handleCycleLighting = useCallback(() => {
     setters.setLighting((p) =>
       p === 'day' ? 'sunset' : p === 'sunset' ? 'night' : 'day'
@@ -187,7 +183,15 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     actions.handleSelectLandmark(HARAM_LANDMARKS[0]);
   }, [actions, setters]);
 
+  const isLiveCongregationTime = Boolean(
+    !tourOnly &&
+      state.makkahLivePrayerSnap?.active &&
+      (state.makkahLivePrayerSnap?.autoLiveEnabled ||
+        state.makkahLivePrayerSnap?.isPreview)
+  );
+
   const handleToggleGateRoutePlayPause = useCallback(() => {
+    if (isLiveCongregationTime) return;
     if (refs.gateRouteFinishedRef.current) {
       if (refs.selectedGateRef.current && refs.gateRouteOriginRef.current) {
         actions.handleStartGateRouteFromLandmark(
@@ -209,13 +213,23 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
     }
     refs.gateRoutePlayingRef.current = next;
     setters.setGateRoutePlaying(next);
-  }, [actions, refs, setters]);
+  }, [actions, isLiveCongregationTime, refs, setters]);
 
   return (
     <div
       className="relative w-full h-full overflow-hidden select-none bg-[#0b1220]"
       dir={isRTL ? 'rtl' : 'ltr'}
-      onClick={(e) => e.stopPropagation()}
+      onPointerDownCapture={() => {
+        if (state.makkahLivePrayerSnap?.autoplayBlocked && !state.makkahLivePrayerSnap?.audioMuted) {
+          actions.handleUnlockMakkahAudio();
+        }
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (state.makkahLivePrayerSnap?.autoplayBlocked && !state.makkahLivePrayerSnap?.audioMuted) {
+          actions.handleUnlockMakkahAudio();
+        }
+      }}
     >
       <div
         ref={refs.mountRef}
@@ -295,7 +309,8 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             !state.insideKaaba &&
             state.dockTab !== 'tour' &&
             state.dockTab !== 'gates' &&
-            !state.gateRouteOrigin && (
+            !state.gateRouteOrigin &&
+            !isLiveCongregationTime && (
               <SelectedLandmarkBanner
                 isEn={isEn}
                 surfaceHudBg={surfaceHudBg}
@@ -312,18 +327,21 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
             !tourOnly &&
             state.dockTab !== 'tour' && (
               <MakkahLivePrayerOverlay
-              isEn={isEn}
-              surfaceHudBg={surfaceHudBg}
-              snapshot={state.makkahLivePrayerSnap}
-              hasTopLandmarkBanner={Boolean(
-                state.dockTab !== 'gates' &&
-                  !state.gateRouteOrigin &&
-                  (state.selectedGate ||
-                    (state.selectedLandmark &&
-                      state.selectedLandmark.id !== 'exterior-overview'))
-              )}
-              dockExpanded={state.dockExpanded}
-            />
+                isEn={isEn}
+                surfaceHudBg={surfaceHudBg}
+                snapshot={state.makkahLivePrayerSnap}
+                hasTopLandmarkBanner={Boolean(
+                  !isLiveCongregationTime &&
+                    state.dockTab !== 'gates' &&
+                    !state.gateRouteOrigin &&
+                    (state.selectedGate ||
+                      (state.selectedLandmark &&
+                        state.selectedLandmark.id !== 'exterior-overview'))
+                )}
+                dockExpanded={state.dockExpanded}
+                onToggleMute={actions.handleToggleMakkahAudioMute}
+                onUnlockAudio={actions.handleUnlockMakkahAudio}
+              />
           )}
 
           {!state.insideKaaba && state.mode === 'walk' && (
@@ -359,7 +377,6 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                 lighting={state.lighting}
                 qualityPreset={state.qualityPreset}
                 qualityMenuOpen={state.qualityMenuOpen}
-                congregationalPrayer={state.congregationalPrayer}
                 qualityMenuRef={refs.qualityMenuRef}
                 progressBarFillRef={refs.progressBarFillRef}
                 onClose={onClose}
@@ -371,7 +388,6 @@ export const MasjidHaram3DViewer: React.FC<MasjidHaram3DViewerProps> = ({
                 onCycleSpeed={handleCycleSpeed}
                 onToggleQualityMenu={handleToggleQualityMenu}
                 onSelectQualityPreset={handleSelectQualityFromTour}
-                onToggleCongregationalPrayer={handleToggleCongregationalPrayer}
                 onCycleLighting={handleCycleLighting}
                 onRefocusCamera={handleRefocusTourCamera}
               />

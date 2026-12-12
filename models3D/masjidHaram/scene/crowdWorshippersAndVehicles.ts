@@ -86,6 +86,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     cTrouserPelvisGeo,
     cTrouserTubeGeo,
     cSashGeo,
+    cCoveredRidaGeo,
     cAbayaGeo,
     cAbayaLowerGeo,
     cHijabGeo,
@@ -478,6 +479,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   const seatLightBeardInst = new THREE.InstancedMesh(cLightBeardGeo, crowdHairBaseMat, totalSeated);
   const seatMustacheInst = new THREE.InstancedMesh(cMustacheGeo, crowdHairBaseMat, totalSeated);
   const seatTorsoInst = new THREE.InstancedMesh(cTorsoGeo, crowdClothBaseMat, totalSeated);
+  const seatCoveredRidaInst = new THREE.InstancedMesh(cCoveredRidaGeo, crowdIhramBaseMat, totalSeated);
   const seatShirtTorsoInst = new THREE.InstancedMesh(cShirtTorsoGeo, crowdClothBaseMat, totalSeated);
   const seatBatikTorsoInst = new THREE.InstancedMesh(cShirtTorsoGeo, seatBatikMat, totalSeated);
   const seatSuitJacketInst = new THREE.InstancedMesh(cSuitJacketGeo, crowdClothBaseMat, totalSeated);
@@ -522,6 +524,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatLightBeardInst,
     seatMustacheInst,
     seatTorsoInst,
+    seatCoveredRidaInst,
     seatShirtTorsoInst,
     seatBatikTorsoInst,
     seatSuitJacketInst,
@@ -558,6 +561,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   ];
   const seatHeadLowInst = new THREE.InstancedMesh(cHeadGeoLow, crowdSkinBaseMat, totalSeated);
   const seatTorsoLowInst = new THREE.InstancedMesh(cTorsoGeoLow, crowdClothBaseMat, totalSeated);
+  const seatCoveredRidaLowInst = new THREE.InstancedMesh(cCoveredRidaGeo, crowdIhramBaseMat, totalSeated);
   const seatIzarLowInst = new THREE.InstancedMesh(cIzarGeoLow, crowdIhramBaseMat, totalSeated);
   const seatThobeLowInst = new THREE.InstancedMesh(cThobeGeoLow, crowdClothBaseMat, totalSeated);
   const seatThobeLowerLowInst = new THREE.InstancedMesh(cThobeLowerGeoLow, crowdClothBaseMat, totalSeated);
@@ -577,6 +581,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
   const seatedLowInstList = [
     seatHeadLowInst,
     seatTorsoLowInst,
+    seatCoveredRidaLowInst,
     seatIzarLowInst,
     seatThobeLowInst,
     seatThobeLowerLowInst,
@@ -678,13 +683,16 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     const torsoHex = s.isFemale
       ? s.garmentHex
       : s.isIhram
-        ? 0xfdfcf9
+        ? s.skinHex
         : s.maleOutfit === 'formal_suit'
           ? 0xf8fafc
           : s.shirtOrJacketHex;
     _tmpColor.setHex(torsoHex);
     seatTorsoInst.setColorAt(i, _tmpColor);
     seatTorsoLowInst.setColorAt(i, _tmpColor);
+    _tmpColor.setHex(0xfdfcf9);
+    seatCoveredRidaInst.setColorAt(i, _tmpColor);
+    seatCoveredRidaLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.shirtOrJacketHex);
     seatShirtTorsoInst.setColorAt(i, _tmpColor);
@@ -772,7 +780,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
         upperArmColor: s.isFemale
           ? s.garmentHex
           : s.isIhram
-            ? 0xfdfcf9
+            ? s.skinHex
             : s.shortSleeves
               ? s.skinHex
               : s.shirtOrJacketHex,
@@ -812,6 +820,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatHandLInst,
     seatHandRInst,
     seatTorsoInst,
+    seatCoveredRidaInst,
     seatShirtTorsoInst,
     seatBatikTorsoInst,
     seatSuitJacketInst,
@@ -851,6 +860,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatLightBeardInst,
     seatMustacheInst,
     seatTorsoInst,
+    seatCoveredRidaInst,
     seatShirtTorsoInst,
     seatBatikTorsoInst,
     seatSuitJacketInst,
@@ -887,6 +897,7 @@ export function buildCrowdWorshippersAndVehicles(ctx: HaramSceneContext): void {
     seatedInstList,
     seatHeadLowInst,
     seatTorsoLowInst,
+    seatCoveredRidaLowInst,
     seatIzarLowInst,
     seatThobeLowInst,
     seatThobeLowerLowInst,

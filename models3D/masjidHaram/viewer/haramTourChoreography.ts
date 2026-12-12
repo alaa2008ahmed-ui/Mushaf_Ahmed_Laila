@@ -99,6 +99,13 @@ export const createHaramTourFrameUpdater = (
       refs.fadeOverlayRef.current.style.opacity = '0';
       refs.fadeOverlayRef.current.style.display = 'none';
     }
+    if (clearFadeOverlay) {
+      refs.tourFadeRef.current.phase = 'none';
+      refs.tourFadeRef.current.opacity = 0;
+      refs.tourFadeRef.current.holdElapsed = 0;
+      refs.tourFadeRef.current.targetIdx = -1;
+      refs.tourFadeRef.current.pendingCommit = false;
+    }
     refs.tourBannerActiveRef.current = false;
     refs.tourBannerKeyRef.current = '';
     refs.tourFollowTrackRef.current.active = false;
@@ -154,8 +161,36 @@ export const createHaramTourFrameUpdater = (
       return { heroTakbirThisFrame: false, activeLapTimeFrac: 0 };
     }
 
+    const TOUR_BLACK_FADE_OUT_SEC = 0.45;
+    const TOUR_BLACK_FADE_HOLD_SEC = 0.10;
+    const TOUR_BLACK_FADE_IN_SEC = 0.45;
+
+    const tf = refs.tourFadeRef.current;
+    let justCommittedTourFade = false;
+    if (tf.phase === 'fade-out') {
+      tf.opacity = Math.min(1, tf.opacity + delta / TOUR_BLACK_FADE_OUT_SEC);
+      if (tf.opacity >= 1) {
+        if (tf.pendingCommit) {
+          tf.pendingCommit = false;
+          refs.commitTourStopSwapRef.current(tf.targetIdx, tf.autoPlay);
+          justCommittedTourFade = true;
+        }
+        tf.phase = 'hold';
+        tf.holdElapsed = 0;
+        tf.opacity = 1;
+      }
+    } else if (tf.phase === 'hold') {
+      tf.opacity = 1;
+      tf.holdElapsed += delta;
+      if (tf.holdElapsed >= TOUR_BLACK_FADE_HOLD_SEC) {
+        tf.phase = 'fade-in';
+        tf.holdElapsed = 0;
+        justCommittedTourFade = true;
+      }
+    }
+
     let activeStop = UMRAH_3D_TOUR_STOPS[refs.activeTourIdxRef.current] || UMRAH_3D_TOUR_STOPS[0];
-    if (refs.tourPlayingRef.current) {
+    if (refs.tourPlayingRef.current && tf.phase !== 'fade-out' && tf.phase !== 'hold' && !justCommittedTourFade) {
       const isFemaleActive =
         refs.heroCharacterRef.current === 'woman' || refs.heroCharacterRef.current === 'child_f';
       let ritualSpeedFactor = 1;
@@ -220,23 +255,12 @@ export const createHaramTourFrameUpdater = (
           setters.setDockExpanded(true);
         } else {
           const nextIdx = refs.activeTourIdxRef.current + 1;
-          refs.activeTourIdxRef.current = nextIdx;
-          refs.tourProgressRef.current = 0;
-          refs.tourCamDetachedRef.current = false;
-          refs.tourFollowCamRef.current = true;
-          setters.setActiveTourIdx(nextIdx);
-          const nextStop = UMRAH_3D_TOUR_STOPS[nextIdx];
-          setters.setSelectedGate(null);
-          if (nextStop.landmarkId && nextStop.ritualMode !== 'marwah-tahallul') {
-            const lm = HARAM_LANDMARKS.find((item) => item.id === nextStop.landmarkId) || null;
-            setters.setSelectedLandmark(lm);
-          } else {
-            setters.setSelectedLandmark(null);
-            if (nextStop.ritualMode === 'marwah-tahallul') {
-              refs.lastPinsKeyRef.current = '';
-              setters.setPins([]);
-            }
-          }
+          refs.tourProgressRef.current = 1;
+          tf.phase = 'fade-out';
+          tf.holdElapsed = 0;
+          tf.targetIdx = nextIdx;
+          tf.autoPlay = undefined;
+          tf.pendingCommit = true;
         }
       }
     }
@@ -893,6 +917,10 @@ export const createHaramTourFrameUpdater = (
           heroMaleOutfit = 'thobe';
           heroMaleHeadgear = 'none';
           heroFootwear = 'dress_shoe';
+        } else {
+          heroMaleOutfit = 'ihram';
+          heroMaleHeadgear = 'none';
+          heroFootwear = 'sandal';
         }
 
         if (isOverheadTour) {
@@ -985,7 +1013,7 @@ export const createHaramTourFrameUpdater = (
       activeStop.ritualMode === 'zamzam' ||
       activeStop.ritualMode === 'safa-dua' ||
       activeStop.ritualMode === 'sai-7' ||
-      (activeStop.ritualMode === 'marwah-tahallul' && p < 0.365);
+      (activeStop.ritualMode === 'marwah-tahallul' && p < 0.28);
     tourHeroState.barefoot = isStrictBarefootRitual ? true : heroBarefoot;
     tourHeroState.maleOutfit = heroMaleOutfit;
     tourHeroState.maleHeadgear = heroMaleHeadgear;
@@ -1059,6 +1087,7 @@ export const createHaramTourFrameUpdater = (
       const followKey = `${activeStop.ritualMode}-${isBarberCut ? (isFemaleKey ? 'barber-f' : 'barber-m') : 'std'}-${isOverheadTour ? 'ov' : 'cu'}`;
       const occMinDist = isBarberCut ? 3.4 : 5.8;
       if (
+        justCommittedTourFade ||
         !hasLockedHeroPivot ||
         heroJumpDist > 12.0 ||
         (track.active && track.key !== followKey && (isBarberCut || wasBarberCut))
@@ -1069,7 +1098,7 @@ export const createHaramTourFrameUpdater = (
             _tourCamPos,
             _tourCamPos,
             occMinDist,
-            camera.position
+            justCommittedTourFade ? undefined : camera.position
           );
         }
         camera.position.copy(_tourCamPos);
@@ -1174,6 +1203,21 @@ export const createHaramTourFrameUpdater = (
     }
     lockedHeroPivot.copy(_activeLookTarget);
     hasLockedHeroPivot = true;
+
+    if (
+      !Number.isFinite(camera.position.x) ||
+      !Number.isFinite(camera.position.y) ||
+      !Number.isFinite(camera.position.z)
+    ) {
+      camera.position.copy(_tourCamPos);
+    }
+    if (
+      !Number.isFinite(controls.target.x) ||
+      !Number.isFinite(controls.target.y) ||
+      !Number.isFinite(controls.target.z)
+    ) {
+      controls.target.copy(_activeLookTarget);
+    }
 
     let nextBanner: TourRitualBanner | null = null;
     if (activeStop.ritualMode === 'arrival') {
@@ -1375,26 +1419,34 @@ export const createHaramTourFrameUpdater = (
       }
     }
 
+    if (tf.phase === 'fade-in' && !justCommittedTourFade) {
+      tf.opacity = Math.max(0, tf.opacity - delta / TOUR_BLACK_FADE_IN_SEC);
+      if (tf.opacity <= 0) {
+        tf.phase = 'none';
+        tf.holdElapsed = 0;
+        tf.targetIdx = -1;
+        tf.autoPlay = undefined;
+      }
+    }
+
     if (refs.fadeOverlayRef.current) {
       let fadeOpacity = 0;
-      if (activeStop.ritualMode === 'arrival' && p >= 0.89) {
-        fadeOpacity = THREE.MathUtils.smoothstep(p, 0.89, 1.0);
-      } else if (activeStop.ritualMode === 'gate-entry' && p <= 0.14) {
-        fadeOpacity = 1 - THREE.MathUtils.smoothstep(p, 0.0, 0.14);
-      } else if (activeStop.ritualMode === 'zamzam' && p >= 0.89) {
-        fadeOpacity = THREE.MathUtils.smoothstep(p, 0.89, 1.0);
-      } else if (activeStop.ritualMode === 'safa-dua' && p <= 0.14) {
-        fadeOpacity = 1 - THREE.MathUtils.smoothstep(p, 0.0, 0.14);
-      } else if (activeStop.ritualMode === 'marwah-tahallul' && p >= 0.22 && p <= 0.34) {
+      if (
+        refs.tourPlayingRef.current &&
+        activeStop.ritualMode === 'marwah-tahallul' &&
+        p >= 0.265 &&
+        p <= 0.295
+      ) {
         fadeOpacity =
-          p < 0.27
-            ? THREE.MathUtils.smoothstep(p, 0.22, 0.27)
-            : p <= 0.29
+          p < 0.278
+            ? THREE.MathUtils.smoothstep(p, 0.265, 0.278)
+            : p <= 0.282
               ? 1
-              : 1 - THREE.MathUtils.smoothstep(p, 0.29, 0.34);
+              : 1 - THREE.MathUtils.smoothstep(p, 0.282, 0.295);
       }
-      refs.fadeOverlayRef.current.style.opacity = fadeOpacity.toFixed(3);
-      refs.fadeOverlayRef.current.style.display = fadeOpacity > 0.005 ? 'block' : 'none';
+      const combinedFade = Math.max(fadeOpacity, tf.opacity);
+      refs.fadeOverlayRef.current.style.opacity = combinedFade.toFixed(3);
+      refs.fadeOverlayRef.current.style.display = combinedFade > 0.005 ? 'block' : 'none';
     }
 
     const isFemaleCardEnd =

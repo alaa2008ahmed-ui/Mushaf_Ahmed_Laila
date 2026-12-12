@@ -2,7 +2,7 @@ import React from 'react';
 import { ChevronLeft, ChevronRight, Minus, Plus, Volume2 } from 'lucide-react';
 import { toArabic } from '../constants';
 import { renderTajweedTextHtml } from '../MushafPage';
-import { QuranPageDesignPalette } from '../../../utils/share/shareCardDesignsQuran';
+import { QuranPageDesignPalette, isQuranPageShareDesignId } from '../../../utils/share/shareCardDesignsQuran';
 import {
     FrameOverlay,
     IslamicFlourish,
@@ -15,6 +15,7 @@ import {
     SharePageChunk,
     ShareStudioPalette,
     TEXT_COLORS,
+    computeShareArtboardLayout,
     getChunkTypography,
     getShortFontLabel,
 } from './shareStudioConstants';
@@ -125,8 +126,90 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
     getExplanationText,
 }) => {
     const fontListRef = React.useRef<HTMLDivElement>(null);
+    const outerBoxRef = React.useRef<HTMLDivElement>(null);
+    const middleBoxRef = React.useRef<HTMLDivElement>(null);
     const [fontListHeight, setFontListHeight] = React.useState<number | null>(null);
+    const [autoFitScale, setAutoFitScale] = React.useState(1);
+    const [hideDecorations, setHideDecorations] = React.useState(false);
     const maxRailListH = Math.max(120, sideColumnH - 52);
+
+    const ayahSignature = currentPageChunk
+        ? `${currentPageChunk.pageNumber}:${currentPageChunk.ayahs.map((a) => `${a.s}-${a.a}`).join(',')}`
+        : '';
+
+    React.useLayoutEffect(() => {
+        setAutoFitScale(1);
+        setHideDecorations(false);
+    }, [ayahSignature, userRatio, selectedFont, selectedBg.id, selectedFrame.id, showBismillah, customText, shareType, artboardW, artboardH, isMushafLikeMode]);
+
+    React.useLayoutEffect(() => {
+        if (!currentPageChunk) return;
+        let cancelled = false;
+
+        const checkAndFit = () => {
+            if (cancelled) return;
+            const middle = middleBoxRef.current;
+            const outer = outerBoxRef.current;
+            if (!middle || !outer) return;
+
+            const middleOverflowY = middle.scrollHeight > middle.clientHeight + 1;
+            const outerOverflowY = outer.scrollHeight > outer.clientHeight + 1;
+            const middleOverflowX = middle.scrollWidth > middle.clientWidth + 1;
+
+            if (!middleOverflowY && !outerOverflowY && !middleOverflowX) return;
+
+            const canHideDecorations =
+                !hideDecorations &&
+                !(selectedBg.designId && isQuranPageShareDesignId(selectedBg.designId)) &&
+                !selectedBg.isPhoto &&
+                currentPageChunk.totalChars < 280;
+
+            if (canHideDecorations) {
+                setHideDecorations(true);
+                return;
+            }
+
+            if (autoFitScale <= 0.28) return;
+
+            const targetH = middleOverflowY
+                ? middle.clientHeight
+                : Math.max(1, outer.clientHeight - (outer.scrollHeight - middle.clientHeight));
+            const actualH = middle.scrollHeight;
+            const targetW = middle.clientWidth;
+            const actualW = middle.scrollWidth;
+
+            const ratioH = middleOverflowY || outerOverflowY
+                ? Math.sqrt(Math.max(0.1, targetH) / Math.max(1, actualH))
+                : 1;
+            const ratioW = middleOverflowX
+                ? Math.max(0.1, targetW) / Math.max(1, actualW)
+                : 1;
+
+            const step = Math.min(0.92, ratioH, ratioW);
+            const nextScale = Math.max(0.28, Math.round(autoFitScale * step * 1000) / 1000);
+            if (nextScale < autoFitScale) {
+                setAutoFitScale(nextScale);
+            }
+        };
+
+        checkAndFit();
+
+        let active = true;
+        if (typeof document !== 'undefined' && document.fonts?.ready) {
+            document.fonts.ready.then(() => {
+                if (active && !cancelled) {
+                    requestAnimationFrame(() => {
+                        if (active && !cancelled) checkAndFit();
+                    });
+                }
+            });
+        }
+
+        return () => {
+            active = false;
+            cancelled = true;
+        };
+    }, [ayahSignature, userRatio, selectedFont, selectedBg.id, selectedFrame.id, showBismillah, customText, shareType, artboardW, artboardH, autoFitScale, hideDecorations, Boolean(currentPageChunk)]);
 
     React.useLayoutEffect(() => {
         if (!showSideTypographyRails) return;
@@ -163,10 +246,27 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
         tactileActiveShadow,
     } = palette;
 
-    const currentChunkTypo = getChunkTypography(currentPageChunk.totalChars, userRatio);
-    const previewAyahSize = Math.max(7, Math.round((currentChunkTypo.ayahFontSize / 3) * 10) / 10);
-    const previewBismillahSize = Math.max(8, Math.round((currentChunkTypo.bismillahSize / 3) * 10) / 10);
-    const previewExplanationSize = Math.max(7, Math.round((currentChunkTypo.explanationFontSize / 3) * 10) / 10);
+    const frameInsets = selectedBg.frameInsets;
+    const artboardLayout = computeShareArtboardLayout(selectedBg, selectedFrame, artboardW, artboardH);
+    const frameSpaceScale = artboardLayout.frameSpaceScale;
+    const photoFooterScale = artboardLayout.footerScale;
+
+    const currentChunkTypo = getChunkTypography(currentPageChunk.totalChars, userRatio * frameSpaceScale);
+    const previewAyahSize = Math.max(5.5, Math.round((currentChunkTypo.ayahFontSize / 3) * autoFitScale * 10) / 10);
+    const previewBismillahSize = Math.max(6, Math.round(((currentChunkTypo.bismillahSize * frameSpaceScale) / 3) * autoFitScale * 10) / 10);
+    const previewExplanationSize = Math.max(5.5, Math.round((currentChunkTypo.explanationFontSize / 3) * autoFitScale * 10) / 10);
+    const effectiveLineHeight = autoFitScale < 0.78
+        ? Math.max(1.38, Math.round(currentChunkTypo.lineHeight * (0.85 + 0.15 * autoFitScale) * 100) / 100)
+        : currentChunkTypo.lineHeight;
+    const isLightSurface = selectedBg.id === 'bg_white' || Boolean(selectedBg.isLight);
+    const primaryTextShadow = isLightSurface
+        ? (selectedBg.isPhoto ? '0 1px 4px rgba(255,255,255,0.65)' : 'none')
+        : selectedBg.isPhoto
+        ? '0 1.5px 6px rgba(0,0,0,0.68), 0 0.5px 1.5px rgba(0,0,0,0.55)'
+        : '0 2px 5px rgba(0,0,0,0.55)';
+    const secondaryTextShadow = isLightSurface
+        ? (selectedBg.isPhoto ? '0 1px 3px rgba(255,255,255,0.55)' : 'none')
+        : '0 1px 3px rgba(0,0,0,0.5)';
     const previewIsShort = currentPageChunk.totalChars < 280;
     const previewExplanation = currentPageChunk.ayahs
         .map((ay) => getExplanationText(ay.s, ay.a))
@@ -177,9 +277,8 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
     const isPreviewFatihaStart = firstPreviewAyah?.s === 1 && firstPreviewAyah?.a === 1;
     const showPreviewTopBismillah =
         showBismillah &&
-        isMushafLikeMode &&
         !(firstPreviewAyah?.s === 9 && firstPreviewAyah?.a === 1) &&
-        !(quranPagePalette && isPreviewFatihaStart);
+        !(firstPreviewAyah?.s === 1 && firstPreviewAyah?.a === 1);
     const showPreviewTopSurahLabel =
         shareType === 'page' &&
         hasMultiplePreviewSurahs &&
@@ -397,22 +496,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                             flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            padding:
-                                quranPagePalette
-                                    ? selectedFrame.id !== 'none'
-                                        ? '32px 30px 30px 30px'
-                                        : '25px 25px 24px 25px'
-                                    : (selectedBg.isScenic || selectedBg.isBreathtaking)
-                                    ? selectedFrame.id !== 'none'
-                                        ? '44px 36px 42px 36px'
-                                        : '34px 26px 26px 26px'
-                                    : selectedBg.type === 'share_design'
-                                    ? selectedFrame.id !== 'none'
-                                        ? '55px 43px 54px 43px'
-                                        : '51px 39px 50px 39px'
-                                    : selectedFrame.id !== 'none'
-                                    ? '31px 37px 39px 37px'
-                                    : '23px 21px 19px 21px',
+                            padding: artboardLayout.paddingCss,
                             textAlign: 'center',
                             backgroundColor: selectedBg.type === 'solid' ? selectedBg.value : undefined,
                             backgroundImage: selectedBg.type !== 'solid' ? selectedBg.value : undefined,
@@ -423,19 +507,47 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                         }}
                     >
                         {selectedBg.type === 'share_design' && shareDesignAssets?.previewBackdropUrl ? (
-                            <img
-                                src={shareDesignAssets.previewBackdropUrl}
-                                alt=""
-                                style={{
-                                    position: 'absolute',
-                                    inset: 0,
-                                    width: '100%',
-                                    height: '100%',
-                                    objectFit: 'fill',
-                                    pointerEvents: 'none',
-                                    zIndex: 0,
-                                }}
-                            />
+                            <>
+                                {selectedBg.isPhoto && shareDesignAssets.previewThumbBackdropUrl && (
+                                    <div
+                                        style={{
+                                            position: 'absolute',
+                                            inset: 0,
+                                            backgroundImage: `url("${shareDesignAssets.previewThumbBackdropUrl}")`,
+                                            backgroundSize: 'cover',
+                                            backgroundPosition: 'center',
+                                            pointerEvents: 'none',
+                                            zIndex: 0,
+                                        }}
+                                    />
+                                )}
+                                <img
+                                    src={shareDesignAssets.previewBackdropUrl}
+                                    alt=""
+                                    loading="eager"
+                                    decoding="sync"
+                                    style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        width: '100%',
+                                        height: '100%',
+                                        objectFit: selectedBg.isPhoto ? 'cover' : 'fill',
+                                        pointerEvents: 'none',
+                                        zIndex: 0,
+                                    }}
+                                />
+                                {selectedBg.isPhoto && shareDesignAssets.photoScrim && (
+                                    <div
+                                        style={{
+                                            position: 'absolute',
+                                            inset: 0,
+                                            backgroundImage: shareDesignAssets.photoScrim,
+                                            pointerEvents: 'none',
+                                            zIndex: 1,
+                                        }}
+                                    />
+                                )}
+                            </>
                         ) : (
                             selectedBg.id !== 'bg_white' &&
                             !selectedBg.isLight && (
@@ -452,6 +564,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                         <FrameOverlay frame={selectedFrame} scale={4 / 3} />
 
                         <div
+                            ref={outerBoxRef}
                             style={{
                                 position: 'relative',
                                 zIndex: 10,
@@ -461,11 +574,13 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                 justifyContent: 'space-between',
                                 width: '100%',
                                 height: '100%',
+                                minHeight: 0,
+                                overflow: 'hidden',
                                 flex: 1,
                                 boxSizing: 'border-box',
                             }}
                         >
-                            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '3px' }}>
+                            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '3px', flexShrink: 0 }}>
                                 {quranPagePalette && firstPreviewAyah && (
                                     <QuranPageSurahBanner
                                         surahNum={firstPreviewAyah.s}
@@ -482,28 +597,14 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                             fontSize: `${Math.round(previewBismillahSize * 0.92 * 10) / 10}px`,
                                             color: selectedBg.accent,
                                             margin: '0 0 1px 0',
-                                            textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1.5px 3.5px rgba(0,0,0,0.45)',
+                                            textShadow: secondaryTextShadow,
                                             fontWeight: 'bold',
                                         }}
                                     >
                                         سُورَةُ {getSurahName(firstPreviewAyah.s)}
                                     </p>
                                 )}
-                                {showPreviewTopBismillah && (
-                                    <p
-                                        style={{
-                                            fontFamily: 'var(--font-amiri-quran), var(--font-hafs), serif',
-                                            fontSize: `${previewBismillahSize}px`,
-                                            color: bismillahColor || (quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent),
-                                            margin: 0,
-                                            textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 2px 4px rgba(0,0,0,0.5)',
-                                            fontWeight: 'bold',
-                                        }}
-                                    >
-                                        بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                                    </p>
-                                )}
-                                {!quranPagePalette && !selectedBg.isScenic && !selectedBg.isBreathtaking && previewIsShort &&
+                                {!quranPagePalette && !selectedBg.isPhoto && previewIsShort && !hideDecorations &&
                                     (selectedBg.type === 'share_design' && shareDesignAssets?.upperMotifUrl ? (
                                         <img
                                             src={shareDesignAssets.upperMotifUrl}
@@ -522,6 +623,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                             </div>
 
                             <div
+                                ref={middleBoxRef}
                                 style={{
                                     flex: 1,
                                     display: 'flex',
@@ -531,21 +633,33 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                     width: '100%',
                                     padding: selectedFrame.id !== 'none' ? '4px 9px' : '4px 0',
                                     minHeight: 0,
+                                    overflow: 'hidden',
                                     boxSizing: 'border-box',
                                 }}
                             >
+                                {showPreviewTopBismillah && (
+                                    <p
+                                        style={{
+                                            fontFamily: 'var(--font-amiri-quran), var(--font-hafs), serif',
+                                            fontSize: `${previewBismillahSize}px`,
+                                            color: bismillahColor || textColor,
+                                            margin: `0 0 ${Math.max(2, Math.round(6 * autoFitScale * 10) / 10)}px 0`,
+                                            textShadow: primaryTextShadow,
+                                            fontWeight: 'bold',
+                                            textAlign: 'center',
+                                        }}
+                                    >
+                                        بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                                    </p>
+                                )}
                                 <p
                                     className="share-preview-text"
                                     style={{
-                                        lineHeight: currentChunkTypo.lineHeight,
+                                        lineHeight: effectiveLineHeight,
                                         fontFamily: selectedFont,
                                         fontSize: `${previewAyahSize}px`,
                                         color: textColor,
-                                        textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight
-                                            ? 'none'
-                                            : selectedBg.isScenic
-                                            ? '0 1.5px 6px rgba(0,0,0,0.68), 0 0.5px 1.5px rgba(0,0,0,0.55)'
-                                            : '0 2px 5px rgba(0,0,0,0.55)',
+                                        textShadow: primaryTextShadow,
                                         margin: 0,
                                         fontWeight: 'bold',
                                         whiteSpace: 'normal',
@@ -586,7 +700,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                                                     marginBottom: '1px',
                                                                     lineHeight: 1.4,
                                                                     fontWeight: 'bold',
-                                                                    textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1.5px 3.5px rgba(0,0,0,0.45)',
+                                                                    textShadow: secondaryTextShadow,
                                                                 }}
                                                             >
                                                                 سُورَةُ {getSurahName(ay.s)}
@@ -598,11 +712,11 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                                                     display: 'block',
                                                                     fontFamily: 'var(--font-amiri-quran), var(--font-hafs), serif',
                                                                     fontSize: `${Math.round(previewBismillahSize * 0.88 * 10) / 10}px`,
-                                                                    color: bismillahColor || (quranPagePalette ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep) : selectedBg.accent),
+                                                                    color: bismillahColor || textColor,
                                                                     marginBottom: '3px',
                                                                     lineHeight: 1.4,
                                                                     fontWeight: 'bold',
-                                                                    textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1.5px 3.5px rgba(0,0,0,0.45)',
+                                                                    textShadow: secondaryTextShadow,
                                                                 }}
                                                             >
                                                                 بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
@@ -643,10 +757,10 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                             fontSize: `${previewExplanationSize}px`,
                                             color: textColor,
                                             opacity: 0.92,
-                                            marginTop: '9px',
+                                            marginTop: `${Math.max(4, Math.round(9 * autoFitScale * 10) / 10)}px`,
                                             textAlign: 'center',
-                                            lineHeight: '1.6',
-                                            textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1px 3px rgba(0,0,0,0.5)',
+                                            lineHeight: autoFitScale < 0.78 ? '1.42' : '1.6',
+                                            textShadow: secondaryTextShadow,
                                             maxWidth: '94%',
                                         }}
                                     >
@@ -654,7 +768,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                     </p>
                                 )}
 
-                                {!quranPagePalette && !selectedBg.isScenic && !selectedBg.isBreathtaking && previewIsShort &&
+                                {!quranPagePalette && !selectedBg.isPhoto && previewIsShort && !hideDecorations &&
                                     (selectedBg.type === 'share_design' && shareDesignAssets?.lowerMotifUrl ? (
                                         <img
                                             src={shareDesignAssets.lowerMotifUrl}
@@ -697,12 +811,12 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                         quranPagePalette={quranPagePalette}
                                     />
                                 )}
-                                <p
+                                    <p
                                     style={{
                                         fontFamily: selectedFont.includes('hafs-uthmani') || selectedFont.includes('me-quran') ? 'var(--font-amiri), var(--font-cairo), serif' : selectedFont,
                                         color: textColor,
-                                        textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1px 2px rgba(0,0,0,0.5)',
-                                        fontSize: '12.5px',
+                                        textShadow: secondaryTextShadow,
+                                        fontSize: `${Math.round(12.5 * photoFooterScale * 10) / 10}px`,
                                         fontWeight: 'bold',
                                         opacity: 0.96,
                                         textAlign: 'center',
@@ -715,7 +829,7 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                 {!quranPagePalette && (
                                     <div
                                         style={{
-                                            width: '60%',
+                                            width: frameInsets || selectedBg.vectorInsets ? '54%' : '60%',
                                             borderTop: `1px solid ${selectedBg.dividerColor || (selectedBg.isLight ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.35)')}`,
                                         }}
                                     />
@@ -725,8 +839,8 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                         style={{
                                             fontFamily: 'var(--font-lateef), serif',
                                             color: selectedBg.brandColor || selectedBg.accent,
-                                            textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1px 3px rgba(0,0,0,0.85)',
-                                            fontSize: '16.5px',
+                                            textShadow: secondaryTextShadow,
+                                            fontSize: `${Math.round(16.5 * photoFooterScale * 10) / 10}px`,
                                             fontWeight: 700,
                                             lineHeight: 1.25,
                                             textAlign: 'center',
@@ -740,8 +854,8 @@ export const ShareLiveArtboard: React.FC<ShareLiveArtboardProps> = ({
                                             style={{
                                                 fontFamily: selectedFont,
                                                 color: textColor,
-                                                textShadow: selectedBg.id === 'bg_white' || selectedBg.isLight ? 'none' : '0 1px 2px rgba(0,0,0,0.5)',
-                                                fontSize: '16px',
+                                                textShadow: secondaryTextShadow,
+                                                fontSize: `${Math.round(16 * photoFooterScale * 10) / 10}px`,
                                                 fontWeight: 600,
                                                 maxWidth: '82%',
                                                 textAlign: 'center',
@@ -992,7 +1106,7 @@ export const ShareNonImagePreview: React.FC<ShareNonImagePreviewProps> = ({
                 </div>
 
                 <p
-                    className="text-lg sm:text-xl leading-[2] font-bold text-center"
+                    className="text-lg sm:text-xl leading-[2] font-bold text-center whitespace-pre-line"
                     style={{ fontFamily: 'var(--font-amiri-quran), serif', color: textPrimary }}
                 >
                     {combinedText}

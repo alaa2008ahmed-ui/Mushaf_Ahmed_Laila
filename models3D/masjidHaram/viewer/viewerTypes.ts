@@ -62,6 +62,15 @@ export interface KaabaFadeState {
   swapped: boolean;
 }
 
+export interface TourFadeTransitionState {
+  phase: 'none' | 'fade-out' | 'hold' | 'fade-in';
+  opacity: number;
+  holdElapsed: number;
+  targetIdx: number;
+  autoPlay: boolean | undefined;
+  pendingCommit: boolean;
+}
+
 export interface InteriorCamState {
   yaw: number;
   pitch: number;
@@ -113,7 +122,6 @@ export interface HaramViewerMutableRefs {
   dockExpandedRef: React.MutableRefObject<boolean>;
   showLabelsRef: React.MutableRefObject<boolean>;
   showSurroundingLandmarksRef: React.MutableRefObject<boolean>;
-  congregationalPrayerRef: React.MutableRefObject<boolean>;
   roofCutawayRef: React.MutableRefObject<number>;
   selectedGateRef: React.MutableRefObject<HaramGateInfo | null>;
   selectedLandmarkRef: React.MutableRefObject<HaramLandmarkInfo | null>;
@@ -153,6 +161,8 @@ export interface HaramViewerMutableRefs {
   triggerSafeCloseRef: React.MutableRefObject<(fromPointerUp?: boolean) => void>;
   insideKaabaRef: React.MutableRefObject<boolean>;
   kaabaFadeRef: React.MutableRefObject<KaabaFadeState>;
+  tourFadeRef: React.MutableRefObject<TourFadeTransitionState>;
+  commitTourStopSwapRef: React.MutableRefObject<(idx: number, autoPlay?: boolean) => void>;
   interiorCamStateRef: React.MutableRefObject<InteriorCamState>;
   camAnimRef: React.MutableRefObject<CamAnimState>;
   tourFollowTrackRef: React.MutableRefObject<TourFollowTrackState>;

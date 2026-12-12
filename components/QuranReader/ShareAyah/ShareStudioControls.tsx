@@ -3,14 +3,15 @@ import { createPortal } from 'react-dom';
 import { Check, Minus, Plus } from 'lucide-react';
 import { toArabic } from '../constants';
 import {
+    PHOTO_PACKS,
+    PhotoPackId,
     SHARE_DESIGN_BGS,
     SHARE_FONTS,
     ShareBgOption,
     ShareStudioPalette,
     TEXT_COLORS,
 } from './shareStudioConstants';
-import { renderScenicBackdropThumbDataUrl } from '../../../utils/share/shareCardDesignsScenic';
-import { renderBreathtakingBackdropThumbDataUrl } from '../../../utils/share/shareCardDesignsBreathtaking';
+import { getPhotoDesignThumbUrl, prewarmPhotoShareThumbnails } from '../../../utils/share/shareCardDesignsPhotos';
 
 interface BismillahColorPickerButtonProps {
     bismillahColor: string | null;
@@ -359,6 +360,8 @@ interface ShareBackgroundGalleryProps {
     maxGridHeightClass?: string;
     compact?: boolean;
     stripOnly?: boolean;
+    filter?: PhotoPackId | 'islamic' | 'all';
+    onFilterChange?: (filter: PhotoPackId | 'islamic' | 'all') => void;
 }
 
 export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
@@ -370,15 +373,21 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
     maxGridHeightClass = 'max-h-[215px]',
     compact = false,
     stripOnly = false,
+    filter: controlledFilter,
+    onFilterChange,
 }) => {
-    const [filter, setFilter] = useState<'scenic' | 'breathtaking' | 'islamic' | 'all'>(() =>
-        selectedBg.isBreathtaking
-            ? 'breathtaking'
-            : selectedBg.isScenic === false
-            ? 'all'
-            : 'scenic'
+    const [internalFilter, setInternalFilter] = useState<PhotoPackId | 'islamic' | 'all'>(() =>
+        selectedBg.photoPack ? selectedBg.photoPack : 'all'
     );
+    const filter = controlledFilter ?? internalFilter;
+    const setFilter = onFilterChange ?? setInternalFilter;
     const activeThumbRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (filter.startsWith('photo_')) {
+            prewarmPhotoShareThumbnails(filter as PhotoPackId);
+        }
+    }, [filter]);
 
     useEffect(() => {
         if (!compact && !stripOnly) return;
@@ -400,16 +409,13 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
     } = palette;
 
     const filteredBgs = useMemo(() => {
-        if (stripOnly) return SHARE_DESIGN_BGS;
-        if (filter === 'scenic') return SHARE_DESIGN_BGS.filter((bg) => bg.isScenic);
-        if (filter === 'breathtaking') return SHARE_DESIGN_BGS.filter((bg) => bg.isBreathtaking);
-        if (filter === 'islamic') return SHARE_DESIGN_BGS.filter((bg) => !bg.isScenic && !bg.isBreathtaking);
+        if (filter.startsWith('photo_')) return SHARE_DESIGN_BGS.filter((bg) => bg.photoPack === filter);
+        if (filter === 'islamic') return SHARE_DESIGN_BGS.filter((bg) => !bg.isPhoto);
         return SHARE_DESIGN_BGS;
-    }, [filter, stripOnly]);
+    }, [filter]);
 
-    const filterOptions: { id: 'scenic' | 'breathtaking' | 'islamic' | 'all'; label: string }[] = [
-        { id: 'scenic', label: isEn ? 'Landscapes' : 'مناظر طبيعية' },
-        { id: 'breathtaking', label: isEn ? 'Breathtaking' : 'مناظر خلابة' },
+    const filterOptions: { id: PhotoPackId | 'islamic' | 'all'; label: string }[] = [
+        ...PHOTO_PACKS.map((p) => ({ id: p.id, label: isEn ? p.nameEn : p.nameAr })),
         { id: 'islamic', label: isEn ? 'Islamic Art' : 'تصاميم إسلامية' },
         { id: 'all', label: isEn ? 'All' : 'الكل' },
     ];
@@ -418,7 +424,7 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
         <div className={stripOnly ? '' : compact ? 'space-y-1.5' : 'space-y-2.5'}>
             {!stripOnly && (
                 <div
-                    className={`grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl ${compact ? 'p-0.5' : 'p-1'}`}
+                    className={`flex items-center gap-1 overflow-x-auto hide-scrollbar overscroll-x-contain touch-pan-x rounded-xl ${compact ? 'p-0.5' : 'p-1'}`}
                     style={{ backgroundColor: trackBg, border: flatNeutralBorder }}
                 >
                     {filterOptions.map((opt) => {
@@ -428,8 +434,8 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
                                 key={opt.id}
                                 type="button"
                                 onClick={() => setFilter(opt.id)}
-                                className={`rounded-lg font-extrabold border-0 cursor-pointer transition-all active:scale-95 whitespace-nowrap ${
-                                    compact ? 'py-1 px-1.5 text-[10.5px]' : 'py-1.5 px-2 text-[11px]'
+                                className={`rounded-lg font-extrabold border-0 cursor-pointer transition-all active:scale-95 whitespace-nowrap shrink-0 ${
+                                    compact ? 'py-1 px-2 text-[11.5px]' : 'py-1.5 px-2.5 text-[12.5px]'
                                 }`}
                                 style={{
                                     backgroundColor: isActive ? accentBg : surfaceBg,
@@ -454,10 +460,8 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
                 {filteredBgs.map((bg) => {
                     const isSelected = selectedBg.id === bg.id;
                     const thumbSrc =
-                        bg.isScenic && bg.designId
-                            ? renderScenicBackdropThumbDataUrl(bg.designId, 180)
-                            : bg.isBreathtaking && bg.designId
-                            ? renderBreathtakingBackdropThumbDataUrl(bg.designId, 180)
+                        bg.isPhoto && bg.designId
+                            ? getPhotoDesignThumbUrl(bg.designId)
                             : bg.designId
                             ? shareDesignThumbs[bg.designId]
                             : '';
@@ -489,9 +493,10 @@ export const ShareBackgroundGallery: React.FC<ShareBackgroundGalleryProps> = ({
                             {thumbSrc ? (
                                 <img
                                     src={thumbSrc}
-                                    alt={isEn ? bg.nameEn || bg.name : bg.name}
+                                    alt=""
                                     className="w-full h-full object-cover select-none pointer-events-none block"
-                                    loading="lazy"
+                                    loading="eager"
+                                    decoding="sync"
                                 />
                             ) : (
                                 <span

@@ -213,6 +213,7 @@ export function buildLightingAndTourVisuals(ctx: HaramSceneContext): void {
       clockMashrabiyaMat.emissiveIntensity = 0.78;
     }
     ctx.objs.applyClockTowerLighting?.(preset);
+    ctx.objs.applyLandmarksLighting?.(preset);
     skySystem.setPreset(preset, sunLight.position);
 
     const noEnv = !scene.environment;

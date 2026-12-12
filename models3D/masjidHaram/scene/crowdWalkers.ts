@@ -873,6 +873,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     cTrouserPelvisGeo,
     cTrouserTubeGeo,
     cSashGeo,
+    cCoveredRidaGeo,
     cAbayaGeo,
     cHijabGeo,
     cKhimarGeo,
@@ -962,6 +963,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   const crowdLightBeardInst = track(new THREE.InstancedMesh(cLightBeardGeo, crowdHairBaseMat, totalWalkers));
   const crowdMustacheInst = track(new THREE.InstancedMesh(cMustacheGeo, crowdHairBaseMat, totalWalkers));
   const crowdTorsoInst = track(new THREE.InstancedMesh(cTorsoGeo, crowdClothBaseMat, totalWalkers));
+  const crowdCoveredRidaInst = track(new THREE.InstancedMesh(cCoveredRidaGeo, crowdIhramBaseMat, totalWalkers));
   const crowdShirtTorsoInst = track(new THREE.InstancedMesh(cShirtTorsoGeo, crowdClothBaseMat, totalWalkers));
   const crowdBatikTorsoInst = track(new THREE.InstancedMesh(cShirtTorsoGeo, crowdBatikBaseMat, totalWalkers));
   const crowdSuitJacketInst = track(new THREE.InstancedMesh(cSuitJacketGeo, crowdClothBaseMat, totalWalkers));
@@ -1009,6 +1011,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   // Distant Low-LOD Instances (~85% fewer triangles, zero-scaled at init)
   const crowdHeadLowInst = track(new THREE.InstancedMesh(cHeadGeoLow, crowdSkinBaseMat, totalWalkers));
   const crowdTorsoLowInst = track(new THREE.InstancedMesh(cTorsoGeoLow, crowdClothBaseMat, totalWalkers));
+  const crowdCoveredRidaLowInst = track(new THREE.InstancedMesh(cCoveredRidaGeo, crowdIhramBaseMat, totalWalkers));
   const crowdIzarLowInst = track(new THREE.InstancedMesh(cIzarGeoLow, crowdIhramBaseMat, totalWalkers));
   const crowdThobeLowInst = track(new THREE.InstancedMesh(cThobeGeoLow, crowdClothBaseMat, totalWalkers));
   const crowdTrouserPelvisLowInst = track(new THREE.InstancedMesh(cTrouserPelvisGeoLow, crowdClothBaseMat, totalWalkers));
@@ -1038,6 +1041,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdLightBeardInst,
     crowdMustacheInst,
     crowdTorsoInst,
+    crowdCoveredRidaInst,
     crowdShirtTorsoInst,
     crowdBatikTorsoInst,
     crowdSuitJacketInst,
@@ -1085,6 +1089,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
   const crowdLowInstList = [
     crowdHeadLowInst,
     crowdTorsoLowInst,
+    crowdCoveredRidaLowInst,
     crowdIzarLowInst,
     crowdThobeLowInst,
     crowdTrouserPelvisLowInst,
@@ -1137,21 +1142,19 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdLegLLowInst.setColorAt(i, _tmpColor);
     crowdLegRLowInst.setColorAt(i, _tmpColor);
 
-    const hasIdtiba =
-      s.isIhram &&
-      (s.arena === 'mataf' || s.arena === 'mataf_inner' || s.arena === 'kaaba_static');
     const torsoHex = s.isFemale
       ? s.garmentHex
-      : hasIdtiba
+      : s.isIhram
         ? s.skinHex
-        : s.isIhram
-          ? 0xfdfcf9
-          : s.maleOutfit === 'formal_suit'
-            ? 0xf8fafc
-            : s.shirtOrJacketHex;
+        : s.maleOutfit === 'formal_suit'
+          ? 0xf8fafc
+          : s.shirtOrJacketHex;
     _tmpColor.setHex(torsoHex);
     crowdTorsoInst.setColorAt(i, _tmpColor);
     crowdTorsoLowInst.setColorAt(i, _tmpColor);
+    _tmpColor.setHex(0xfdfcf9);
+    crowdCoveredRidaInst.setColorAt(i, _tmpColor);
+    crowdCoveredRidaLowInst.setColorAt(i, _tmpColor);
 
     _tmpColor.setHex(s.shirtOrJacketHex);
     crowdShirtTorsoInst.setColorAt(i, _tmpColor);
@@ -1241,6 +1244,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdLegLInst,
     crowdLegRInst,
     crowdTorsoInst,
+    crowdCoveredRidaInst,
     crowdShirtTorsoInst,
     crowdBatikTorsoInst,
     crowdSuitJacketInst,
@@ -1291,6 +1295,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdLightBeardInst,
     crowdMustacheInst,
     crowdTorsoInst,
+    crowdCoveredRidaInst,
     crowdShirtTorsoInst,
     crowdBatikTorsoInst,
     crowdSuitJacketInst,
@@ -1337,6 +1342,7 @@ export function buildCrowdWalkers(ctx: HaramSceneContext): void {
     crowdInstList,
     crowdHeadLowInst,
     crowdTorsoLowInst,
+    crowdCoveredRidaLowInst,
     crowdIzarLowInst,
     crowdThobeLowInst,
     crowdTrouserPelvisLowInst,

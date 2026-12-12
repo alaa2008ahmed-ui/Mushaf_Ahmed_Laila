@@ -1,5 +1,9 @@
 import { Coordinates, CalculationMethod, PrayerTimes } from 'adhan';
-import { getAuthenticPrayerDurationSec } from './nabawiSynchronizedPrayerAnimator.js';
+import {
+  ensureFixedPrayerTimelinePersisted,
+  getAdhanClipDurationSec,
+  getOrCreateFixedPrayerTimeline,
+} from '../models3D/shared/crowdAndPrayer/livePrayerAudioSequencer';
 
 // Al-Masjid an-Nabawi, Al-Madinah Al-Munawwarah coordinates
 const MADINAH_COORDS = new Coordinates(24.4672, 39.6111);
@@ -7,15 +11,33 @@ const MADINAH_TIMEZONE = 'Asia/Riyadh';
 
 export const PRE_ADHAN_ARRIVAL_SEC = 15 * 60; // Begin gradual gate inflow 15 minutes BEFORE Adhan
 export const POST_PRAYER_PEACE_SEC = 18;
-export const DESPAWN_DURATION_SEC = 15 * 60; // 15 minutes gradual post-Tasleem gate dispersal
+export const DESPAWN_DURATION_SEC = 20 * 60; // 20 minutes gradual post-Tasleem gate dispersal
 
-const PREVIEW_PREP_DEFAULT_SEC = 28;
-const PREVIEW_DESPAWN_SEC = 28;
+export const CROWD_RESUME_AFTER_TASLEEM_SEC = 5 * 60; // Resume normal plaza/interior crowd gradually 5 minutes after Tasleem
+export const JANAZAH_START_AFTER_TASLEEM_SEC = 5 * 60; // Janazah prayer starts 5 minutes after Tasleem
+export const JANAZAH_DURATION_SEC = 64; // 4 consecutive Takbeers standing + brief Tasleem
+
+const PREVIEW_PREP_DEFAULT_SEC = 48;
+const PREVIEW_DESPAWN_SEC = 60;
+const PREVIEW_JANAZAH_START_SEC = 15;
+const PREVIEW_JANAZAH_DURATION_SEC = 16;
+const PREVIEW_CROWD_RESUME_SEC = 15;
+
+export const LIVE_CROWD_PAUSE_LEAD_SEC = 60; // Keep crowd moving until 1 minute before Adhan
+export const LIVE_ADHAN_SLOWDOWN_SEC = 8.0;
+export const PREVIEW_ADHAN_SLOWDOWN_SEC = 1.8;
+export const PRE_ADHAN_ORDER_SPLIT = 0.667; // ~2/3 fills during 15m pre-Adhan; remaining ~1/3 fills between Adhan and Iqamah
+export const PREVIEW_CROWD_PAUSE_LEAD_SEC = 9.5;
+export const LIVE_IQAMAH_STAND_LEAD_SEC = 9.0;
+export const PREVIEW_IQAMAH_STAND_LEAD_SEC = 3.4;
 
 /**
  * Exact Umm al-Qura / Al-Masjid an-Nabawi daily prayer configurations.
  * Iqamah delays (in minutes after Adhan):
  *   Fajr: 20m | Dhuhr: 20m | Asr: 20m | Maghrib: 10m | Isha: 20m
+ * Sunnah counts:
+ *   Fajr: 2 before, 0 after | Dhuhr: 4 before, 2 after | Asr: 4 before, 0 after
+ *   Maghrib: 2 before, 2 after | Isha: 2 before, 2 after
  */
 export const MADINAH_PRAYER_DEFINITIONS = {
   fajr: {
@@ -23,6 +45,8 @@ export const MADINAH_PRAYER_DEFINITIONS = {
     nameAr: 'صلاة الفجر',
     nameEn: 'Fajr Prayer',
     rakahs: 2,
+    preSunnahRakahs: 2,
+    postSunnahRakahs: 0,
     iqamahDelayMin: 20,
     lightingHint: 'night',
   },
@@ -31,6 +55,8 @@ export const MADINAH_PRAYER_DEFINITIONS = {
     nameAr: 'صلاة الظهر',
     nameEn: 'Dhuhr Prayer',
     rakahs: 4,
+    preSunnahRakahs: 4,
+    postSunnahRakahs: 2,
     iqamahDelayMin: 20,
     lightingHint: 'day',
   },
@@ -39,6 +65,8 @@ export const MADINAH_PRAYER_DEFINITIONS = {
     nameAr: 'صلاة العصر',
     nameEn: 'Asr Prayer',
     rakahs: 4,
+    preSunnahRakahs: 4,
+    postSunnahRakahs: 0,
     iqamahDelayMin: 20,
     lightingHint: 'day',
   },
@@ -47,7 +75,9 @@ export const MADINAH_PRAYER_DEFINITIONS = {
     nameAr: 'صلاة المغرب',
     nameEn: 'Maghrib Prayer',
     rakahs: 3,
-    iqamahDelayMin: 10,
+    preSunnahRakahs: 2,
+    postSunnahRakahs: 2,
+    iqamahDelayMin: 15,
     lightingHint: 'sunset',
   },
   isha: {
@@ -55,6 +85,8 @@ export const MADINAH_PRAYER_DEFINITIONS = {
     nameAr: 'صلاة العشاء',
     nameEn: 'Isha Prayer',
     rakahs: 4,
+    preSunnahRakahs: 2,
+    postSunnahRakahs: 2,
     iqamahDelayMin: 20,
     lightingHint: 'night',
   },
@@ -106,13 +138,19 @@ function buildMadinahDaySchedule(year, month, day) {
   const params = CalculationMethod.UmmAlQura();
   const solarDate = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
   const pt = new PrayerTimes(MADINAH_COORDS, solarDate, params);
+  const adhanDurationSec = getAdhanClipDurationSec('madinah');
+  const nowMs = Date.now();
 
   return PRAYER_ORDER.map((id) => {
     const def = MADINAH_PRAYER_DEFINITIONS[id];
     const adhanMs = pt[id].getTime();
     const inflowStartMs = adhanMs - PRE_ADHAN_ARRIVAL_SEC * 1000;
     const iqamahMs = adhanMs + def.iqamahDelayMin * 60 * 1000;
-    const prayerDurSec = getAuthenticPrayerDurationSec(def.rakahs);
+    const winKey = `live-${def.id}-${iqamahMs}`;
+    const timeline = getOrCreateFixedPrayerTimeline('madinah', def.id, winKey, iqamahMs, {
+      persist: nowMs >= iqamahMs && nowMs < iqamahMs + (600 + DESPAWN_DURATION_SEC) * 1000,
+    });
+    const prayerDurSec = timeline.totalDurationSec;
     const tasleemEndMs = iqamahMs + prayerDurSec * 1000;
     const postPeaceEndMs = tasleemEndMs + POST_PRAYER_PEACE_SEC * 1000;
     const despawnEndMs = postPeaceEndMs + DESPAWN_DURATION_SEC * 1000;
@@ -122,7 +160,9 @@ function buildMadinahDaySchedule(year, month, day) {
       inflowStartMs,
       adhanMs,
       iqamahMs,
+      adhanDurationSec,
       prayerDurSec,
+      timeline,
       tasleemEndMs,
       postPeaceEndMs,
       despawnEndMs,
@@ -177,6 +217,61 @@ export class MadinahPrayerSchedule {
 
     this._cachedDayKey = '';
     this._cachedWindows = [];
+
+    // Audio-driven prayer duration synchronization
+    this._previewRunId = 1;
+    this._previewSeedMs = Date.now();
+    this._audioHoldKey = '';
+    this._audioHoldActive = false;
+    this._audioCompletedKey = '';
+    this._audioTasleemEndMs = 0;
+  }
+
+  _getPreviewTimeline(prayerId) {
+    const def = MADINAH_PRAYER_DEFINITIONS[prayerId] || MADINAH_PRAYER_DEFINITIONS.maghrib;
+    const winKey = `preview-${def.id}-${this._previewRunId}`;
+    return getOrCreateFixedPrayerTimeline('madinah', def.id, winKey, this._previewSeedMs, {
+      persist: false,
+    });
+  }
+
+  /**
+   * Keeps PRAYING phase active while the audio-driven prayer sequencer is running.
+   * @param {string} key
+   * @param {boolean} active
+   */
+  setAudioPrayerHold(key, active) {
+    this._audioHoldKey = key || '';
+    this._audioHoldActive = Boolean(active);
+    if (active && this._audioCompletedKey === key) {
+      this._audioCompletedKey = '';
+      this._audioTasleemEndMs = 0;
+    }
+  }
+
+  /**
+   * Called the moment Tasleem audio finishes so preview schedule transitions cleanly.
+   * @param {string} key
+   * @param {number} [completedNowMs]
+   */
+  markAudioPrayerCompleted(key, completedNowMs = Date.now()) {
+    this._audioHoldKey = key || '';
+    this._audioHoldActive = false;
+    this._audioCompletedKey = key || '';
+    this._audioTasleemEndMs = completedNowMs;
+    if (this.previewActive) {
+      const tl = this._getPreviewTimeline(this.previewPrayerId);
+      if (this.previewRelSec >= 0 && this.previewRelSec < tl.totalDurationSec) {
+        this.previewRelSec = tl.totalDurationSec;
+      }
+    }
+  }
+
+  clearAudioSyncState() {
+    this._audioHoldKey = '';
+    this._audioHoldActive = false;
+    this._audioCompletedKey = '';
+    this._audioTasleemEndMs = 0;
   }
 
   /**
@@ -218,11 +313,15 @@ export class MadinahPrayerSchedule {
     this.previewPrayerId = def.id;
     this.previewActive = true;
     this.previewPaused = false;
+    this._previewRunId += 1;
+    this._previewSeedMs = Date.now();
+    this.clearAudioSyncState();
     if (opts.timeScale !== undefined) {
       this.previewTimeScale = Math.max(0.5, Math.min(20, opts.timeScale));
     }
 
-    const prayDur = getAuthenticPrayerDurationSec(def.rakahs);
+    const tl = this._getPreviewTimeline(def.id);
+    const prayDur = tl.totalDurationSec;
     const stage = opts.startStage || 'preparation';
     if (stage === 'preparation') {
       const rem = opts.prepRemainingSec !== undefined ? opts.prepRemainingSec : PREVIEW_PREP_DEFAULT_SEC;
@@ -232,7 +331,7 @@ export class MadinahPrayerSchedule {
       this.previewRelSec = 0;
       this._previewPrepTotalSec = PREVIEW_PREP_DEFAULT_SEC;
     } else if (stage === 'tasleem') {
-      this.previewRelSec = Math.max(0, prayDur - 10);
+      this.previewRelSec = Math.max(0, tl.tasleemStartSec);
       this._previewPrepTotalSec = PREVIEW_PREP_DEFAULT_SEC;
     } else if (stage === 'post_peace') {
       this.previewRelSec = prayDur;
@@ -256,15 +355,18 @@ export class MadinahPrayerSchedule {
       this.startPreviewPrayer(this.previewPrayerId, { startStage: stage });
       return;
     }
-    const def = MADINAH_PRAYER_DEFINITIONS[this.previewPrayerId];
-    const prayDur = getAuthenticPrayerDurationSec(def.rakahs);
+    this._previewRunId += 1;
+    this._previewSeedMs = Date.now();
+    this.clearAudioSyncState();
+    const tl = this._getPreviewTimeline(this.previewPrayerId);
+    const prayDur = tl.totalDurationSec;
     if (stage === 'preparation') {
       this.previewRelSec = -PREVIEW_PREP_DEFAULT_SEC;
       this._previewPrepTotalSec = PREVIEW_PREP_DEFAULT_SEC;
     } else if (stage === 'praying') {
       this.previewRelSec = 0;
     } else if (stage === 'tasleem') {
-      this.previewRelSec = Math.max(0, prayDur - 10);
+      this.previewRelSec = Math.max(0, tl.tasleemStartSec);
     } else if (stage === 'post_peace') {
       this.previewRelSec = prayDur;
     } else if (stage === 'despawning') {
@@ -276,6 +378,7 @@ export class MadinahPrayerSchedule {
     this.previewActive = false;
     this.previewPaused = false;
     this.previewTimeScale = 1;
+    this.clearAudioSyncState();
   }
 
   /**
@@ -297,7 +400,9 @@ export class MadinahPrayerSchedule {
 
     if (this.previewActive) {
       const def = MADINAH_PRAYER_DEFINITIONS[this.previewPrayerId];
-      const prayDur = getAuthenticPrayerDurationSec(def.rakahs);
+      const winKey = `preview-${def.id}-${this._previewRunId}`;
+      const previewTimeline = this._getPreviewTimeline(def.id);
+      const prayDur = previewTimeline.totalDurationSec;
       const totalPostEnd = prayDur + POST_PRAYER_PEACE_SEC + PREVIEW_DESPAWN_SEC;
 
       if (!this.previewPaused) {
@@ -307,19 +412,36 @@ export class MadinahPrayerSchedule {
       if (this.previewRelSec >= totalPostEnd) {
         this.stopPreviewMode();
         return {
+          windowKey: '',
           isPreview: false,
           autoLiveEnabled: this.autoLiveEnabled,
           madinahClock: md.formattedClock,
           phase: 'NORMAL',
           active: false,
           prayer: null,
+          timeline: null,
+          adhanDurationSec: getAdhanClipDurationSec('madinah'),
           prayerElapsedSec: 0,
           prayerDurationSec: 0,
           prepRemainingSec: 0,
+          prepTotalSec: 0,
           adhanRemainingSec: 0,
+          postAdhanSec: 0,
+          postAdhanTotalSec: 0,
           isPreAdhan: false,
+          crowdPaused: false,
+          crowdSpeedScale: 1,
+          crowdDensityScale: 1,
+          janazahActive: false,
+          janazahElapsedSec: 0,
+          janazahDurationSec: JANAZAH_DURATION_SEC,
+          iqamahStandActive: false,
+          iqamahStandLeadSec: LIVE_IQAMAH_STAND_LEAD_SEC,
           fillProgress: 0,
+          scatterFillTarget: 0,
           despawnProgress: 0,
+          despawnDurationSec: DESPAWN_DURATION_SEC,
+          despawnElapsedSec: 0,
           nextPrayer: nextReal,
           nextPrayerInSec: nextReal ? Math.max(0, (nextReal.adhanMs - nowMs) / 1000) : 0,
           previewTimeScale: this.previewTimeScale,
@@ -327,40 +449,121 @@ export class MadinahPrayerSchedule {
         };
       }
 
+      const prepTotal = this._previewPrepTotalSec || PREVIEW_PREP_DEFAULT_SEC;
+      const adhanPoint = -prepTotal * 0.54;
+      const preAdhanTotalSec = Math.max(1, prepTotal + adhanPoint);
+      const postAdhanTotalSec = Math.max(4, -adhanPoint);
+      const adhanSlowdownSec = Math.min(PREVIEW_ADHAN_SLOWDOWN_SEC, preAdhanTotalSec * 0.3);
+      const iqamahStandLeadSec = Math.min(PREVIEW_IQAMAH_STAND_LEAD_SEC, prepTotal * 0.11);
+
       let phase = 'PRAYING';
       let fillProgress = 1;
+      let scatterFillTarget = 1;
       let despawnProgress = 0;
       let prayerElapsedSec = 0;
       let prepRemainingSec = 0;
       let adhanRemainingSec = 0;
+      let postAdhanSec = 999;
       let isPreAdhan = false;
+      let crowdPaused = true;
+      let crowdSpeedScale = 0;
+      let crowdDensityScale = 0;
+      let janazahActive = false;
+      let janazahElapsedSec = 0;
+      let iqamahStandActive = false;
 
       if (this.previewRelSec < 0) {
         phase = 'ADHAN_PREPARATION';
-        const prepTotal = this._previewPrepTotalSec || PREVIEW_PREP_DEFAULT_SEC;
         const elapsedPrep = Math.max(0, prepTotal + this.previewRelSec);
         fillProgress = Math.max(0.01, Math.min(1, elapsedPrep / prepTotal));
         prepRemainingSec = Math.max(0, -this.previewRelSec);
-        const adhanPoint = -prepTotal * 0.6;
         isPreAdhan = this.previewRelSec < adhanPoint;
         adhanRemainingSec = isPreAdhan ? Math.max(0, adhanPoint - this.previewRelSec) : 0;
+        postAdhanSec = isPreAdhan ? 0 : Math.max(0, this.previewRelSec - adhanPoint);
+        iqamahStandActive = !isPreAdhan && prepRemainingSec <= iqamahStandLeadSec;
+
+        if (isPreAdhan) {
+          const u = Math.min(1, elapsedPrep / preAdhanTotalSec);
+          scatterFillTarget = Math.max(
+            0.01,
+            Math.min(
+              PRE_ADHAN_ORDER_SPLIT,
+              0.01 + (PRE_ADHAN_ORDER_SPLIT - 0.01) * Math.pow(u, 1.02)
+            )
+          );
+          const previewCrowdCutoffSec = Math.min(
+            2.2,
+            Math.max(1.0, preAdhanTotalSec * (LIVE_CROWD_PAUSE_LEAD_SEC / PRE_ADHAN_ARRIVAL_SEC) * 1.8)
+          );
+          crowdPaused = adhanRemainingSec <= previewCrowdCutoffSec;
+          crowdSpeedScale = crowdPaused
+            ? 0
+            : adhanRemainingSec > previewCrowdCutoffSec + adhanSlowdownSec
+              ? 1
+              : Math.max(
+                  0,
+                  Math.min(1, (adhanRemainingSec - previewCrowdCutoffSec) / Math.max(0.3, adhanSlowdownSec))
+                );
+          if (crowdPaused) {
+            crowdDensityScale = 0;
+          } else {
+            const rampSpan = Math.max(1, preAdhanTotalSec - previewCrowdCutoffSec);
+            const r = Math.max(0, Math.min(1, elapsedPrep / rampSpan));
+            crowdDensityScale = 1.0 - 0.85 * r;
+          }
+        } else {
+          const p = Math.min(1, postAdhanSec / postAdhanTotalSec);
+          scatterFillTarget = PRE_ADHAN_ORDER_SPLIT + (1.0 - PRE_ADHAN_ORDER_SPLIT) * p;
+          crowdPaused = true;
+          crowdSpeedScale = 0;
+          crowdDensityScale = 0;
+        }
         prayerElapsedSec = 0;
       } else if (this.previewRelSec < prayDur) {
         phase = 'PRAYING';
         prayerElapsedSec = this.previewRelSec;
+        crowdPaused = true;
+        crowdSpeedScale = 0;
+        crowdDensityScale = 0;
       } else if (this.previewRelSec < prayDur + POST_PRAYER_PEACE_SEC) {
         phase = 'POST_PRAYER_PEACE';
         prayerElapsedSec = prayDur;
+        crowdPaused = true;
+        crowdSpeedScale = 0;
+        crowdDensityScale = 0;
       } else {
         phase = 'DESPAWNING';
         prayerElapsedSec = prayDur;
+        const postElapsed = Math.max(0, this.previewRelSec - prayDur);
         despawnProgress = Math.max(
           0,
           Math.min(1, (this.previewRelSec - (prayDur + POST_PRAYER_PEACE_SEC)) / PREVIEW_DESPAWN_SEC)
         );
+        if (postElapsed < PREVIEW_CROWD_RESUME_SEC) {
+          crowdPaused = true;
+          crowdSpeedScale = 0;
+          crowdDensityScale = 0;
+        } else {
+          const resumeSpan = Math.max(
+            4,
+            POST_PRAYER_PEACE_SEC + PREVIEW_DESPAWN_SEC - PREVIEW_CROWD_RESUME_SEC
+          );
+          const resumeU = Math.max(0, Math.min(1, (postElapsed - PREVIEW_CROWD_RESUME_SEC) / resumeSpan));
+          crowdPaused = false;
+          crowdSpeedScale = Math.min(1, 0.25 + 0.75 * Math.min(1, resumeU / 0.35));
+          crowdDensityScale = Math.min(1, 0.08 + 0.92 * resumeU);
+        }
+        if (
+          postElapsed >= PREVIEW_JANAZAH_START_SEC &&
+          postElapsed < PREVIEW_JANAZAH_START_SEC + PREVIEW_JANAZAH_DURATION_SEC
+        ) {
+          janazahActive = true;
+          janazahElapsedSec = postElapsed - PREVIEW_JANAZAH_START_SEC;
+        }
       }
 
       return {
+        windowKey: winKey,
         isPreview: true,
         autoLiveEnabled: this.autoLiveEnabled,
         madinahClock: md.formattedClock,
@@ -372,13 +575,29 @@ export class MadinahPrayerSchedule {
           adhanMadinahClock: md.formattedClock,
           iqamahMadinahClock: md.formattedClock,
         },
+        timeline: previewTimeline,
+        adhanDurationSec: previewTimeline.adhanDurationSec,
         prayerElapsedSec,
         prayerDurationSec: prayDur,
         prepRemainingSec,
+        prepTotalSec: prepTotal,
         adhanRemainingSec,
+        postAdhanSec,
+        postAdhanTotalSec,
         isPreAdhan,
+        crowdPaused,
+        crowdSpeedScale,
+        crowdDensityScale,
+        janazahActive,
+        janazahElapsedSec,
+        janazahDurationSec: PREVIEW_JANAZAH_DURATION_SEC,
+        iqamahStandActive,
+        iqamahStandLeadSec,
         fillProgress,
+        scatterFillTarget,
         despawnProgress,
+        despawnDurationSec: PREVIEW_DESPAWN_SEC,
+        despawnElapsedSec: despawnProgress * PREVIEW_DESPAWN_SEC,
         nextPrayer: nextReal,
         nextPrayerInSec: nextReal ? Math.max(0, (nextReal.adhanMs - nowMs) / 1000) : 0,
         previewTimeScale: this.previewTimeScale,
@@ -386,57 +605,166 @@ export class MadinahPrayerSchedule {
       };
     }
 
-    // Live Real-Time Madinah Schedule (starts 15 minutes before Adhan, disperses over 15 minutes post-Tasleem)
+    // Live Real-Time Madinah Schedule (starts 15 minutes before Adhan, disperses over 20 minutes post-Tasleem)
     if (this.autoLiveEnabled) {
       for (let i = 0; i < windows.length; i++) {
         const w = windows[i];
-        if (nowMs >= w.inflowStartMs && nowMs < w.despawnEndMs) {
+        const winKey = `live-${w.id}-${w.iqamahMs}`;
+        const effectiveTasleemEndMs = w.tasleemEndMs;
+        const effectivePostPeaceEndMs = w.postPeaceEndMs;
+        const effectiveDespawnEndMs = w.despawnEndMs;
+
+        if (nowMs >= w.inflowStartMs && nowMs < effectiveDespawnEndMs) {
+          const activeTimeline =
+            nowMs >= w.iqamahMs
+              ? ensureFixedPrayerTimelinePersisted('madinah', w.id, winKey, w.iqamahMs)
+              : w.timeline;
+          const prepTotalSec = Math.max(1, (w.iqamahMs - w.inflowStartMs) / 1000);
+          const preAdhanTotalSec = Math.max(1, (w.adhanMs - w.inflowStartMs) / 1000);
+          const postAdhanTotalSec = Math.max(1, (w.iqamahMs - w.adhanMs) / 1000);
+          const adhanSlowdownSec = LIVE_ADHAN_SLOWDOWN_SEC;
+          const iqamahStandLeadSec = LIVE_IQAMAH_STAND_LEAD_SEC;
+
           let phase = 'NORMAL';
           let fillProgress = 1;
+          let scatterFillTarget = 1;
           let despawnProgress = 0;
           let prayerElapsedSec = 0;
           let prepRemainingSec = 0;
           let adhanRemainingSec = 0;
+          let postAdhanSec = 999;
           let isPreAdhan = false;
+          let crowdPaused = true;
+          let crowdSpeedScale = 0;
+          let crowdDensityScale = 0;
+          let janazahActive = false;
+          let janazahElapsedSec = 0;
+          let iqamahStandActive = false;
 
           if (nowMs < w.iqamahMs) {
             phase = 'ADHAN_PREPARATION';
-            fillProgress = computeAcceleratingFillFraction(
-              nowMs - w.inflowStartMs,
-              w.iqamahMs - w.inflowStartMs
-            );
+            const elapsedMs = nowMs - w.inflowStartMs;
+            fillProgress = computeAcceleratingFillFraction(elapsedMs, w.iqamahMs - w.inflowStartMs);
             prepRemainingSec = Math.max(0, (w.iqamahMs - nowMs) / 1000);
             isPreAdhan = nowMs < w.adhanMs;
             adhanRemainingSec = isPreAdhan ? Math.max(0, (w.adhanMs - nowMs) / 1000) : 0;
-          } else if (nowMs < w.tasleemEndMs) {
+            postAdhanSec = isPreAdhan ? 0 : Math.max(0, (nowMs - w.adhanMs) / 1000);
+            iqamahStandActive = !isPreAdhan && prepRemainingSec <= iqamahStandLeadSec;
+
+            if (isPreAdhan) {
+              const elapsedPrepSec = Math.max(0, elapsedMs / 1000);
+              const u = Math.min(1, elapsedPrepSec / preAdhanTotalSec);
+              scatterFillTarget = Math.max(
+                0.01,
+                Math.min(
+                  PRE_ADHAN_ORDER_SPLIT,
+                  0.01 + (PRE_ADHAN_ORDER_SPLIT - 0.01) * Math.pow(u, 1.02)
+                )
+              );
+              crowdPaused = adhanRemainingSec <= LIVE_CROWD_PAUSE_LEAD_SEC;
+              crowdSpeedScale = crowdPaused
+                ? 0
+                : adhanRemainingSec > LIVE_CROWD_PAUSE_LEAD_SEC + adhanSlowdownSec
+                  ? 1
+                  : Math.max(
+                      0,
+                      Math.min(
+                        1,
+                        (adhanRemainingSec - LIVE_CROWD_PAUSE_LEAD_SEC) /
+                          Math.max(1, adhanSlowdownSec)
+                      )
+                    );
+              if (crowdPaused) {
+                crowdDensityScale = 0;
+              } else {
+                const rampSpan = Math.max(1, preAdhanTotalSec - LIVE_CROWD_PAUSE_LEAD_SEC);
+                const r = Math.max(0, Math.min(1, elapsedPrepSec / rampSpan));
+                crowdDensityScale = 1.0 - 0.85 * r;
+              }
+            } else {
+              const p = Math.min(1, postAdhanSec / postAdhanTotalSec);
+              scatterFillTarget = PRE_ADHAN_ORDER_SPLIT + (1.0 - PRE_ADHAN_ORDER_SPLIT) * p;
+              crowdPaused = true;
+              crowdSpeedScale = 0;
+              crowdDensityScale = 0;
+            }
+          } else if (nowMs < effectiveTasleemEndMs) {
             phase = 'PRAYING';
             prayerElapsedSec = Math.max(0, (nowMs - w.iqamahMs) / 1000);
-          } else if (nowMs < w.postPeaceEndMs) {
+            crowdPaused = true;
+            crowdSpeedScale = 0;
+            crowdDensityScale = 0;
+          } else if (nowMs < effectivePostPeaceEndMs) {
             phase = 'POST_PRAYER_PEACE';
             prayerElapsedSec = w.prayerDurSec;
+            crowdPaused = true;
+            crowdSpeedScale = 0;
+            crowdDensityScale = 0;
           } else {
             phase = 'DESPAWNING';
             prayerElapsedSec = w.prayerDurSec;
+            const postElapsed = Math.max(0, (nowMs - effectiveTasleemEndMs) / 1000);
             despawnProgress = Math.max(
               0,
-              Math.min(1, (nowMs - w.postPeaceEndMs) / (DESPAWN_DURATION_SEC * 1000))
+              Math.min(1, (nowMs - effectivePostPeaceEndMs) / (DESPAWN_DURATION_SEC * 1000))
             );
+            if (postElapsed < CROWD_RESUME_AFTER_TASLEEM_SEC) {
+              crowdPaused = true;
+              crowdSpeedScale = 0;
+              crowdDensityScale = 0;
+            } else {
+              const resumeSpan = Math.max(
+                10,
+                POST_PRAYER_PEACE_SEC + DESPAWN_DURATION_SEC - CROWD_RESUME_AFTER_TASLEEM_SEC
+              );
+              const resumeU = Math.max(
+                0,
+                Math.min(1, (postElapsed - CROWD_RESUME_AFTER_TASLEEM_SEC) / resumeSpan)
+              );
+              crowdPaused = false;
+              crowdSpeedScale = Math.min(1, 0.25 + 0.75 * Math.min(1, resumeU / 0.25));
+              crowdDensityScale = Math.min(1, 0.08 + 0.92 * resumeU);
+            }
+            if (
+              postElapsed >= JANAZAH_START_AFTER_TASLEEM_SEC &&
+              postElapsed < JANAZAH_START_AFTER_TASLEEM_SEC + JANAZAH_DURATION_SEC
+            ) {
+              janazahActive = true;
+              janazahElapsedSec = postElapsed - JANAZAH_START_AFTER_TASLEEM_SEC;
+            }
           }
 
           return {
+            windowKey: winKey,
             isPreview: false,
             autoLiveEnabled: true,
             madinahClock: md.formattedClock,
             phase,
             active: true,
             prayer: w,
+            timeline: activeTimeline,
+            adhanDurationSec: w.adhanDurationSec,
             prayerElapsedSec,
             prayerDurationSec: w.prayerDurSec,
             prepRemainingSec,
+            prepTotalSec,
             adhanRemainingSec,
+            postAdhanSec,
+            postAdhanTotalSec,
             isPreAdhan,
+            crowdPaused,
+            crowdSpeedScale,
+            crowdDensityScale,
+            janazahActive,
+            janazahElapsedSec,
+            janazahDurationSec: JANAZAH_DURATION_SEC,
+            iqamahStandActive,
+            iqamahStandLeadSec,
             fillProgress,
+            scatterFillTarget,
             despawnProgress,
+            despawnDurationSec: DESPAWN_DURATION_SEC,
+            despawnElapsedSec: despawnProgress * DESPAWN_DURATION_SEC,
             nextPrayer: nextReal,
             nextPrayerInSec: nextReal ? Math.max(0, (nextReal.adhanMs - nowMs) / 1000) : 0,
             previewTimeScale: 1,
@@ -447,19 +775,36 @@ export class MadinahPrayerSchedule {
     }
 
     return {
+      windowKey: '',
       isPreview: false,
       autoLiveEnabled: this.autoLiveEnabled,
       madinahClock: md.formattedClock,
       phase: 'NORMAL',
       active: false,
       prayer: null,
+      timeline: null,
+      adhanDurationSec: getAdhanClipDurationSec('madinah'),
       prayerElapsedSec: 0,
       prayerDurationSec: 0,
       prepRemainingSec: 0,
+      prepTotalSec: 0,
       adhanRemainingSec: 0,
+      postAdhanSec: 0,
+      postAdhanTotalSec: 0,
       isPreAdhan: false,
+      crowdPaused: false,
+      crowdSpeedScale: 1,
+      crowdDensityScale: 1,
+      janazahActive: false,
+      janazahElapsedSec: 0,
+      janazahDurationSec: JANAZAH_DURATION_SEC,
+      iqamahStandActive: false,
+      iqamahStandLeadSec: LIVE_IQAMAH_STAND_LEAD_SEC,
       fillProgress: 0,
+      scatterFillTarget: 0,
       despawnProgress: 0,
+      despawnDurationSec: DESPAWN_DURATION_SEC,
+      despawnElapsedSec: 0,
       nextPrayer: nextReal,
       nextPrayerInSec: nextReal ? Math.max(0, (nextReal.adhanMs - nowMs) / 1000) : 0,
       previewTimeScale: 1,

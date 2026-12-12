@@ -232,6 +232,42 @@ export class NabawiCrowdFlowFieldSystem {
 
     this._buildNavGrid();
     this._buildAllFields();
+
+    // Load-balancing counters across exterior spawn pockets so every gate gets balanced flow
+    this._maleGateLoad = new Int32Array(MALE_SPAWN_GATES.length);
+    this._femaleNwGateLoad = new Int32Array(FEMALE_NW_SPAWN_GATES.length);
+    this._femaleNeGateLoad = new Int32Array(FEMALE_NE_SPAWN_GATES.length);
+
+    // Pre-partition architectural mosque gates matching strict Nabawi gender zones
+    this._maleMosqueGates = NABAWI_GATES.filter((g) =>
+      g.id === 'bab-al-salam' ||
+      g.id === 'bab-abu-bakr' ||
+      g.id === 'bab-al-rahmah' ||
+      g.id === 'bab-al-hijrah' ||
+      g.id === 'bab-al-malik-fahd' ||
+      g.id === 'bab-jibril' ||
+      g.id === 'bab-al-baqi'
+    );
+    this._femaleNwMosqueGates = NABAWI_GATES.filter((g) =>
+      g.id === 'bab-quba' ||
+      g.id === 'bab-al-malik-saud' ||
+      g.id === 'bab-umar' ||
+      g.id === 'bab-badr'
+    );
+    this._femaleNeMosqueGates = NABAWI_GATES.filter((g) =>
+      g.id === 'bab-uhud' ||
+      g.id === 'bab-uthman' ||
+      g.id === 'bab-ali' ||
+      g.id === 'bab-al-malik-abdulaziz' ||
+      g.id === 'bab-bilal' ||
+      g.id === 'bab-al-nisa'
+    );
+  }
+
+  resetGateLoads() {
+    this._maleGateLoad.fill(0);
+    this._femaleNwGateLoad.fill(0);
+    this._femaleNeGateLoad.fill(0);
   }
 
   _worldToCol(x) {
@@ -321,14 +357,14 @@ export class NabawiCrowdFlowFieldSystem {
       }
     }
 
-    // 4. Carve open all architectural doorways, mosque gates & outer fence gates + mark bottlenecks
+    // 4. Carve open all architectural doorways, mosque gates & outer fence gates + mark softer bottlenecks
     for (let i = 0; i < doorways.length; i++) {
       const p = doorways[i];
-      const carveR = Math.max(2.0, p.clearHalfW - 0.1);
-      for (let t = -4.0; t <= 4.0; t += 1.5) {
+      const carveR = Math.max(2.6, p.clearHalfW + 0.35);
+      for (let t = -5.5; t <= 5.5; t += 1.25) {
         this._markDisc(p.x + p.nx * t, p.z + p.nz * t, carveR, 0);
       }
-      this._markBottleneck(p.x, p.z, Math.max(5.2, p.clearHalfW + 2.4));
+      this._markBottleneck(p.x, p.z, Math.max(5.0, p.clearHalfW + 2.0));
     }
 
     for (let i = 0; i < NABAWI_GATES.length; i++) {
@@ -342,21 +378,21 @@ export class NabawiCrowdFlowFieldSystem {
       const len = Math.hypot(dx, dz) || 1;
       const ux = dx / len;
       const uz = dz / len;
-      for (let t = -5.5; t <= 5.5; t += 1.5) {
-        this._markDisc(gx + ux * t, gz + uz * t, 2.5, 0);
+      for (let t = -7.0; t <= Math.max(7.0, len + 1.0); t += 1.25) {
+        this._markDisc(gx + ux * t, gz + uz * t, 3.1, 0);
       }
-      this._markBottleneck(gx, gz, 6.0);
+      this._markBottleneck(gx, gz, 5.4);
     }
 
     for (let i = 0; i < NABAWI_PLAZA_PERIMETER_GATES.length; i++) {
       const g = NABAWI_PLAZA_PERIMETER_GATES[i];
       const ux = Math.sin(g.rotY);
       const uz = Math.cos(g.rotY);
-      const carveR = Math.max(2.4, g.width * 0.42);
-      for (let t = -4.0; t <= 4.0; t += 1.5) {
+      const carveR = Math.max(2.8, g.width * 0.48);
+      for (let t = -5.0; t <= 5.0; t += 1.25) {
         this._markDisc(g.x + ux * t, g.z + uz * t, carveR, 0);
       }
-      this._markBottleneck(g.x, g.z, 5.4);
+      this._markBottleneck(g.x, g.z, 4.8);
     }
   }
 
@@ -457,7 +493,7 @@ export class NabawiCrowdFlowFieldSystem {
           }
         }
 
-        const nextD = curD + COST8[k] * (1.0 + this.bottleneckMask[nIdx] * 0.25);
+        const nextD = curD + COST8[k] * (1.0 + this.bottleneckMask[nIdx] * 0.14);
         if (nextD < dist[nIdx]) {
           dist[nIdx] = nextD;
           heap.push(nIdx, nextD);
@@ -585,6 +621,78 @@ export class NabawiCrowdFlowFieldSystem {
   }
 
   /**
+   * Returns Dijkstra cell distance to nearest sink for `(x, z)`. Zero allocations.
+   */
+  sampleDist(field, x, z) {
+    const c = this._worldToCol(x);
+    const r = this._worldToRow(z);
+    return field.dist[r * GRID_COLS + c];
+  }
+
+  /**
+   * Checks whether straight segment `(x0, z0) -> (x1, z1)` is free of Nabawi walls,
+   * Hujrah/Mihrab/Minbar, Al-Baqi' boundary, and gender-corridor boundaries. Zero allocations.
+   */
+  hasLineOfSight(x0, z0, x1, z1, femaleConstraint = 'none') {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 1.2) return true;
+    const steps = Math.min(96, Math.ceil(dist / 1.1));
+    const inv = 1 / steps;
+    for (let i = 1; i < steps; i++) {
+      const t = i * inv;
+      const px = x0 + dx * t;
+      const pz = z0 + dz * t;
+      if (femaleConstraint === 'nw' && (px > -18.0 || pz > -15.0)) return false;
+      if (femaleConstraint === 'ne' && (px < 20.0 || pz > 20.0 || (px < 66.0 && pz > -15.5))) return false;
+      const c = this._worldToCol(px);
+      const r = this._worldToRow(pz);
+      if (this.blocked[r * GRID_COLS + c] === 1) return false;
+    }
+    return true;
+  }
+
+  /**
+   * If desired heading `(dirX, dirZ)` leads into a blocked wall/pillar cell within ~1.6m,
+   * picks the closest unobstructed angled slide direction (`out.x`, `out.z`).
+   */
+  steerAroundGridBlockers(wx, wz, dirX, dirZ, femaleConstraint, out) {
+    const lookX = wx + dirX * 1.65;
+    const lookZ = wz + dirZ * 1.65;
+    const c0 = this._worldToCol(lookX);
+    const r0 = this._worldToRow(lookZ);
+    const femaleViolated =
+      (femaleConstraint === 'nw' && (lookX > -18.0 || lookZ > -15.0)) ||
+      (femaleConstraint === 'ne' && (lookX < 20.0 || lookZ > 20.0 || (lookX < 66.0 && lookZ > -15.5)));
+    if (this.blocked[r0 * GRID_COLS + c0] === 0 && !femaleViolated) {
+      out.x = dirX;
+      out.z = dirZ;
+      return;
+    }
+    const baseAng = Math.atan2(dirZ, dirX);
+    const probeOffsets = [0.61, -0.61, 1.13, -1.13, 1.66, -1.66, 2.2, -2.2];
+    for (let i = 0; i < probeOffsets.length; i++) {
+      const ang = baseAng + probeOffsets[i];
+      const ax = Math.cos(ang);
+      const az = Math.sin(ang);
+      const tx = wx + ax * 1.75;
+      const tz = wz + az * 1.75;
+      if (femaleConstraint === 'nw' && (tx > -18.0 || tz > -15.0)) continue;
+      if (femaleConstraint === 'ne' && (tx < 20.0 || tz > 20.0 || (tx < 66.0 && tz > -15.5))) continue;
+      const cc = this._worldToCol(tx);
+      const rr = this._worldToRow(tz);
+      if (this.blocked[rr * GRID_COLS + cc] === 0) {
+        out.x = ax;
+        out.z = az;
+        return;
+      }
+    }
+    out.x = dirX;
+    out.z = dirZ;
+  }
+
+  /**
    * Returns inflow field index (`0..5` or `-1` for outer-plaza direct gate approach).
    */
   getInflowFieldForSlot(x, z, zone, isFemale) {
@@ -599,35 +707,41 @@ export class NabawiCrowdFlowFieldSystem {
   }
 
   /**
-   * Deterministic exterior spawn position just outside outer Nabawi plaza gates (`301..369`)
-   * so worshippers materialize outside walls/plazas and stream through authentic gates.
+   * Load-balanced exterior spawn position strictly outside outer Nabawi perimeter fence gates
+   * plus matching architectural mosque gate centerline & interior entry waypoints for 3-stage routing.
    */
   pickSpawnPointForSlot(slotIdx, targetX, targetZ, zone, isFemale, out) {
-    // Zone 2 = Outer 250-Umbrella Shaded Marble Plazas: spawn just outside nearest fence gate
+    out.useGateWaypoint = false;
+    out.gateX = targetX;
+    out.gateZ = targetZ;
+    out.entryX = targetX;
+    out.entryZ = targetZ;
+
+    // Zone 2 = Outer 250-Umbrella Shaded Marble Plazas: spawn strictly outside outer perimeter fence
     if (zone === 2) {
       const rJitter = (hash01(slotIdx, 31) - 0.5) * 14.0;
       const rDepth = hash01(slotIdx, 47) * 4.5;
       if (isFemale) {
         if (targetX <= -90.0) {
-          out.x = -173.5 - rDepth * 0.6;
+          out.x = -175.0 - rDepth * 0.6;
           out.z = Math.max(-138, Math.min(-48, targetZ + rJitter * 0.5));
         } else {
           out.x = Math.max(-155, Math.min(-26, targetX + rJitter * 0.6));
-          out.z = -151.5 - rDepth * 0.6;
+          out.z = -152.5 - rDepth * 0.6;
         }
         return;
       }
       if (targetZ >= 64.0) {
         out.x = Math.max(-155, Math.min(155, targetX + rJitter));
-        out.z = 139.5 + rDepth * 0.6;
+        out.z = 140.5 + rDepth * 0.6;
       } else if (targetZ <= -67.0) {
         out.x = Math.max(-155, Math.min(155, targetX + rJitter));
-        out.z = -151.5 - rDepth * 0.6;
+        out.z = -152.5 - rDepth * 0.6;
       } else if (targetX >= 86.0) {
-        out.x = 173.5 + rDepth * 0.6;
+        out.x = Math.min(179.0, 175.0 + rDepth * 0.6); // West of Al-Baqi' boundary
         out.z = Math.max(-128, Math.min(115, targetZ + rJitter));
       } else {
-        out.x = -173.5 - rDepth * 0.6;
+        out.x = -175.0 - rDepth * 0.6;
         out.z = Math.max(-42, Math.min(115, targetZ + rJitter));
       }
       return;
@@ -638,38 +752,63 @@ export class NabawiCrowdFlowFieldSystem {
         ? FEMALE_NW_SPAWN_GATES
         : FEMALE_NE_SPAWN_GATES
       : MALE_SPAWN_GATES;
+    const loads = isFemale
+      ? targetX < 0
+        ? this._femaleNwGateLoad
+        : this._femaleNeGateLoad
+      : this._maleGateLoad;
+    const mosqueGates = isFemale
+      ? targetX < 0
+        ? this._femaleNwMosqueGates
+        : this._femaleNeMosqueGates
+      : this._maleMosqueGates;
 
-    let best1 = 0;
-    let best2 = 0;
-    let best3 = 0;
-    let d1 = Infinity;
-    let d2 = Infinity;
-    let d3 = Infinity;
-
+    // Load-balanced selection across ALL valid exterior gates (distance + load penalty)
+    let bestIdx = 0;
+    let bestScore = Infinity;
     for (let i = 0; i < pool.length; i++) {
       const g = pool[i];
       const dx = g.x - targetX;
       const dz = g.z - targetZ;
-      const d = dx * dx + dz * dz;
-      if (d < d1) {
-        d3 = d2; best3 = best2;
-        d2 = d1; best2 = best1;
-        d1 = d; best1 = i;
-      } else if (d < d2) {
-        d3 = d2; best3 = best2;
-        d2 = d; best2 = i;
-      } else if (d < d3) {
-        d3 = d; best3 = i;
+      const dist = Math.hypot(dx, dz);
+      const jitter = (hash01(slotIdx, 19 + i) - 0.5) * 14.0;
+      const loadPenalty = loads[i] * 3.8;
+      const score = dist + loadPenalty + jitter;
+      if (score < bestScore) {
+        bestScore = score;
+        bestIdx = i;
       }
     }
+    loads[bestIdx]++;
 
-    const rGate = hash01(slotIdx, 19);
-    const chosenIdx = rGate < 0.56 ? best1 : rGate < 0.86 ? best2 : best3;
-    const gate = pool[chosenIdx];
+    const gate = pool[bestIdx];
     const jx = (hash01(slotIdx, 53) - 0.5) * gate.spreadX;
     const jz = (hash01(slotIdx, 67) - 0.5) * gate.spreadZ;
-    out.x = Math.max(GRID_MIN_X + 2, Math.min(GRID_MIN_X + GRID_COLS * CELL_SIZE - 4, gate.x + jx));
-    out.z = Math.max(GRID_MIN_Z + 2, Math.min(GRID_MIN_Z + GRID_ROWS * CELL_SIZE - 2, gate.z + jz));
+    const sx = Math.max(GRID_MIN_X + 2, Math.min(179.0, gate.x + jx));
+    const sz = Math.max(GRID_MIN_Z + 2, Math.min(GRID_MIN_Z + GRID_ROWS * CELL_SIZE - 2, gate.z + jz));
+    out.x = sx;
+    out.z = sz;
+
+    // Match nearest architectural mosque gate along the exterior->target line for clean centerline passage
+    if (mosqueGates && mosqueGates.length > 0) {
+      let bestGate = mosqueGates[0];
+      let bestGScore = Infinity;
+      for (let i = 0; i < mosqueGates.length; i++) {
+        const mg = mosqueGates[i];
+        const dSpawn = Math.hypot(mg.position[0] - sx, mg.position[2] - sz);
+        const dTarg = Math.hypot(targetX - mg.interiorWalkPoint[0], targetZ - mg.interiorWalkPoint[2]);
+        const s = dSpawn * 0.55 + dTarg * 0.45;
+        if (s < bestGScore) {
+          bestGScore = s;
+          bestGate = mg;
+        }
+      }
+      out.gateX = bestGate.position[0];
+      out.gateZ = bestGate.position[2];
+      out.entryX = bestGate.interiorWalkPoint[0];
+      out.entryZ = bestGate.interiorWalkPoint[2];
+      out.useGateWaypoint = true;
+    }
   }
 
   rebuildWalkerSpatialGrid(maxPoolSize, poolActive, posX, posZ) {

@@ -559,6 +559,7 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
             </header>
 
             <main 
+                id="memorization-scroll-container"
                 className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 app-scroll-safe space-y-4 max-w-lg mx-auto w-full hide-scrollbar"
             >
                 {/* 1. Modern 3D 4-Tab Sculpted Control matching Tasbeeh */}
@@ -1422,6 +1423,13 @@ const Memorization: React.FC<MemorizationProps> = ({ onBack, onNavigate }) => {
                         </div>
                     </div>
                 )}
+
+                {/* Bottom safe clearance spacer so bottom buttons and guide highlights stay clear of phone navigation bars */}
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none shrink-0"
+                    style={{ height: 'max(0px, calc(4.25rem - var(--app-bottom-clearance, 0px)))' }}
+                />
 
             </main>
 

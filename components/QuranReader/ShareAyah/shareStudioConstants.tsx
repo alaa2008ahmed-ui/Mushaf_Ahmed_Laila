@@ -15,16 +15,28 @@ import {
     ShareDesignId,
     getDesignTypographyTheme,
 } from '../../../utils/share/shareAsImage';
+import {
+    VectorDesignSafeInsets,
+    getVectorDesignSafeInsets,
+} from '../../../utils/share/shareCardDesigns';
 import { DARK_EXTRA_SHARE_DESIGN_IDS } from '../../../utils/share/shareCardDesignsExtra';
 import {
     DARK_QURAN_PAGE_SHARE_DESIGN_IDS,
     QuranPageDesignPalette,
+    isQuranPageShareDesignId,
 } from '../../../utils/share/shareCardDesignsQuran';
 import {
-    DARK_SCENIC_SHARE_DESIGN_IDS,
-    isScenicShareDesignId,
-} from '../../../utils/share/shareCardDesignsScenic';
-import { isBreathtakingShareDesignId } from '../../../utils/share/shareCardDesignsBreathtaking';
+    DARK_PHOTO_SHARE_DESIGN_IDS,
+    PHOTO_PACKS,
+    PhotoFrameInsets,
+    PhotoPackId,
+    getPhotoDesignFrameInsets,
+    getPhotoDesignPack,
+    getPhotoDesignScrimCss,
+    isPhotoShareDesignId,
+} from '../../../utils/share/shareCardDesignsPhotos';
+export { PHOTO_PACKS };
+export type { PhotoFrameInsets, PhotoPackId, VectorDesignSafeInsets };
 
 export const IslamicFlourish: React.FC<{ color: string; scale?: number }> = ({ color, scale = 1 }) => {
     return (
@@ -102,8 +114,11 @@ export interface ShareBgOption {
     dividerColor?: string;
     overlay?: string;
     isLight?: boolean;
-    isScenic?: boolean;
-    isBreathtaking?: boolean;
+    isPhoto?: boolean;
+    photoPack?: PhotoPackId | null;
+    frameInsets?: PhotoFrameInsets | null;
+    vectorInsets?: VectorDesignSafeInsets | null;
+    photoScrim?: string | null;
     category: 'share_designs' | 'gradients' | 'solids';
 }
 
@@ -113,14 +128,17 @@ export const DARK_SHARE_DESIGNS = new Set<ShareDesignId>([
     'royal_amethyst',
     ...DARK_EXTRA_SHARE_DESIGN_IDS,
     ...DARK_QURAN_PAGE_SHARE_DESIGN_IDS,
-    ...DARK_SCENIC_SHARE_DESIGN_IDS,
+    ...DARK_PHOTO_SHARE_DESIGN_IDS,
 ]);
 
 export const SHARE_DESIGN_BGS: ShareBgOption[] = SHARE_CARD_DESIGNS.map((d) => {
     const typo = getDesignTypographyTheme(d.id);
     const isLight = !DARK_SHARE_DESIGNS.has(d.id);
-    const isScenic = isScenicShareDesignId(d.id);
-    const isBreathtaking = isBreathtakingShareDesignId(d.id);
+    const isPhoto = isPhotoShareDesignId(d.id);
+    const photoPack = isPhoto ? getPhotoDesignPack(d.id) : null;
+    const frameInsets = isPhoto ? getPhotoDesignFrameInsets(d.id) : null;
+    const vectorInsets = !isPhoto ? getVectorDesignSafeInsets(d.id) : null;
+    const photoScrim = isPhoto ? getPhotoDesignScrimCss(d.id) : null;
     return {
         id: `design_${d.id}`,
         designId: d.id,
@@ -135,14 +153,17 @@ export const SHARE_DESIGN_BGS: ShareBgOption[] = SHARE_CARD_DESIGNS.map((d) => {
         sourceColor: typo.sourceColor,
         dividerColor: typo.sourceDividerColor,
         isLight,
-        isScenic,
-        isBreathtaking,
+        isPhoto,
+        photoPack,
+        frameInsets,
+        vectorInsets,
+        photoScrim,
         category: 'share_designs',
     };
 });
 
 export const BACKGROUNDS: ShareBgOption[] = [
-    // --- 1. Shared App Share Card Designs (تصاميم المشاركة العشرة المعتمدة) ---
+    // --- 1. Shared App Share Card Designs (تصاميم المشاركة المعتمدة) ---
     ...SHARE_DESIGN_BGS,
 
     // --- 2. High-End Color Gradients (تدرجات لونية زاهية وفخمة) ---
@@ -152,7 +173,8 @@ export const BACKGROUNDS: ShareBgOption[] = [
         type: 'gradient',
         value: 'linear-gradient(135deg, #f59e0b 0%, #fbbf24 35%, #d97706 70%, #92400e 100%)',
         border: '#fef08a',
-        accent: '#451a03',
+        accent: '#FFFBEB',
+        overlay: 'rgba(0, 0, 0, 0.30)',
         category: 'gradients'
     },
     {
@@ -511,8 +533,10 @@ export interface SharePageChunk {
 export interface ShareDesignAssets {
     exportBackdropUrl: string;
     previewBackdropUrl: string;
+    previewThumbBackdropUrl?: string;
     upperMotifUrl: string;
     lowerMotifUrl: string;
+    photoScrim?: string | null;
 }
 
 export interface ShareStudioPalette {
@@ -574,6 +598,119 @@ export function buildShareStudioPalette(currentTheme: any, isFlatMadinah: boolea
         tactileActiveShadow: 'none',
         tactileInsetShadow: 'none',
         tactileCardShadow: 'none',
+    };
+}
+
+export function parseHexLuminance(color: string | null | undefined): number | null {
+    if (!color || typeof color !== 'string') return null;
+    const trimmed = color.trim();
+    if (!trimmed.startsWith('#')) return null;
+    const raw = trimmed.slice(1);
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (raw.length === 3 || raw.length === 4) {
+        r = parseInt(raw[0] + raw[0], 16);
+        g = parseInt(raw[1] + raw[1], 16);
+        b = parseInt(raw[2] + raw[2], 16);
+    } else if (raw.length === 6 || raw.length === 8) {
+        r = parseInt(raw.slice(0, 2), 16);
+        g = parseInt(raw.slice(2, 4), 16);
+        b = parseInt(raw.slice(4, 6), 16);
+    } else {
+        return null;
+    }
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    const toLin = (c: number) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+export function isColorReadableOnBg(color: string | null | undefined, bg: ShareBgOption): boolean {
+    const lum = parseHexLuminance(color);
+    if (lum === null) return false;
+    const isLightBg = Boolean(bg.isLight || bg.id === 'bg_white');
+    return isLightBg ? lum <= 0.22 : lum >= 0.28;
+}
+
+export function resolveAdaptiveTextColor(candidate: string | null | undefined, bg: ShareBgOption): string {
+    if (candidate && isColorReadableOnBg(candidate, bg)) {
+        return candidate;
+    }
+    if (bg.defaultTextColor) {
+        return bg.defaultTextColor;
+    }
+    return bg.isLight || bg.id === 'bg_white' ? '#000000' : '#ffffff';
+}
+
+export function computeShareArtboardLayout(
+    selectedBg: ShareBgOption,
+    selectedFrame: ShareFrameOption,
+    artboardW: number,
+    artboardH: number
+): { paddingCss: string; frameSpaceScale: number; footerScale: number } {
+    const scale = artboardW / 1080;
+    const isFramedOverlay = selectedFrame.id !== 'none';
+    const extraPad = isFramedOverlay ? Math.round(42 * scale) : 0;
+
+    if (selectedBg.designId && isQuranPageShareDesignId(selectedBg.designId)) {
+        const top = Math.round((isFramedOverlay ? 104 : 84) * scale);
+        const side = Math.round((isFramedOverlay ? 98 : 80) * scale);
+        const bottom = Math.round((isFramedOverlay ? 98 : 78) * scale);
+        return {
+            paddingCss: `${top}px ${side}px ${bottom}px ${side}px`,
+            frameSpaceScale: 1,
+            footerScale: 1,
+        };
+    }
+
+    if (selectedBg.frameInsets) {
+        const { topPct, bottomPct, sidePct } = selectedBg.frameInsets;
+        const top = Math.round(artboardH * topPct) + extraPad;
+        const side = Math.round(artboardW * sidePct) + extraPad;
+        const bottom = Math.round(artboardH * bottomPct) + extraPad;
+        const frameSpaceScale = Math.min(
+            1,
+            Math.max(
+                0.66,
+                Math.min((1 - topPct - bottomPct) / 0.84, (1 - 2 * sidePct) / 0.78)
+            )
+        );
+        return {
+            paddingCss: `${top}px ${side}px ${bottom}px ${side}px`,
+            frameSpaceScale,
+            footerScale: frameSpaceScale < 0.85 ? 0.88 : 1,
+        };
+    }
+
+    if (selectedBg.type === 'share_design' && selectedBg.vectorInsets) {
+        const vi = selectedBg.vectorInsets;
+        const top = Math.round(vi.top * scale) + extraPad;
+        const side = Math.round(vi.side * scale) + extraPad;
+        const bottom = Math.round(vi.bottom * scale) + extraPad;
+        const topPct = top / artboardH;
+        const bottomPct = bottom / artboardH;
+        const sidePct = side / artboardW;
+        const frameSpaceScale = Math.min(
+            1,
+            Math.max(0.76, Math.min((1 - topPct - bottomPct) / 0.86, (1 - 2 * sidePct) / 0.80))
+        );
+        return {
+            paddingCss: `${top}px ${side}px ${bottom}px ${side}px`,
+            frameSpaceScale,
+            footerScale: frameSpaceScale < 0.85 ? 0.90 : 1,
+        };
+    }
+
+    const top = Math.round((isFramedOverlay ? 108 : 68) * scale);
+    const side = Math.round((isFramedOverlay ? 114 : 64) * scale);
+    const bottom = Math.round((isFramedOverlay ? 116 : 56) * scale);
+    return {
+        paddingCss: `${top}px ${side}px ${bottom}px ${side}px`,
+        frameSpaceScale: isFramedOverlay ? 0.92 : 1,
+        footerScale: 1,
     };
 }
 

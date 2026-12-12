@@ -61,6 +61,7 @@ import type {
 import type { PrayerSyncMode } from '../../shared/crowdAndPrayer/unifiedPrayerSystem';
 import type { AdaptiveQualityState } from '../../shared/performance/threePerformanceOptimizer';
 import type { NabawiCrowdSystemHandles } from '../nabawiCrowdSystem';
+import type { RecitationDisplayInfo } from '../../shared/crowdAndPrayer/livePrayerAudioSequencer';
 
 export type MadinahPrayerId = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 export type MadinahPrayerStageJump =
@@ -87,6 +88,8 @@ export interface MadinahLivePrayerSnapshot {
     nameAr: string;
     nameEn: string;
     rakahs: 2 | 3 | 4;
+    preSunnahRakahs?: 2 | 4;
+    postSunnahRakahs?: 0 | 2;
     iqamahDelayMin: number;
     prayerDurSec: number;
   } | null;
@@ -99,6 +102,13 @@ export interface MadinahLivePrayerSnapshot {
   prepRemainingSec: number;
   adhanRemainingSec?: number;
   isPreAdhan?: boolean;
+  crowdPaused?: boolean;
+  crowdSpeedScale?: number;
+  crowdDensityScale?: number;
+  janazahActive?: boolean;
+  janazahElapsedSec?: number;
+  janazahDurationSec?: number;
+  iqamahStandActive?: boolean;
   fillProgress: number;
   despawnProgress: number;
   nextPrayer: {
@@ -114,6 +124,10 @@ export interface MadinahLivePrayerSnapshot {
   previewPaused: boolean;
   totalWorshippers: number;
   zoneCounts: [number, number, number, number];
+  audioMuted?: boolean;
+  autoplayBlocked?: boolean;
+  audioStepKind?: string;
+  recitationInfo?: RecitationDisplayInfo | null;
 }
 
 export interface MadinahLivePrayerHandles {
@@ -132,6 +146,9 @@ export interface MadinahLivePrayerHandles {
   setPreviewTimeScale: (scale: number) => void;
   setPreviewPaused: (paused: boolean) => void;
   stopPreviewMode: () => void;
+  toggleAudioMute: () => boolean;
+  setAudioMuted: (muted: boolean) => void;
+  unlockAudio: () => void;
 }
 
 export interface NabawiSceneHandles {
@@ -382,6 +399,8 @@ export interface NabawiSceneContext {
   crowdSystem: NabawiCrowdSystemHandles | null;
   madinahLivePrayer?: MadinahLivePrayerHandles & {
     shouldPauseCrowd?: boolean;
+    crowdSpeedScale?: number;
+    crowdDensityScale?: number;
     hideConflictingSceneCrowd?: boolean;
   };
   prayerSyncMode: PrayerSyncMode;
@@ -1084,7 +1103,9 @@ export function createNabawiSceneContext(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: track(createDatePalmFrondTexture(maxAniso)),
-      alphaTest: 0.35,
+      transparent: false,
+      alphaTest: 0.5,
+      depthWrite: true,
       side: THREE.DoubleSide,
       roughness: 0.64,
       metalness: 0.04,

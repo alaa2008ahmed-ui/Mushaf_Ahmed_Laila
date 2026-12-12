@@ -31,6 +31,12 @@ import {
     getNotificationLockLanguage
 } from '../../utils/notifications/appNotificationSettings';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
+import { useShowPageGuides } from '../../utils/app/guideManager';
+import { CommunitySpotlightGuide } from '../Community/CommunitySpotlightGuide';
+import {
+    PRAYER_NOTIFICATION_SETTINGS_STEPS,
+    APP_NOTIFICATION_SETTINGS_STEPS
+} from '../Community/tours/prayerTimesTours';
 
 const toEnglishDigits = (val: string | number): string =>
     String(val ?? '')
@@ -348,11 +354,23 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     const [widgetLockTheme, setWidgetLockTheme] = useState<boolean>(() => {
         return localStorage.getItem('widget_lock_theme') === 'true';
     });
+    const showPageGuides = useShowPageGuides();
+    const [showGuide, setShowGuide] = useState<boolean>(false);
     const [showWidgetsGuide, setShowWidgetsGuide] = useState<boolean>(false);
     const [showWidgetDesignModal, setShowWidgetDesignModal] = useState<boolean>(false);
 
     useEffect(() => {
+        if (!showPageGuides && showGuide) {
+            setShowGuide(false);
+        }
+    }, [showPageGuides, showGuide]);
+
+    useEffect(() => {
         const interceptor = () => {
+            if (showGuide) {
+                setShowGuide(false);
+                return true;
+            }
             if (showWidgetsGuide) {
                 setShowWidgetsGuide(false);
                 return true;
@@ -366,7 +384,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
         };
         const unregister = registerBackInterceptor(interceptor);
         return unregister;
-    }, [showWidgetsGuide, showWidgetDesignModal, onClose]);
+    }, [showGuide, showWidgetsGuide, showWidgetDesignModal, onClose]);
 
     const handleToggleWidgetArabic = async () => {
         const next = widgetLockLang === 'ar' ? null : 'ar';
@@ -687,16 +705,30 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                         <h1 className="quran-modal-header-title text-xs font-extrabold truncate font-cairo" style={{ fontFamily: "'Cairo', sans-serif", color: isFromQuranReader ? topBarText : cardTextColor }}>
                             {activeTab === 'app' ? (isEn ? 'App Notifications' : 'إشعارات التطبيق') : (phoneTabTitle || (isEn ? 'Phone Notifications' : 'إشعارات الهاتف'))}
                         </h1>
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
-                            style={{ backgroundColor: innerBtnBg, color: isFromQuranReader ? topBarText : cardTextColor }}
-                            title={isEn ? "Close" : "إغلاق"}
-                            aria-label={isEn ? "Close" : "إغلاق"}
-                        >
-                            <i className="fa-solid fa-xmark text-xs"></i>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            {showPageGuides && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowGuide(true)}
+                                    className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
+                                    style={{ backgroundColor: innerBtnBg, color: isFromQuranReader ? topBarText : cardTextColor }}
+                                    title={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                    aria-label={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                >
+                                    <i className="fa-solid fa-circle-question text-xs"></i>
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="w-7 h-7 rounded-full quran-raised-btn flex items-center justify-center border-0 shrink-0 cursor-pointer"
+                                style={{ backgroundColor: innerBtnBg, color: isFromQuranReader ? topBarText : cardTextColor }}
+                                title={isEn ? "Close" : "إغلاق"}
+                                aria-label={isEn ? "Close" : "إغلاق"}
+                            >
+                                <i className="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
             ) : (
@@ -730,6 +762,22 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                                 {activeTab === 'app' ? (isEn ? 'App Notifications' : 'إشعارات التطبيق') : (phoneTabTitle || (isEn ? 'Phone Notifications' : 'إشعارات الهاتف'))}
                             </h1>
                         </div>
+
+                        {/* Guide button - shown/hidden based on Home Settings */}
+                        {showPageGuides && (
+                            <div className={`absolute ${isEn ? 'right-0' : 'left-0'} flex items-center`}>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowGuide(true)}
+                                    className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:bg-black/10 dark:hover:bg-white/10 active:scale-90 cursor-pointer"
+                                    style={isFromQuranReader ? { color: topBarText } : undefined}
+                                    title={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                    aria-label={isEn ? "Settings Guide" : "إرشاد الإعدادات"}
+                                >
+                                    <i className="fa-solid fa-circle-question text-lg"></i>
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             </header>
@@ -769,10 +817,11 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                 )}
 
                 <div 
+                    id="notification-settings-scroll-container"
                     className={`${isLandscape ? 'px-2 pt-1 pb-4 space-y-2.5' : 'px-3 pt-1.5 pb-8 space-y-4 app-scroll-safe'} overflow-y-auto flex-1 min-h-0 custom-scrollbar`}
                 >
                     {activeTab === 'app' ? (
-                        <div className="space-y-3.5 animate-fadeIn overflow-visible">
+                        <div id="app-notif-settings-list" className="space-y-3.5 animate-fadeIn overflow-visible">
                             {[
                                 { id: 'quarter', label: isEn ? 'Hizbs & Quarters' : 'الأحزاب والأرباع' },
                                 { id: 'juz', label: isEn ? 'Juz Beginnings' : 'بداية الأجزاء' },
@@ -835,7 +884,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             </div>
 
                             {/* Persistent Prayer Times Notification Card */}
-                            <div className="space-y-3 overflow-visible">
+                            <div id="prayer-persistent-notification-section" className="space-y-3 overflow-visible">
                                 <h4 className="font-bold text-xs sm:text-sm opacity-90 flex items-center gap-2 px-1" style={{ color: themeStyles.accent }}>
                                     <span>{isEn ? 'Ongoing Prayer Notification' : 'الإشعار المستمر لمواقيت الصلاة'}</span>
                                 </h4>
@@ -922,7 +971,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             </div>
 
                             {/* Home Screen Widgets Section */}
-                            <div className="space-y-2.5 pt-1 overflow-visible">
+                            <div id="prayer-widgets-lang-section" className="space-y-2.5 pt-1 overflow-visible">
                                 <h4 className="font-bold text-xs sm:text-sm opacity-90 flex items-center gap-2 px-1" style={{ color: themeStyles.accent }}>
                                     <span>{isEn ? 'Home Screen Widgets' : 'التطبيقات المصغرة (الودجت)'}</span>
                                 </h4>
@@ -971,7 +1020,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             </div>
 
                             {/* Phone Notifications Language Section */}
-                            <div className="space-y-2.5 pt-1 overflow-visible">
+                            <div id="prayer-notif-language-section" className="space-y-2.5 pt-1 overflow-visible">
                                 <h4 className="font-bold text-xs sm:text-sm opacity-90 flex items-center gap-2 px-1" style={{ color: themeStyles.accent }}>
                                     <span>{isEn ? 'Phone Notifications Language' : 'لغة إشعارات الهاتف'}</span>
                                 </h4>
@@ -1020,7 +1069,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             </div>
 
                             {/* Night Times Section */}
-                            <div className="space-y-3 pt-1 overflow-visible">
+                            <div id="prayer-night-times-section" className="space-y-3 pt-1 overflow-visible">
                                 <h4 className="font-bold text-xs sm:text-sm opacity-90 px-1" style={{ color: themeStyles.accent }}>{isEn ? 'Night Times' : 'أوقات الليل'}</h4>
                                 {[
                                     { id: 'firstThird', label: isEn ? 'First Third of Night' : 'أول الليل' },
@@ -1048,7 +1097,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             </div>
 
                             {/* Athkar & Tasbeeh Section */}
-                            <div className="space-y-3 pt-1 overflow-visible">
+                            <div id="prayer-athkar-tasbeeh-section" className="space-y-3 pt-1 overflow-visible">
                                 <h4 className="font-bold text-xs sm:text-sm opacity-90 px-1" style={{ color: themeStyles.accent }}>{isEn ? 'Athkar & Tasbeeh' : 'الأذكار والتسبيح'}</h4>
                                 {[
                                     { id: 'sabah', label: isEn ? 'Morning Athkar' : 'أذكار الصباح' },
@@ -1095,7 +1144,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             </div>
 
                             {/* Random Athkar Section */}
-                            <div className="space-y-3 pt-1 overflow-visible">
+                            <div id="prayer-random-athkar-section" className="space-y-3 pt-1 overflow-visible">
                                 <div 
                                     onClick={toggleRandomAthkar}
                                     className="flex items-center justify-between py-3 px-4 rounded-2xl cursor-pointer app-page-card tasbeeh-pressable border-0"
@@ -1189,7 +1238,7 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
                             </div>
 
                             {/* Pause Prayer Audio Alerts Section */}
-                            <div className="space-y-2.5 pt-1 overflow-visible">
+                            <div id="prayer-pause-audio-section" className="space-y-2.5 pt-1 overflow-visible">
                                 <div className="flex items-center justify-between px-1">
                                     <h4 className="font-bold text-xs sm:text-sm opacity-90 flex items-center gap-2" style={{ color: themeStyles.accent }}>
                                         <span>{isEn ? 'Pause Prayer Audio Alerts' : 'إيقاف التنبيهات الصوتية للصلاة'}</span>
@@ -1240,6 +1289,15 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
             {showWidgetDesignModal && (
                 <WidgetDesignPreview onClose={() => setShowWidgetDesignModal(false)} />
             )}
+
+            <CommunitySpotlightGuide
+                guideKey={activeTab === 'phone' ? 'prayer_notification_settings_spotlight' : 'app_notification_settings_spotlight'}
+                steps={activeTab === 'phone' ? PRAYER_NOTIFICATION_SETTINGS_STEPS : APP_NOTIFICATION_SETTINGS_STEPS}
+                isOpen={showGuide}
+                onClose={() => setShowGuide(false)}
+                isEn={isEn}
+                zIndexClass="z-[99999999]"
+            />
             </div>
         </div>
     );

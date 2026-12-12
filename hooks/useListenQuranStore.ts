@@ -7,6 +7,7 @@ import {
   normalizeUrl,
   simplifyName,
   getAvailableSurahsForReader,
+  estimateCurrentAyahAndJuz,
 } from '../utils/quran/listenQuranUtils';
 import { useAudioStore } from './useAudioStore';
 import {
@@ -64,6 +65,8 @@ interface PersistedListenState {
   savedDuration?: number;
   savedTimeKey?: string;
   savedPlaybackRate?: number;
+  savedLastAyahNumber?: number;
+  savedLastAyahKey?: string;
 }
 
 const resolveReciterId = (rawId?: string): string => {
@@ -112,6 +115,15 @@ const readPersistedState = () => {
           : 0;
 
       const playbackRate = normalizePlaybackRate(parsed.savedPlaybackRate);
+      const lastAyahNumber =
+        parsed.savedLastAyahKey === currentKey &&
+        typeof parsed.savedLastAyahNumber === 'number' &&
+        Number.isFinite(parsed.savedLastAyahNumber) &&
+        parsed.savedLastAyahNumber >= 1
+          ? Math.floor(parsed.savedLastAyahNumber)
+          : currentTime > 0 && duration > 0
+          ? estimateCurrentAyahAndJuz(surahNumber, currentTime, duration).ayahNumber
+          : null;
 
       return {
         reciterId,
@@ -121,6 +133,7 @@ const readPersistedState = () => {
         currentTime,
         duration,
         playbackRate,
+        lastAyahNumber,
       };
     }
   } catch (e) {}
@@ -132,6 +145,7 @@ const readPersistedState = () => {
     currentTime: 0,
     duration: 0,
     playbackRate: 1,
+    lastAyahNumber: null as number | null,
   };
 };
 
@@ -143,6 +157,7 @@ const writePersistedState = (state: {
   currentTime?: number;
   duration?: number;
   playbackRate?: number;
+  lastAyahNumber?: number | null;
 }) => {
   try {
     const raw = localStorage.getItem(LISTEN_STORAGE_KEY);
@@ -163,6 +178,13 @@ const writePersistedState = (state: {
     }
     if (typeof state.playbackRate === 'number') {
       parsed.savedPlaybackRate = normalizePlaybackRate(state.playbackRate);
+    }
+    if (typeof state.lastAyahNumber === 'number' && Number.isFinite(state.lastAyahNumber) && state.lastAyahNumber >= 1) {
+      parsed.savedLastAyahNumber = Math.floor(state.lastAyahNumber);
+      parsed.savedLastAyahKey = `${state.reciterId}|${state.surahNumber}`;
+    } else if (state.lastAyahNumber === null) {
+      delete parsed.savedLastAyahNumber;
+      delete parsed.savedLastAyahKey;
     }
     localStorage.setItem(LISTEN_STORAGE_KEY, JSON.stringify(parsed));
   } catch (e) {}
@@ -202,6 +224,8 @@ let inFlightTrackKey = '';
 let activeObjectUrl: string | null = null;
 let loadRequestId = 0;
 let pendingInitialSeekTime = 0;
+let lastPendingSeekAttemptMs = 0;
+let pendingSeekTries = 0;
 let lastTimeSaveMs = 0;
 let sleepTimerInterval: ReturnType<typeof setInterval> | null = null;
 let reciterSurahsFetched = false;
@@ -223,6 +247,7 @@ export interface ListenQuranStoreState {
   isContinuousPlay: boolean;
   isRepeatSurah: boolean;
   playbackRate: number;
+  lastAyahNumber: number | null;
   error: string;
   reciterSurahs: Record<string, number[]>;
 
@@ -499,6 +524,77 @@ const ensureGlobalLifecycleAndCoordinators = (
   }).catch(() => {});
 };
 
+const tryApplyPendingSeek = (
+  audio: HTMLAudioElement,
+  getState: () => ListenQuranStoreState,
+  setState: (partial: Partial<ListenQuranStoreState>) => void
+): boolean => {
+  if (pendingInitialSeekTime <= 0) return false;
+  if (audio.seeking) return false;
+
+  const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+  if (dur <= 0) return false;
+
+  const target = Math.min(pendingInitialSeekTime, Math.max(0, dur - 0.5));
+  if (target <= 0.25) {
+    pendingInitialSeekTime = 0;
+    pendingSeekTries = 0;
+    return false;
+  }
+
+  const st = getState();
+  const currentPos = audio.currentTime || 0;
+  if (Math.abs(currentPos - target) <= 2.5) {
+    // Only clear pendingInitialSeekTime once playback is actually active and verified at target;
+    // while paused, keep it armed in case play() resets audio.currentTime back to 0.
+    if (!audio.paused && audio.readyState >= 2) {
+      pendingInitialSeekTime = 0;
+      pendingSeekTries = 0;
+      const restoredAyah = estimateCurrentAyahAndJuz(st.surahNumber, currentPos, dur).ayahNumber;
+      setState({ currentTime: currentPos, duration: dur, lastAyahNumber: restoredAyah });
+    }
+    return true;
+  }
+
+  let canSeekNow = audio.readyState >= 2;
+  if (!canSeekNow && audio.seekable && audio.seekable.length > 0) {
+    try {
+      canSeekNow = audio.seekable.end(audio.seekable.length - 1) >= target;
+    } catch (e) {}
+  }
+  if (!canSeekNow) return false;
+
+  const now = Date.now();
+  if (now - lastPendingSeekAttemptMs < 550) return false;
+
+  lastPendingSeekAttemptMs = now;
+  if (!audio.paused && audio.readyState >= 2) {
+    pendingSeekTries++;
+  }
+
+  try {
+    audio.currentTime = target;
+  } catch (e) {}
+
+  const updatedPos = audio.currentTime || 0;
+  if (Math.abs(updatedPos - target) <= 2.5) {
+    if (!audio.paused && audio.readyState >= 2) {
+      pendingInitialSeekTime = 0;
+      pendingSeekTries = 0;
+      const restoredAyah = estimateCurrentAyahAndJuz(st.surahNumber, updatedPos, dur).ayahNumber;
+      setState({ currentTime: updatedPos, duration: dur, lastAyahNumber: restoredAyah });
+    }
+    return true;
+  }
+
+  if (pendingSeekTries >= 24) {
+    pendingInitialSeekTime = 0;
+    pendingSeekTries = 0;
+  }
+
+  return false;
+};
+
 const ensureSharedAudio = (
   getState: () => ListenQuranStoreState,
   setState: (partial: Partial<ListenQuranStoreState>) => void
@@ -515,13 +611,39 @@ const ensureSharedAudio = (
   applyAudioPlaybackRate(audio, getState().playbackRate);
 
   audio.addEventListener('timeupdate', () => {
-    if (pendingInitialSeekTime > 0) return;
+    const stBefore = getState();
+    const rawTime = audio.currentTime || 0;
+
+    // Guard: if audio snapped back near 0 while we had a saved position > 1.2s for this track,
+    // re-arm pendingInitialSeekTime instead of overwriting progress back to Ayah 1.
+    if (
+      pendingInitialSeekTime <= 0 &&
+      stBefore.currentTime > 1.2 &&
+      rawTime < Math.min(1.5, stBefore.currentTime * 0.5) &&
+      loadedTrackKey === `${stBefore.reciterId}|${stBefore.surahNumber}`
+    ) {
+      pendingInitialSeekTime = stBefore.currentTime;
+      pendingSeekTries = 0;
+    }
+
+    if (pendingInitialSeekTime > 0) {
+      tryApplyPendingSeek(audio, getState, setState);
+      if (pendingInitialSeekTime > 0) return;
+    }
+
     const time = audio.currentTime || 0;
     const dur = isFinite(audio.duration) ? audio.duration : 0;
     const st = getState();
 
+    const effectiveDur = dur > 0 ? dur : st.duration;
+    const nextLastAyah =
+      effectiveDur > 0
+        ? estimateCurrentAyahAndJuz(st.surahNumber, time, effectiveDur).ayahNumber
+        : st.lastAyahNumber ?? 1;
+
     const patch: Partial<ListenQuranStoreState> = {
       currentTime: time,
+      lastAyahNumber: nextLastAyah,
       ...(dur > 0 ? { duration: dur } : {}),
     };
 
@@ -545,28 +667,59 @@ const ensureSharedAudio = (
         isContinuousPlay: st.isContinuousPlay,
         isRepeatSurah: st.isRepeatSurah,
         currentTime: time,
-        duration: dur > 0 ? dur : st.duration,
+        duration: effectiveDur,
+        lastAyahNumber: nextLastAyah,
       });
+    }
+  });
+
+  audio.addEventListener('seeked', () => {
+    if (pendingInitialSeekTime > 0) {
+      const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : getState().duration;
+      const target = dur > 0 ? Math.min(pendingInitialSeekTime, Math.max(0, dur - 0.5)) : pendingInitialSeekTime;
+      const actualTime = audio.currentTime || 0;
+      if (Math.abs(actualTime - target) <= 2.5 && audio.readyState >= 2) {
+        if (!audio.paused) {
+          pendingInitialSeekTime = 0;
+          pendingSeekTries = 0;
+        }
+        const st = getState();
+        const restoredAyah =
+          dur > 0
+            ? estimateCurrentAyahAndJuz(st.surahNumber, actualTime, dur).ayahNumber
+            : st.lastAyahNumber ?? 1;
+        setState({
+          currentTime: actualTime,
+          ...(dur > 0 ? { duration: dur } : {}),
+          lastAyahNumber: restoredAyah,
+        });
+      }
     }
   });
 
   audio.addEventListener('durationchange', () => {
     if (isFinite(audio.duration) && audio.duration > 0) {
       setState({ duration: audio.duration });
-      if (pendingInitialSeekTime > 0 && pendingInitialSeekTime < audio.duration) {
-        const seekTo = pendingInitialSeekTime;
-        pendingInitialSeekTime = 0;
-        audio.currentTime = seekTo;
-        setState({ currentTime: seekTo });
-      }
+      tryApplyPendingSeek(audio, getState, setState);
       const st = getState();
+      const canUseAudioTime =
+        pendingInitialSeekTime <= 0 &&
+        audio.readyState >= 1 &&
+        Number.isFinite(audio.currentTime) &&
+        (audio.currentTime > 0 || st.currentTime === 0);
+      const effectiveTime = canUseAudioTime ? audio.currentTime : st.currentTime;
+      const effectiveAyah =
+        st.lastAyahNumber !== null || effectiveTime > 0
+          ? estimateCurrentAyahAndJuz(st.surahNumber, effectiveTime, audio.duration).ayahNumber
+          : st.lastAyahNumber;
       writePersistedState({
         reciterId: st.reciterId,
         surahNumber: st.surahNumber,
         isContinuousPlay: st.isContinuousPlay,
         isRepeatSurah: st.isRepeatSurah,
-        currentTime: audio.currentTime || st.currentTime,
+        currentTime: effectiveTime,
         duration: audio.duration,
+        lastAyahNumber: effectiveAyah,
       });
     }
   });
@@ -575,12 +728,7 @@ const ensureSharedAudio = (
     applyAudioPlaybackRate(audio, getState().playbackRate);
     if (isFinite(audio.duration) && audio.duration > 0) {
       setState({ duration: audio.duration });
-      if (pendingInitialSeekTime > 0 && pendingInitialSeekTime < audio.duration) {
-        const seekTo = pendingInitialSeekTime;
-        pendingInitialSeekTime = 0;
-        audio.currentTime = seekTo;
-        setState({ currentTime: seekTo });
-      }
+      tryApplyPendingSeek(audio, getState, setState);
     }
   });
 
@@ -593,12 +741,45 @@ const ensureSharedAudio = (
       return;
     }
     suppressPauseUntilMs = 0;
-    applyAudioPlaybackRate(audio, getState().playbackRate);
+    const st0 = getState();
+    const rawPlayTime = audio.currentTime || 0;
+    if (
+      pendingInitialSeekTime <= 0 &&
+      st0.currentTime > 1.2 &&
+      rawPlayTime < Math.min(1.5, st0.currentTime * 0.5) &&
+      loadedTrackKey === `${st0.reciterId}|${st0.surahNumber}`
+    ) {
+      pendingInitialSeekTime = st0.currentTime;
+      pendingSeekTries = 0;
+    }
+    tryApplyPendingSeek(audio, getState, setState);
+    const st = getState();
+    applyAudioPlaybackRate(audio, st.playbackRate);
+    const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : st.duration;
+    const time =
+      pendingInitialSeekTime > 0 ||
+      (st.currentTime > 1.2 && (audio.currentTime || 0) < Math.min(1.5, st.currentTime * 0.5))
+        ? st.currentTime
+        : audio.currentTime;
+    const nextAyah =
+      dur > 0
+        ? estimateCurrentAyahAndJuz(st.surahNumber, time, dur).ayahNumber
+        : st.lastAyahNumber ?? 1;
     setState({
       isPlaying: true,
       hasFloatingSession: true,
       isPausedByInterruption: false,
+      lastAyahNumber: nextAyah,
       error: '',
+    });
+    writePersistedState({
+      reciterId: st.reciterId,
+      surahNumber: st.surahNumber,
+      isContinuousPlay: st.isContinuousPlay,
+      isRepeatSurah: st.isRepeatSurah,
+      currentTime: time,
+      duration: dur,
+      lastAyahNumber: nextAyah,
     });
     syncMediaSessionAndNativeService(getState, true);
   });
@@ -612,12 +793,36 @@ const ensureSharedAudio = (
       return;
     }
     suppressPauseUntilMs = 0;
-    applyAudioPlaybackRate(audio, getState().playbackRate);
+    const st0 = getState();
+    const rawPlayingTime = audio.currentTime || 0;
+    if (
+      pendingInitialSeekTime <= 0 &&
+      st0.currentTime > 1.2 &&
+      rawPlayingTime < Math.min(1.5, st0.currentTime * 0.5) &&
+      loadedTrackKey === `${st0.reciterId}|${st0.surahNumber}`
+    ) {
+      pendingInitialSeekTime = st0.currentTime;
+      pendingSeekTries = 0;
+    }
+    tryApplyPendingSeek(audio, getState, setState);
+    const st = getState();
+    applyAudioPlaybackRate(audio, st.playbackRate);
+    const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : st.duration;
+    const time =
+      pendingInitialSeekTime > 0 ||
+      (st.currentTime > 1.2 && (audio.currentTime || 0) < Math.min(1.5, st.currentTime * 0.5))
+        ? st.currentTime
+        : audio.currentTime;
+    const nextAyah =
+      dur > 0
+        ? estimateCurrentAyahAndJuz(st.surahNumber, time, dur).ayahNumber
+        : st.lastAyahNumber ?? 1;
     setState({
       isPlaying: true,
       isLoading: false,
       hasFloatingSession: true,
       isPausedByInterruption: false,
+      lastAyahNumber: nextAyah,
       error: '',
     });
     syncMediaSessionAndNativeService(getState, true);
@@ -650,14 +855,25 @@ const ensureSharedAudio = (
       return;
     }
 
-    setState({ isPlaying: false });
+    const canReadAudioPos =
+      pendingInitialSeekTime <= 0 &&
+      audio.readyState >= 1 &&
+      Number.isFinite(audio.currentTime) &&
+      (audio.currentTime > 0 || st.currentTime === 0);
+    const effectiveTime = canReadAudioPos ? audio.currentTime : st.currentTime;
+    const lastAyah =
+      dur > 0
+        ? estimateCurrentAyahAndJuz(st.surahNumber, effectiveTime, dur).ayahNumber
+        : st.lastAyahNumber ?? 1;
+    setState({ isPlaying: false, lastAyahNumber: lastAyah });
     writePersistedState({
       reciterId: st.reciterId,
       surahNumber: st.surahNumber,
       isContinuousPlay: st.isContinuousPlay,
       isRepeatSurah: st.isRepeatSurah,
-      currentTime: audio.currentTime || 0,
+      currentTime: effectiveTime,
       duration: dur,
+      lastAyahNumber: lastAyah,
     });
     syncMediaSessionAndNativeService(getState, false);
   });
@@ -670,12 +886,7 @@ const ensureSharedAudio = (
 
   audio.addEventListener('canplay', () => {
     applyAudioPlaybackRate(audio, getState().playbackRate);
-    if (pendingInitialSeekTime > 0 && isFinite(audio.duration) && audio.duration > 0) {
-      const seekTo = Math.min(pendingInitialSeekTime, Math.max(0, audio.duration - 0.5));
-      pendingInitialSeekTime = 0;
-      audio.currentTime = seekTo;
-      setState({ currentTime: seekTo, duration: audio.duration });
-    }
+    tryApplyPendingSeek(audio, getState, setState);
     setState({ isLoading: false });
 
     const st = getState();
@@ -821,10 +1032,22 @@ const loadAudioTrack = async (
   const trackKey = `${reciterId}|${surahNumber}`;
   const remoteUrl = buildSurahAudioUrl(reciterId, surahNumber);
   const myRequestId = ++loadRequestId;
+  const stBeforeLoad = getState();
+  if (
+    pendingInitialSeekTime <= 0 &&
+    stBeforeLoad.reciterId === reciterId &&
+    stBeforeLoad.surahNumber === surahNumber &&
+    stBeforeLoad.currentTime > 0.5
+  ) {
+    pendingInitialSeekTime = stBeforeLoad.currentTime;
+    pendingSeekTries = 0;
+  }
 
   activeSwitchCount++;
   inFlightTrackKey = trackKey;
-  loadedTrackKey = '';
+  if (loadedTrackKey !== trackKey) {
+    loadedTrackKey = '';
+  }
 
   if (autoPlay) {
     wantsToPlay = true;
@@ -889,7 +1112,9 @@ const loadAudioTrack = async (
     if (autoPlay && wantsToPlay && !getState().isPausedByInterruption) {
       try {
         applyAudioPlaybackRate(audio, getState().playbackRate);
+        tryApplyPendingSeek(audio, getState, setState);
         await audio.play();
+        tryApplyPendingSeek(audio, getState, setState);
         applyAudioPlaybackRate(audio, getState().playbackRate);
         if (myRequestId === loadRequestId && wantsToPlay) {
           setState({
@@ -968,6 +1193,7 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
   isContinuousPlay: initial.isContinuousPlay,
   isRepeatSurah: initial.isRepeatSurah,
   playbackRate: initial.playbackRate,
+  lastAyahNumber: initial.lastAyahNumber,
   error: '',
   reciterSurahs: readCachedReciterSurahs(),
 
@@ -1022,14 +1248,28 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
 
   persistProgressNow: () => {
     const st = get();
-    const time =
-      sharedAudio && pendingInitialSeekTime <= 0 && Number.isFinite(sharedAudio.currentTime)
-        ? sharedAudio.currentTime
-        : st.currentTime;
+    const canReadAudioTime = Boolean(
+      sharedAudio &&
+        pendingInitialSeekTime <= 0 &&
+        sharedAudio.readyState >= 1 &&
+        Number.isFinite(sharedAudio.currentTime) &&
+        (sharedAudio.currentTime > 0 || st.currentTime === 0) &&
+        !(st.currentTime > 1.2 && sharedAudio.currentTime < Math.min(1.5, st.currentTime * 0.5))
+    );
+    const time = canReadAudioTime ? sharedAudio!.currentTime : st.currentTime;
     const dur =
       sharedAudio && Number.isFinite(sharedAudio.duration) && sharedAudio.duration > 0
         ? sharedAudio.duration
         : st.duration;
+    const hasPlayed = st.isPlaying || wantsToPlay || time > 0 || st.lastAyahNumber !== null;
+    const lastAyah = hasPlayed
+      ? dur > 0
+        ? estimateCurrentAyahAndJuz(st.surahNumber, time, dur).ayahNumber
+        : st.lastAyahNumber ?? 1
+      : null;
+    if (lastAyah !== st.lastAyahNumber) {
+      set({ lastAyahNumber: lastAyah });
+    }
     writePersistedState({
       reciterId: st.reciterId,
       surahNumber: st.surahNumber,
@@ -1038,6 +1278,7 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       currentTime: time,
       duration: dur,
       playbackRate: st.playbackRate,
+      lastAyahNumber: lastAyah,
     });
   },
 
@@ -1162,11 +1403,13 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       st.isPlaying || wantsToPlay || Boolean(sharedAudio && !sharedAudio.paused && !sharedAudio.ended);
 
     pendingInitialSeekTime = 0;
+    const nextLastAyah = wasPlaying || st.lastAyahNumber !== null ? 1 : null;
     set({
       reciterId: resolved,
       surahNumber: nextSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
       error: '',
       ...(wasPlaying ? { isPlaying: true, hasFloatingSession: true, isPausedByInterruption: false } : {}),
     });
@@ -1177,6 +1420,7 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       isRepeatSurah: st.isRepeatSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
     });
     loadAudioTrack(resolved, nextSurah, wasPlaying, get, set);
   },
@@ -1188,10 +1432,12 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       st.isPlaying || wantsToPlay || Boolean(sharedAudio && !sharedAudio.paused && !sharedAudio.ended);
 
     pendingInitialSeekTime = 0;
+    const nextLastAyah = wasPlaying || st.lastAyahNumber !== null ? 1 : null;
     set({
       surahNumber: newSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
       error: '',
       ...(wasPlaying ? { isPlaying: true, hasFloatingSession: true, isPausedByInterruption: false } : {}),
     });
@@ -1202,6 +1448,7 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       isRepeatSurah: st.isRepeatSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
     });
     loadAudioTrack(st.reciterId, newSurah, wasPlaying, get, set);
   },
@@ -1222,11 +1469,13 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
     }
 
     pendingInitialSeekTime = 0;
+    const nextLastAyah = shouldPlay || st.lastAyahNumber !== null ? 1 : null;
     set({
       reciterId: resolved,
       surahNumber: newSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
       error: '',
       ...(shouldPlay ? { isPlaying: true, hasFloatingSession: true, isPausedByInterruption: false } : {}),
     });
@@ -1237,6 +1486,7 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       isRepeatSurah: st.isRepeatSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
     });
     loadAudioTrack(resolved, newSurah, shouldPlay, get, set);
   },
@@ -1283,11 +1533,40 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
 
     clearAllListenInterruptions();
     wantsToPlay = true;
+    if (
+      pendingInitialSeekTime <= 0 &&
+      st.currentTime > 1.2 &&
+      (audio.currentTime || 0) < Math.min(1.5, st.currentTime * 0.5) &&
+      loadedTrackKey === trackKey
+    ) {
+      pendingInitialSeekTime = st.currentTime;
+      pendingSeekTries = 0;
+    }
+    const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : st.duration;
+    const effectiveTime =
+      pendingInitialSeekTime > 0 ||
+      (st.currentTime > 1.2 && (audio.currentTime || 0) < Math.min(1.5, st.currentTime * 0.5))
+        ? st.currentTime
+        : audio.currentTime;
+    const startAyah =
+      dur > 0
+        ? estimateCurrentAyahAndJuz(st.surahNumber, effectiveTime, dur).ayahNumber
+        : st.lastAyahNumber ?? 1;
     set({
       isPlaying: true,
       hasFloatingSession: true,
       isPausedByInterruption: false,
+      lastAyahNumber: startAyah,
       error: '',
+    });
+    writePersistedState({
+      reciterId: st.reciterId,
+      surahNumber: st.surahNumber,
+      isContinuousPlay: st.isContinuousPlay,
+      isRepeatSurah: st.isRepeatSurah,
+      currentTime: effectiveTime,
+      duration: dur,
+      lastAyahNumber: startAyah,
     });
     syncMediaSessionAndNativeService(get, true);
 
@@ -1300,7 +1579,9 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
     try {
       set({ isLoading: true });
       applyAudioPlaybackRate(audio, st.playbackRate);
+      tryApplyPendingSeek(audio, get, set);
       await audio.play();
+      tryApplyPendingSeek(audio, get, set);
       if (myPlayRequestId !== loadRequestId || !wantsToPlay) {
         if (!wantsToPlay && !audio.paused) {
           suppressPauseUntilMs = Date.now() + 600;
@@ -1367,19 +1648,30 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
     const st = get();
     const clamped = Math.max(0, time);
     pendingInitialSeekTime = 0;
+    pendingSeekTries = 0;
     if (audio.src && isFinite(audio.duration) && audio.duration > 0) {
-      audio.currentTime = Math.min(clamped, audio.duration);
+      const safeTarget = Math.min(clamped, audio.duration);
+      audio.currentTime = safeTarget;
+      if (safeTarget > 0.25 && (audio.paused || audio.readyState < 2)) {
+        pendingInitialSeekTime = safeTarget;
+      }
     } else {
       pendingInitialSeekTime = clamped;
     }
-    set({ currentTime: clamped });
+    const effectiveDur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : st.duration;
+    const seekAyah =
+      effectiveDur > 0
+        ? estimateCurrentAyahAndJuz(st.surahNumber, clamped, effectiveDur).ayahNumber
+        : st.lastAyahNumber ?? 1;
+    set({ currentTime: clamped, lastAyahNumber: seekAyah });
     writePersistedState({
       reciterId: st.reciterId,
       surahNumber: st.surahNumber,
       isContinuousPlay: st.isContinuousPlay,
       isRepeatSurah: st.isRepeatSurah,
       currentTime: clamped,
-      duration: isFinite(audio.duration) && audio.duration > 0 ? audio.duration : st.duration,
+      duration: effectiveDur,
+      lastAyahNumber: seekAyah,
     });
   },
 
@@ -1412,10 +1704,12 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
         : st.isPlaying || wantsToPlay || Boolean(sharedAudio && !sharedAudio.paused && !sharedAudio.ended);
 
     pendingInitialSeekTime = 0;
+    const nextLastAyah = shouldPlay || st.lastAyahNumber !== null ? 1 : null;
     set({
       surahNumber: nextNum,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
       error: '',
       ...(shouldPlay ? { isPlaying: true, hasFloatingSession: true, isPausedByInterruption: false } : {}),
     });
@@ -1426,6 +1720,7 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       isRepeatSurah: st.isRepeatSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
     });
     loadAudioTrack(st.reciterId, nextNum, shouldPlay, get, set);
   },
@@ -1444,10 +1739,12 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
         : st.isPlaying || wantsToPlay || Boolean(sharedAudio && !sharedAudio.paused && !sharedAudio.ended);
 
     pendingInitialSeekTime = 0;
+    const nextLastAyah = shouldPlay || st.lastAyahNumber !== null ? 1 : null;
     set({
       surahNumber: prevNum,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
       error: '',
       ...(shouldPlay ? { isPlaying: true, hasFloatingSession: true, isPausedByInterruption: false } : {}),
     });
@@ -1458,6 +1755,7 @@ export const useListenQuranStore = create<ListenQuranStoreState>((set, get) => (
       isRepeatSurah: st.isRepeatSurah,
       currentTime: 0,
       duration: 0,
+      lastAyahNumber: nextLastAyah,
     });
     loadAudioTrack(st.reciterId, prevNum, shouldPlay, get, set);
   },

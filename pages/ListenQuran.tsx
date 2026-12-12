@@ -15,8 +15,9 @@ import ListenSurahSelectModal from '../components/QuranReader/ListenSurahSelectM
 import { QuranDownloadModal } from '../components/QuranReader/DownloadModals';
 import { SURAH_INFO } from '../components/QuranReader/constants';
 import { registerBackInterceptor } from '../hooks/useBackButton';
-import { estimateCurrentAyahAndJuz } from '../utils/quran/listenQuranUtils';
+import { estimateCurrentAyahAndJuz, getJuzForSurahAyah } from '../utils/quran/listenQuranUtils';
 import { useListenQuranStore } from '../hooks/useListenQuranStore';
+import { ListenActiveAyahCard } from '../components/Listen/ListenActiveAyahCard';
 import './QuranReader.css';
 import { 
     Play, 
@@ -34,7 +35,8 @@ import {
     Minus, 
     Trash2, 
     Repeat,
-    Gauge
+    Gauge,
+    BookOpen
 } from 'lucide-react';
 import { CommunitySpotlightGuide, getGuideSeen } from '../components/Community/CommunitySpotlightGuide';
 import { LISTEN_QURAN_PAGE_STEPS } from '../components/Community/communityTourSteps';
@@ -113,6 +115,7 @@ function ListenQuran({ onBack, onNavigate }: ListenQuranProps) {
         isContinuousPlay,
         isRepeatSurah,
         playbackRate,
+        lastAyahNumber,
         reciterSurahs,
         sleepTimerMode,
         isSleepTimerActive,
@@ -143,10 +146,33 @@ function ListenQuran({ onBack, onNavigate }: ListenQuranProps) {
     const [showSurahModal, setShowSurahModal] = useState(false);
     const [showDownloadModal, setShowDownloadModal] = useState(false);
     const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+    const [showAyahCard, setShowAyahCard] = useState<boolean>(() => {
+        try {
+            const saved = localStorage.getItem('listen_quran_show_ayah_card_v1');
+            return saved === null ? true : saved === 'true';
+        } catch {
+            return true;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('listen_quran_show_ayah_card_v1', String(showAyahCard));
+        } catch (e) {
+            console.error('Failed to save ayah card visibility', e);
+        }
+    }, [showAyahCard]);
+
+    const handleToggleShowAyahCard = () => {
+        setShowAyahCard(prev => !prev);
+    };
 
     useEffect(() => {
         initAudio();
         fetchReciterSurahs();
+        return () => {
+            useListenQuranStore.getState().persistProgressNow();
+        };
     }, [initAudio, fetchReciterSurahs]);
 
     // قائمة المفضلات المحفوظة (حتى 10 تلاوات)
@@ -325,10 +351,13 @@ function ListenQuran({ onBack, onNavigate }: ListenQuranProps) {
         ? (surahMeta.type === 'مدنية' ? 'Medinan' : 'Meccan')
         : surahMeta.type;
 
-    const { ayahNumber: currentAyah, juzNumber: currentJuz } = useMemo(
+    const { ayahNumber: estimatedAyah, juzNumber: estimatedJuz } = useMemo(
         () => estimateCurrentAyahAndJuz(surahNumber, currentTime, duration),
         [surahNumber, currentTime, duration]
     );
+    const currentAyah = duration > 0 && currentTime > 0 ? estimatedAyah : (lastAyahNumber ?? estimatedAyah);
+    const currentJuz =
+        duration > 0 && currentTime > 0 ? estimatedJuz : getJuzForSurahAyah(surahNumber, currentAyah);
 
     const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
@@ -704,6 +733,16 @@ function ListenQuran({ onBack, onNavigate }: ListenQuranProps) {
                     </div>
                 </div>
 
+                {/* بطاقة الآية الحالية (تظهر أثناء التشغيل فقط وتختفي تماماً عند الإيقاف مع الاحتفاظ بآخر آية مقروءة) */}
+                {isPlaying && showAyahCard && (
+                    <ListenActiveAyahCard
+                        surahNumber={surahNumber}
+                        surahName={surahName}
+                        ayahNumber={currentAyah}
+                        language={language}
+                    />
+                )}
+
                 {/* 3. بطاقة مؤقت النوم (Sleep Timer) مجسمة بالكامل مع أزرار ثلاثية الأبعاد */}
                 <div 
                     id="listen-sleep-timer-card"
@@ -934,6 +973,45 @@ function ListenQuran({ onBack, onNavigate }: ListenQuranProps) {
                                 className={`app-3d-switch-thumb ${isBlackTheme && isContinuousPlay ? 'app-3d-switch-thumb-dark' : ''} absolute top-1 w-5 h-5 rounded-full transition-all duration-300 ease-in-out ${isContinuousPlay ? (isRTL ? 'right-6' : 'left-6') : (isRTL ? 'right-1' : 'left-1')}`}
                                 style={{
                                     backgroundColor: isBlackTheme && isContinuousPlay ? '#000000' : '#FFFFFF',
+                                }}
+                            ></span>
+                        </button>
+                    </div>
+
+                    {/* خيار تفعيل وتعطيل بطاقة النص القرآني */}
+                    <div 
+                        onClick={handleToggleShowAyahCard}
+                        className={`p-3 rounded-2xl flex items-center justify-between cursor-pointer ${innerToggleRowClass}`}
+                    >
+                        <label htmlFor="ayah-card-toggle" className="font-bold text-sm flex items-center gap-2.5 cursor-pointer" onClick={e => e.stopPropagation()}>
+                            <div 
+                                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${circleBadgeOnInnerClass}`}
+                                style={{ color: primaryColor }}
+                            >
+                                <BookOpen className="w-3.5 h-3.5" />
+                            </div>
+                            <span>{tListen('ayahCardToggle', language)}</span>
+                        </label>
+                        <button
+                            id="ayah-card-toggle"
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleShowAyahCard();
+                            }}
+                            className="app-3d-switch-track relative w-12 h-7 rounded-full transition-colors cursor-pointer border-0 shrink-0"
+                            style={{ 
+                                backgroundColor: showAyahCard 
+                                    ? primaryColor 
+                                    : (isBlackTheme ? '#3f3f46' : '#CBD5E1'),
+                            }}
+                            aria-checked={showAyahCard}
+                            role="switch"
+                        >
+                            <span 
+                                className={`app-3d-switch-thumb ${isBlackTheme && showAyahCard ? 'app-3d-switch-thumb-dark' : ''} absolute top-1 w-5 h-5 rounded-full transition-all duration-300 ease-in-out ${showAyahCard ? (isRTL ? 'right-6' : 'left-6') : (isRTL ? 'right-1' : 'left-1')}`}
+                                style={{
+                                    backgroundColor: isBlackTheme && showAyahCard ? '#000000' : '#FFFFFF',
                                 }}
                             ></span>
                         </button>

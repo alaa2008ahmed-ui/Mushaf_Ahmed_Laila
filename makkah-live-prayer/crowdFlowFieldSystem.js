@@ -14,35 +14,65 @@ const GRID_ROWS = 164; // Z: -190 .. +138
 const CELL_COUNT = GRID_COLS * GRID_ROWS;
 const INF_DIST = 1e7;
 
-// Outer perimeter gates & exterior plaza approach spawn pockets (strictly outside Mosque walls)
-const EXTERIOR_SPAWN_GATES = [
-  // South Plaza
-  { id: 'gate-1', x: -10, z: 126, spreadX: 16, spreadZ: 6, female: false, dir: 'south' },
-  { id: 'gate-5', x: 28, z: 126, spreadX: 14, spreadZ: 6, female: false, dir: 'south' },
-  { id: 'gate-8', x: 52, z: 122, spreadX: 10, spreadZ: 6, female: false, dir: 'south' },
-  // East & Mas'a
-  { id: 'gate-13', x: 78, z: 126, spreadX: 10, spreadZ: 6, female: false, dir: 'east' },
-  { id: 'gate-15', x: 118, z: 32, spreadX: 6, spreadZ: 14, female: false, dir: 'east' },
-  { id: 'gate-19', x: 120, z: 0, spreadX: 6, spreadZ: 14, female: false, dir: 'east' },
-  { id: 'gate-22', x: 118, z: -32, spreadX: 6, spreadZ: 14, female: false, dir: 'east' },
-  { id: 'gate-25', x: 76, z: -124, spreadX: 12, spreadZ: 8, female: false, dir: 'east' },
-  // West & King Fahd
-  { id: 'gate-62', x: -108, z: -38, spreadX: 6, spreadZ: 12, female: false, dir: 'west' },
-  { id: 'gate-70', x: -110, z: -6, spreadX: 6, spreadZ: 12, female: false, dir: 'west' },
-  { id: 'gate-79', x: -112, z: 26, spreadX: 6, spreadZ: 16, female: false, dir: 'west' },
-  { id: 'gate-88', x: -108, z: 82, spreadX: 8, spreadZ: 12, female: false, dir: 'west' },
-  // North-East Expansion (Male)
-  { id: 'gate-100', x: -2, z: -183, spreadX: 14, spreadZ: 5, female: false, dir: 'north' },
-  { id: 'gate-104', x: 34, z: -181, spreadX: 14, spreadZ: 5, female: false, dir: 'north' },
-  { id: 'gate-119', x: 112, z: -86, spreadX: 8, spreadZ: 12, female: false, dir: 'north' },
-  // North-West Expansion & NW Plaza (Dedicated Women's Gates)
-  { id: 'gate-142', x: -42, z: -181, spreadX: 16, spreadZ: 5, female: true, dir: 'nw' },
-  { id: 'gate-160', x: -112, z: -88, spreadX: 6, spreadZ: 16, female: true, dir: 'nw' },
-  { id: 'nw-corner', x: -94, z: -176, spreadX: 12, spreadZ: 8, female: true, dir: 'nw' },
+// Far outer plaza perimeter spawn pockets mapped to ALL open main & secondary HARAM_GATES.
+// Every ground-floor worshipper spawns strictly at the outer border of the exterior plazas
+// (never mid-plaza or right next to a gate door) and walks across the plaza through their
+// assigned open gate centerline (`gateX, gateZ` -> `entryX, entryZ`).
+const OUTER_PLAZA_BORDER_GATES = [
+  // South outer perimeter (z = 128..134)
+  { id: 'gate-1', x: -10, z: 130.5, spreadX: 12.0, spreadZ: 3.5, gateX: -10, gateZ: 84, entryX: -10, entryZ: 72, female: false, dir: 'south' },
+  { id: 'gate-5', x: 26, z: 130.5, spreadX: 11.0, spreadZ: 3.5, gateX: 26, gateZ: 84, entryX: 24, entryZ: 72, female: false, dir: 'south' },
+  { id: 'gate-8', x: 48.5, z: 129.5, spreadX: 9.0, spreadZ: 3.5, gateX: 48.5, gateZ: 74, entryX: 46, entryZ: 63, female: false, dir: 'south' },
+  { id: 'gate-13', x: 73.4, z: 131.0, spreadX: 10.0, spreadZ: 3.5, gateX: 73.4, gateZ: 98.8, entryX: 73.4, entryZ: 84, female: false, dir: 'south' },
+  // East outer perimeter (x = 123.5..127.5)
+  { id: 'gate-15', x: 124.5, z: 32, spreadX: 3.0, spreadZ: 11.0, gateX: 88.7, gateZ: 28, entryX: 79.5, entryZ: 27, female: false, dir: 'east' },
+  { id: 'gate-19', x: 124.5, z: 0, spreadX: 3.0, spreadZ: 12.0, gateX: 88.7, gateZ: 0, entryX: 74.0, entryZ: 0, female: false, dir: 'east' },
+  { id: 'gate-22', x: 124.5, z: -30, spreadX: 3.0, spreadZ: 11.0, gateX: 88.7, gateZ: -28, entryX: 79.0, entryZ: -27, female: false, dir: 'east' },
+  { id: 'gate-25', x: 123.5, z: -84, spreadX: 3.0, spreadZ: 10.0, gateX: 73.4, gateZ: -81.5, entryX: 73.4, entryZ: -68, female: false, dir: 'east' },
+  // West outer perimeter (x = -114.5..-118.5)
+  { id: 'gate-62', x: -115.5, z: -36, spreadX: 3.0, spreadZ: 10.0, gateX: -54, gateZ: -34, entryX: -43, entryZ: -28, female: false, dir: 'west' },
+  { id: 'gate-70', x: -115.5, z: -6, spreadX: 3.0, spreadZ: 11.0, gateX: -63.5, gateZ: -6, entryX: -51, entryZ: -5, female: false, dir: 'west' },
+  { id: 'gate-79', x: -116.0, z: 24, spreadX: 3.0, spreadZ: 12.0, gateX: -86, gateZ: 24, entryX: -72, entryZ: 22, female: false, dir: 'west' },
+  { id: 'gate-88', x: -114.5, z: 82, spreadX: 3.5, spreadZ: 12.0, gateX: -60, gateZ: 68, entryX: -50, entryZ: 58, female: false, dir: 'west' },
+  // North & North-East outer perimeter (z = -182..-186)
+  { id: 'gate-40', x: 52, z: -183.5, spreadX: 10.0, spreadZ: 3.0, gateX: 42, gateZ: -60, entryX: 38, entryZ: -46, female: false, dir: 'north' },
+  { id: 'gate-45', x: 0, z: -184.0, spreadX: 10.0, spreadZ: 3.0, gateX: 0, gateZ: -63, entryX: 0, entryZ: -48, female: false, dir: 'north' },
+  { id: 'gate-100', x: 0, z: -184.0, spreadX: 12.0, spreadZ: 3.0, gateX: 0, gateZ: -155, entryX: 0, entryZ: -140, female: false, dir: 'north' },
+  { id: 'gate-104', x: 32, z: -183.5, spreadX: 10.0, spreadZ: 3.0, gateX: 30, gateZ: -150, entryX: 28, entryZ: -136, female: false, dir: 'north' },
+  { id: 'gate-119', x: 122.5, z: -112, spreadX: 3.0, spreadZ: 11.0, gateX: 56, gateZ: -86, entryX: 43, entryZ: -82, female: false, dir: 'east' },
+  // North-West Expansion & NW Plaza (Dedicated Women's Gates — far NW outer borders)
+  { id: 'gate-53', x: -50, z: -183.5, spreadX: 10.0, spreadZ: 3.0, gateX: -39, gateZ: -60, entryX: -35, entryZ: -46, female: true, dir: 'nw' },
+  { id: 'gate-142', x: -32, z: -183.5, spreadX: 11.0, spreadZ: 3.0, gateX: -30, gateZ: -150, entryX: -28, entryZ: -136, female: true, dir: 'nw' },
+  { id: 'gate-160', x: -115.5, z: -88, spreadX: 3.0, spreadZ: 12.0, gateX: -76, gateZ: -86, entryX: -60, entryZ: -83, female: true, dir: 'nw' },
+  { id: 'nw-corner', x: -96, z: -183.0, spreadX: 12.0, spreadZ: 3.0, gateX: -76, gateZ: -86, entryX: -60, entryZ: -83, female: true, dir: 'nw' },
 ];
 
-const MALE_SPAWN_GATES = EXTERIOR_SPAWN_GATES.filter((g) => !g.female);
-const FEMALE_SPAWN_GATES = EXTERIOR_SPAWN_GATES.filter((g) => g.female);
+const MALE_SPAWN_GATES = OUTER_PLAZA_BORDER_GATES.filter((g) => !g.female);
+const FEMALE_SPAWN_GATES = OUTER_PLAZA_BORDER_GATES.filter((g) => g.female);
+
+const MASA_X = HARAM_DIMENSIONS.masaX;
+// Interior 2nd-floor stair/escalator portals matching 2nd-floor prayer slabs (zero rooftops)
+const RIWAQ_2F_STAIRS = [
+  [-10, 49.5],
+  [24, 44.5],
+  [-49.5, 10],
+  [-42, -26],
+  [42, -26],
+];
+const MASA_2F_STAIRS = [
+  [MASA_X - 8.5, 22],
+  [MASA_X + 8.5, 22],
+  [MASA_X - 8.5, -22],
+  [MASA_X + 8.5, -22],
+];
+const EXP_2F_STAIRS_FEMALE = [
+  [-44, -90],
+  [-24, -80],
+];
+const EXP_2F_STAIRS_MALE = [
+  [24, -80],
+  [44, -90],
+];
 
 const INFLOW_TARGETS = [
   // 0: Inner Mataf Core (4 quadrants around Kaaba)
@@ -178,8 +208,17 @@ export class HaramCrowdFlowFieldSystem {
     this.dynHead = new Int32Array(this.dynCols * this.dynRows).fill(-1);
     this.dynNext = null; // allocated lazily for max pool size
 
+    // Per-gate load counters for fair load-balanced distribution across all four sides
+    this._maleGateLoad = new Int32Array(MALE_SPAWN_GATES.length);
+    this._femaleGateLoad = new Int32Array(FEMALE_SPAWN_GATES.length);
+
     this._buildNavGrid();
     this._buildAllFields();
+  }
+
+  resetGateLoads() {
+    this._maleGateLoad.fill(0);
+    this._femaleGateLoad.fill(0);
   }
 
   _worldToCol(x) {
@@ -292,6 +331,14 @@ export class HaramCrowdFlowFieldSystem {
           this.blocked[rowOff + c] = 1;
           continue;
         }
+        // Protected Imam Sanctuary & Microphone Stand Exclusion Zone behind Maqam Ibrahim
+        if (
+          (px >= 10.0 && px <= 14.05 && Math.abs(pz - -0.95) <= 2.05) ||
+          (px - 12.10) * (px - 12.10) + (pz - -0.95) * (pz - -0.95) < 2.05 * 2.05
+        ) {
+          this.blocked[rowOff + c] = 1;
+          continue;
+        }
         if (px >= masaX - 15.0 && px <= masaX + 15.0) {
           if (Math.abs(px - masaX) > 2.0 && Math.abs(px - masaX) < 3.3 && Math.abs(pz) < 57.5) {
             this.blocked[rowOff + c] = 1;
@@ -326,11 +373,13 @@ export class HaramCrowdFlowFieldSystem {
       const len = Math.hypot(dx, dz) || 1;
       const ux = dx / len;
       const uz = dz / len;
-      // Carve doorway mouth cleanly from 5m outside to 5m inside
-      for (let t = -5.0; t <= 5.0; t += 1.5) {
-        this._markDisc(gx + ux * t, gz + uz * t, 2.4, 0);
+      const isRoyal = g.id === 'gate-1' || g.id === 'gate-79' || g.id === 'gate-100';
+      const carveRad = isRoyal ? 3.8 : g.isMajor ? 3.2 : 2.6;
+      // Carve wide unobstructed doorway center from 7m outside to 14m inside
+      for (let t = -7.0; t <= Math.min(len, 14.0); t += 1.5) {
+        this._markDisc(gx + ux * t, gz + uz * t, carveRad, 0);
       }
-      this._markBottleneck(gx, gz, 5.8);
+      this._markBottleneck(gx, gz, isRoyal ? 6.4 : 5.2);
     }
   }
 
@@ -419,8 +468,8 @@ export class HaramCrowdFlowFieldSystem {
           if (wx > -18.0 && wz > -90.0) continue;
         }
 
-        // Slight bottleneck penalty favors wider main gates slightly over cramped narrow corners
-        const nextD = curD + COST8[k] * (1.0 + this.bottleneckMask[nIdx] * 0.25);
+        // Light bottleneck penalty balances traffic fairly across main and secondary gates
+        const nextD = curD + COST8[k] * (1.0 + this.bottleneckMask[nIdx] * 0.12);
         if (nextD < dist[nIdx]) {
           dist[nIdx] = nextD;
           heap.push(nIdx, nextD);
@@ -501,21 +550,26 @@ export class HaramCrowdFlowFieldSystem {
     }
 
     const maleExitSeeds = MALE_SPAWN_GATES.map((g) => [g.x, g.z]);
-    // Additional outer plaza street perimeter edges so outer-plaza rows exit quickly
+    // Ensure every open exterior gate threshold is included as an exit sink corridor
     maleExitSeeds.push(
-      [-60, 130],
-      [10, 130],
-      [75, 130],
-      [124, 65],
-      [124, -65],
-      [-115, 55],
-      [-115, -20],
-      [18, -184]
+      [-60, 132],
+      [-10, 132],
+      [26, 132],
+      [75, 132],
+      [125, 65],
+      [125, 18],
+      [125, -18],
+      [125, -65],
+      [-116, 65],
+      [-116, 15],
+      [-116, -24],
+      [18, -184],
+      [48, -184]
     );
     this.exitMaleField = this._computeDijkstraField(maleExitSeeds, false);
 
     const femaleExitSeeds = FEMALE_SPAWN_GATES.map((g) => [g.x, g.z]);
-    femaleExitSeeds.push([-68, -182], [-114, -120], [-114, -66]);
+    femaleExitSeeds.push([-68, -184], [-116, -120], [-116, -66]);
     this.exitFemaleField = this._computeDijkstraField(femaleExitSeeds, true);
   }
 
@@ -557,9 +611,112 @@ export class HaramCrowdFlowFieldSystem {
   }
 
   /**
-   * Returns inflow field index (`0..5` or `-1` for direct outer-plaza steering).
+   * Returns Dijkstra cell distance to nearest sink for `(x, z)`. Zero allocations.
    */
-  getInflowFieldForSlot(x, z, zone, isFemale) {
+  sampleDist(field, x, z) {
+    const c = this._worldToCol(x);
+    const r = this._worldToRow(z);
+    return field.dist[r * GRID_COLS + c];
+  }
+
+  /**
+   * Checks whether straight segment `(x0, z0) -> (x1, z1)` is free of solid walls,
+   * Kaaba/Maqam colliders, and female-corridor boundaries. Zero allocations.
+   */
+  hasLineOfSight(x0, z0, x1, z1, femaleOnlyBounds = false) {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 1.2) return true;
+    const steps = Math.min(96, Math.ceil(dist / 1.1));
+    const inv = 1 / steps;
+    for (let i = 1; i < steps; i++) {
+      const t = i * inv;
+      const px = x0 + dx * t;
+      const pz = z0 + dz * t;
+      if (femaleOnlyBounds && px > -18.0 && pz > -90.0) return false;
+      const c = this._worldToCol(px);
+      const r = this._worldToRow(pz);
+      if (this.blocked[r * GRID_COLS + c] === 1) return false;
+    }
+    return true;
+  }
+
+  /**
+   * If desired heading `(dirX, dirZ)` leads into a blocked wall/pillar cell within ~1.6m,
+   * picks the closest unobstructed angled slide direction (`out.x`, `out.z`).
+   */
+  steerAroundGridBlockers(wx, wz, dirX, dirZ, femaleOnlyBounds, out) {
+    const lookX = wx + dirX * 1.65;
+    const lookZ = wz + dirZ * 1.65;
+    const c0 = this._worldToCol(lookX);
+    const r0 = this._worldToRow(lookZ);
+    const blockedAhead =
+      this.blocked[r0 * GRID_COLS + c0] === 1 ||
+      (femaleOnlyBounds && lookX > -18.0 && lookZ > -90.0);
+    if (!blockedAhead) {
+      out.x = dirX;
+      out.z = dirZ;
+      return;
+    }
+    const baseAng = Math.atan2(dirZ, dirX);
+    const probeOffsets = [0.61, -0.61, 1.13, -1.13, 1.66, -1.66, 2.2, -2.2];
+    for (let i = 0; i < probeOffsets.length; i++) {
+      const ang = baseAng + probeOffsets[i];
+      const ax = Math.cos(ang);
+      const az = Math.sin(ang);
+      const tx = wx + ax * 1.75;
+      const tz = wz + az * 1.75;
+      if (femaleOnlyBounds && tx > -18.0 && tz > -90.0) continue;
+      const cc = this._worldToCol(tx);
+      const rr = this._worldToRow(tz);
+      if (this.blocked[rr * GRID_COLS + cc] === 0) {
+        out.x = ax;
+        out.z = az;
+        return;
+      }
+    }
+    out.x = dirX;
+    out.z = dirZ;
+  }
+
+  /**
+   * Returns whether navigation grid cell at `(x, z)` is solid/blocked.
+   */
+  isWorldCellBlocked(x, z, femaleOnlyBounds = false) {
+    if (femaleOnlyBounds && x > -18.0 && z > -90.0) return true;
+    const c = this._worldToCol(x);
+    const r = this._worldToRow(z);
+    return this.blocked[r * GRID_COLS + c] === 1;
+  }
+
+  _nudgeOutToWalkable(out, femaleOnlyBounds = false) {
+    out.x = Math.max(GRID_MIN_X + 2, Math.min(GRID_MIN_X + GRID_COLS * CELL_SIZE - 2, out.x));
+    out.z = Math.max(GRID_MIN_Z + 2, Math.min(GRID_MIN_Z + GRID_ROWS * CELL_SIZE - 2, out.z));
+    if (!this.isWorldCellBlocked(out.x, out.z, femaleOnlyBounds)) return;
+    const c0 = this._worldToCol(out.x);
+    const r0 = this._worldToRow(out.z);
+    for (let rad = 1; rad <= 4; rad++) {
+      for (let k = 0; k < 8; k++) {
+        const nc = clampInt(c0 + DX8[k] * rad, 1, GRID_COLS - 2);
+        const nr = clampInt(r0 + DZ8[k] * rad, 1, GRID_ROWS - 2);
+        const wx = this._colToWorld(nc);
+        const wz = this._rowToWorld(nr);
+        if (femaleOnlyBounds && wx > -18.0 && wz > -90.0) continue;
+        if (this.blocked[nr * GRID_COLS + nc] === 0) {
+          out.x = wx;
+          out.z = wz;
+          return;
+        }
+      }
+    }
+  }
+
+  /**
+   * Returns inflow field index (`0..5`, `-1` for outer-plaza steering, or `-3` for 2nd-floor interior deck walk).
+   */
+  getInflowFieldForSlot(x, z, zone, isFemale, isSecondFloor = false) {
+    if (isSecondFloor) return -3;
     if (isFemale) {
       return zone === 3 ? -1 : 5;
     }
@@ -573,74 +730,139 @@ export class HaramCrowdFlowFieldSystem {
   }
 
   /**
-   * Deterministic exterior spawn position outside the Haram gates/plaza edges for a slot.
-   * Ensures worshippers materialize outside walls/streets and walk through real doors.
+   * Picks an interior stairwell/escalator landing on the matching 2nd-floor prayer slab.
    */
-  pickSpawnPointForSlot(slotIdx, targetX, targetZ, zone, isFemale, out) {
-    const pool = isFemale ? FEMALE_SPAWN_GATES : MALE_SPAWN_GATES;
+  pickSecondFloorPortalForSlot(slotIdx, px, pz, isFemale, out) {
+    let pool;
+    if (px >= 59.0 && Math.abs(pz) <= 60.5) {
+      pool = MASA_2F_STAIRS;
+    } else if (pz <= -60.5) {
+      pool = isFemale || px < 0 ? EXP_2F_STAIRS_FEMALE : EXP_2F_STAIRS_MALE;
+    } else {
+      pool = RIWAQ_2F_STAIRS;
+    }
 
-    // For Outer Plaza worshippers (zone 3), spawn just outside the nearest exterior street edge
-    if (zone === 3) {
-      const rJitter = (hash01(slotIdx, 31) - 0.5) * 14.0;
-      const rDepth = hash01(slotIdx, 47) * 6.0;
-      if (isFemale) {
-        if (targetX <= -84.0) {
-          out.x = -114.5 - rDepth * 0.5;
-          out.z = Math.max(-178, Math.min(-54, targetZ + rJitter * 0.5));
-        } else {
-          out.x = Math.max(-108, Math.min(-26, targetX + rJitter * 0.5));
-          out.z = -182.5 - rDepth * 0.6;
-        }
-        return;
+    let bestIdx = 0;
+    let secondIdx = 0;
+    let d1 = Infinity;
+    let d2 = Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const dx = pool[i][0] - px;
+      const dz = pool[i][1] - pz;
+      const d = dx * dx + dz * dz;
+      if (d < d1) {
+        d2 = d1;
+        secondIdx = bestIdx;
+        d1 = d;
+        bestIdx = i;
+      } else if (d < d2) {
+        d2 = d;
+        secondIdx = i;
       }
-      if (targetZ >= 84.0) {
-        out.x = Math.max(-110, Math.min(118, targetX + rJitter));
-        out.z = 130.5 + rDepth * 0.7;
-      } else if (targetZ <= -104.0) {
-        out.x = Math.max(-22, Math.min(92, targetX + rJitter));
-        out.z = -182.5 - rDepth * 0.6;
-      } else if (targetX >= 86.0) {
-        out.x = 123.5 + rDepth * 0.6;
-        out.z = Math.max(-175, Math.min(92, targetZ + rJitter));
-      } else {
-        out.x = -114.5 - rDepth * 0.6;
-        out.z = Math.max(-50, Math.min(96, targetZ + rJitter));
-      }
+    }
+
+    const chosen = hash01(slotIdx, 29) < 0.72 ? pool[bestIdx] : pool[secondIdx];
+    const jx = (hash01(slotIdx, 53) - 0.5) * 1.2;
+    const jz = (hash01(slotIdx, 67) - 0.5) * 1.2;
+    out.x = chosen[0] + jx;
+    out.z = chosen[1] + jz;
+  }
+
+  /**
+   * Deterministic exterior spawn position strictly at the far outer edges/borders
+   * of the Masjid al-Haram exterior plazas.
+   * Assigns every interior worshipper via load-balanced selection across ALL open
+   * main & secondary gates on all four sides and populates `out.gateX/gateZ/entryX/entryZ`
+   * so walkers travel straight through wide gate centers without clumping or pillar stops.
+   */
+  pickSpawnPointForSlot(slotIdx, targetX, targetZ, zone, isFemale, isSecondFloor, out) {
+    out.gateX = targetX;
+    out.gateZ = targetZ;
+    out.entryX = targetX;
+    out.entryZ = targetZ;
+    out.useGateWaypoint = false;
+
+    if (isSecondFloor) {
+      this.pickSecondFloorPortalForSlot(slotIdx, targetX, targetZ, isFemale, out);
       return;
     }
 
-    // Interior zones (Mataf / Riwaqs / Mas'a / Expansions): pick from nearest 3 gates weighted deterministically
-    let best1 = 0;
-    let best2 = 0;
-    let best3 = 0;
-    let d1 = Infinity;
-    let d2 = Infinity;
-    let d3 = Infinity;
+    const pool = isFemale ? FEMALE_SPAWN_GATES : MALE_SPAWN_GATES;
+    const loads = isFemale ? this._femaleGateLoad : this._maleGateLoad;
+
+    // For Outer Plaza worshippers (zone 3), strictly spawn at the far outer street border
+    if (zone === 3) {
+      const rJitter = (hash01(slotIdx, 31) - 0.5) * 16.0;
+      const rDepth = hash01(slotIdx, 47) * 4.5;
+      if (isFemale) {
+        if (targetX <= -84.0) {
+          out.x = -115.5 - rDepth * 0.6;
+          out.z = Math.max(-180, Math.min(-54, targetZ + rJitter * 0.5));
+        } else {
+          out.x = Math.max(-110, Math.min(-24, targetX + rJitter * 0.5));
+          out.z = -183.5 - rDepth * 0.6;
+        }
+        this._nudgeOutToWalkable(out, true);
+        return;
+      }
+      if (targetZ >= 84.0) {
+        out.x = Math.max(-112, Math.min(120, targetX + rJitter));
+        out.z = 130.5 + rDepth * 0.7;
+      } else if (targetZ <= -104.0) {
+        out.x = Math.max(-22, Math.min(92, targetX + rJitter));
+        out.z = -183.5 - rDepth * 0.6;
+      } else if (targetX >= 86.0) {
+        out.x = 124.5 + rDepth * 0.6;
+        out.z = Math.max(-178, Math.min(96, targetZ + rJitter));
+      } else {
+        out.x = -115.5 - rDepth * 0.6;
+        out.z = Math.max(-50, Math.min(102, targetZ + rJitter));
+      }
+      this._nudgeOutToWalkable(out, false);
+      return;
+    }
+
+    // Interior zones (Mataf / Riwaqs / Mas'a / Expansions):
+    // Fair load-balanced assignment across ALL open gates on all 4 sides combining
+    // distance to target + current gate load penalty so every gate receives balanced flow
+    // and no single door overflows while side gates remain empty.
+    let avgLoad = 0;
+    for (let i = 0; i < pool.length; i++) avgLoad += loads[i];
+    avgLoad /= Math.max(1, pool.length);
+
+    let chosenIdx = 0;
+    let bestScore = Infinity;
+    const isCentralMataf = zone === 0 || Math.hypot(targetX, targetZ) < 46;
+    const hashBias = hash01(slotIdx, 19);
 
     for (let i = 0; i < pool.length; i++) {
       const g = pool[i];
-      const dx = g.x - targetX;
-      const dz = g.z - targetZ;
-      const d = dx * dx + dz * dz;
-      if (d < d1) {
-        d3 = d2; best3 = best2;
-        d2 = d1; best2 = best1;
-        d1 = d; best1 = i;
-      } else if (d < d2) {
-        d3 = d2; best3 = best2;
-        d2 = d; best2 = i;
-      } else if (d < d3) {
-        d3 = d; best3 = i;
+      const dist = Math.hypot(g.gateX - targetX, g.gateZ - targetZ);
+      // Central Mataf uses stronger round-robin load balancing so all 4 directions fill equally
+      const loadPenalty = (loads[i] - avgLoad) * (isCentralMataf ? 46.0 : 28.0);
+      const distWeight = isCentralMataf ? 0.25 : 0.72;
+      const jitter = (hash01(slotIdx, 97 + i * 13) - 0.5) * 14.0;
+      // Slight rotation preference for perfectly uniform live-sync initial spread
+      const rrPenalty = i === Math.floor(hashBias * pool.length) ? -12.0 : 0.0;
+      const score = dist * distWeight + loadPenalty + jitter + rrPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        chosenIdx = i;
       }
     }
 
-    const rGate = hash01(slotIdx, 19);
-    const chosenIdx = rGate < 0.55 ? best1 : rGate < 0.85 ? best2 : best3;
+    loads[chosenIdx]++;
     const gate = pool[chosenIdx];
     const jx = (hash01(slotIdx, 53) - 0.5) * gate.spreadX;
     const jz = (hash01(slotIdx, 67) - 0.5) * gate.spreadZ;
-    out.x = Math.max(GRID_MIN_X + 2, Math.min(GRID_MIN_X + GRID_COLS * CELL_SIZE - 2, gate.x + jx));
-    out.z = Math.max(GRID_MIN_Z + 2, Math.min(GRID_MIN_Z + GRID_ROWS * CELL_SIZE - 2, gate.z + jz));
+    out.x = gate.x + jx;
+    out.z = gate.z + jz;
+    out.gateX = gate.gateX;
+    out.gateZ = gate.gateZ;
+    out.entryX = gate.entryX;
+    out.entryZ = gate.entryZ;
+    out.useGateWaypoint = true;
+    this._nudgeOutToWalkable(out, isFemale);
   }
 
   /**

@@ -254,6 +254,10 @@ export function createArticulatedPrayerPool(
 
   // Lower-body garments & anatomical feet
   const pelvisInst = makeInst(geos.pPelvisWrapGeo, clothMat);
+  const maleIzarGeo = geos.cIzarGeo.clone();
+  maleIzarGeo.translate(0, -0.85, 0);
+  if (track) track(maleIzarGeo);
+  const ihramIzarInst = makeInst(maleIzarGeo, clothMat);
   const thighLInst = makeInst(geos.pThighGeo, clothMat);
   const thighRInst = makeInst(geos.pThighGeo, clothMat);
   const calfLInst = makeInst(geos.pCalfGeo, clothMat);
@@ -283,6 +287,7 @@ export function createArticulatedPrayerPool(
 
   const allInsts: THREE.InstancedMesh[] = [
     pelvisInst,
+    ihramIzarInst,
     thighLInst,
     thighRInst,
     calfLInst,
@@ -321,11 +326,13 @@ export function createArticulatedPrayerPool(
     garmentKindArr[idx] =
       style.garmentKind === 'robe' ? 2 : style.garmentKind === 'ihram' ? 1 : 0;
 
+    const calfCol = style.garmentKind === 'ihram' ? style.skinColor : style.lowerGarmentColor;
     setColorFromAny(pelvisInst, idx, style.lowerGarmentColor);
+    setColorFromAny(ihramIzarInst, idx, style.lowerGarmentColor);
     setColorFromAny(thighLInst, idx, style.lowerGarmentColor);
     setColorFromAny(thighRInst, idx, style.lowerGarmentColor);
-    setColorFromAny(calfLInst, idx, style.lowerGarmentColor);
-    setColorFromAny(calfRInst, idx, style.lowerGarmentColor);
+    setColorFromAny(calfLInst, idx, calfCol);
+    setColorFromAny(calfRInst, idx, calfCol);
     setColorFromAny(femaleAbayaLowerInst, idx, style.lowerGarmentColor);
     setColorFromAny(femaleSeatedSkirtInst, idx, style.lowerGarmentColor);
 
@@ -531,10 +538,10 @@ export function createArticulatedPrayerPool(
 
     // Garment drape fullness so robes/thobes/abayas & ihram wrap modestly over bent knees/thighs
     // while female worshippers ALWAYS wear a single unified flowing Abaya / seated skirt (zero trousers).
-    const pelvisSx = gKind === 2 ? 1.14 : gKind === 1 ? 1.10 : 1.02;
-    const pelvisSz = gKind === 2 ? 1.12 : gKind === 1 ? 1.08 : 1.02;
-    const thighThick = gKind === 2 ? 1.24 : gKind === 1 ? 1.18 : 1.05;
-    const calfThick = gKind === 2 ? 1.18 : gKind === 1 ? 1.12 : 1.02;
+    const pelvisSx = gKind === 2 ? 1.14 : gKind === 1 ? 1.16 : 1.02;
+    const pelvisSz = gKind === 2 ? 1.12 : gKind === 1 ? 1.14 : 1.02;
+    const thighThick = gKind === 2 ? 1.24 : gKind === 1 ? 1.28 : 1.05;
+    const calfThick = gKind === 2 ? 1.18 : gKind === 1 ? 0.94 : 1.02;
     const armThick = gKind === 2 ? 1.08 : gKind === 1 ? 0.96 : hasSS ? 0.94 : 1.02;
     const footScale = isFemale ? 0.78 : 1.0;
 
@@ -542,6 +549,7 @@ export function createArticulatedPrayerPool(
     if (isFemale) {
       // Strictly hide separated thigh/calf trouser tubes and pelvis brief on all women
       pelvisInst.setMatrixAt(idx, _zeroMat);
+      ihramIzarInst.setMatrixAt(idx, _zeroMat);
       thighLInst.setMatrixAt(idx, _zeroMat);
       thighRInst.setMatrixAt(idx, _zeroMat);
       calfLInst.setMatrixAt(idx, _zeroMat);
@@ -594,9 +602,49 @@ export function createArticulatedPrayerPool(
       _mLocal.makeScale(footScale, footScale, footScale);
       _mScaled.multiplyMatrices(_mFoot, _mLocal);
       footRInst.setMatrixAt(idx, _mScaled);
+    } else if (gKind === 1 && kneel < 0.48 && postMode === 'salah') {
+      // Male Ihram upright / Takbir / Qiyam / Ruku: sculpted wrapped cotton Izar skirt + bare lower legs & feet
+      femaleAbayaLowerInst.setMatrixAt(idx, _zeroMat);
+      femaleSeatedSkirtInst.setMatrixAt(idx, _zeroMat);
+      pelvisInst.setMatrixAt(idx, _zeroMat);
+      _mLocal.makeScale(1.02, 1.0, 1.02);
+      _mScaled.multiplyMatrices(_mPelvis, _mLocal);
+      ihramIzarInst.setMatrixAt(idx, _mScaled);
+
+      writeLeg(
+        idx,
+        1,
+        j.legL_hx,
+        j.legL_hy,
+        j.legL_hz,
+        j.legL_cx,
+        j.legL_cy,
+        j.legL_fx,
+        j.legL_fz,
+        0.0001,
+        calfThick,
+        footScale
+      );
+      writeLeg(
+        idx,
+        -1,
+        j.legR_hx,
+        j.legR_hy,
+        j.legR_hz,
+        j.legR_cx,
+        j.legR_cy,
+        j.legR_fx,
+        j.legR_fz,
+        0.0001,
+        calfThick,
+        footScale
+      );
+      thighLInst.setMatrixAt(idx, _zeroMat);
+      thighRInst.setMatrixAt(idx, _zeroMat);
     } else {
       femaleAbayaLowerInst.setMatrixAt(idx, _zeroMat);
       femaleSeatedSkirtInst.setMatrixAt(idx, _zeroMat);
+      ihramIzarInst.setMatrixAt(idx, _zeroMat);
 
       _mLocal.makeScale(pelvisSx, 1.0 + 0.04 * kneel, pelvisSz);
       _mScaled.multiplyMatrices(_mPelvis, _mLocal);
@@ -714,15 +762,16 @@ export function createArticulatedPrayerPool(
     evaluateArticulatedJointHierarchy(wx, wy, wz, yaw, scW, scH, j);
 
     // Modest garment drape fullness over articulated legs without puffy conical bell skirts
-    const pelvisSx = gKind === 2 ? 1.14 : gKind === 1 ? 1.10 : 1.02;
-    const pelvisSz = gKind === 2 ? 1.12 : gKind === 1 ? 1.08 : 1.02;
-    const thighThick = gKind === 2 ? 1.22 : gKind === 1 ? 1.16 : 1.05;
-    const calfThick = gKind === 2 ? 1.16 : gKind === 1 ? 1.10 : 1.02;
+    const pelvisSx = gKind === 2 ? 1.14 : gKind === 1 ? 1.16 : 1.02;
+    const pelvisSz = gKind === 2 ? 1.12 : gKind === 1 ? 1.14 : 1.02;
+    const thighThick = gKind === 2 ? 1.22 : gKind === 1 ? 1.28 : 1.05;
+    const calfThick = gKind === 2 ? 1.16 : gKind === 1 ? 0.94 : 1.02;
     const armThick = gKind === 2 ? 1.06 : gKind === 1 ? 0.96 : hasSS ? 0.94 : 1.02;
     const footScale = isFemale ? 0.78 : 1.0;
 
     if (isFemale) {
       pelvisInst.setMatrixAt(idx, _zeroMat);
+      ihramIzarInst.setMatrixAt(idx, _zeroMat);
       thighLInst.setMatrixAt(idx, _zeroMat);
       thighRInst.setMatrixAt(idx, _zeroMat);
       calfLInst.setMatrixAt(idx, _zeroMat);
@@ -758,9 +807,48 @@ export function createArticulatedPrayerPool(
       _mLocal.makeScale(footScale, footScale, footScale);
       _mScaled.multiplyMatrices(_mFoot, _mLocal);
       footRInst.setMatrixAt(idx, _mScaled);
+    } else if (gKind === 1 && j.bodyY >= -0.24) {
+      femaleAbayaLowerInst.setMatrixAt(idx, _zeroMat);
+      femaleSeatedSkirtInst.setMatrixAt(idx, _zeroMat);
+      pelvisInst.setMatrixAt(idx, _zeroMat);
+      _mLocal.makeScale(1.02, 1.0, 1.02);
+      _mScaled.multiplyMatrices(_mPelvis, _mLocal);
+      ihramIzarInst.setMatrixAt(idx, _mScaled);
+
+      writeLeg(
+        idx,
+        1,
+        j.legL_hx,
+        j.legL_hy,
+        j.legL_hz,
+        j.legL_cx,
+        j.legL_cy,
+        j.legL_fx,
+        j.legL_fz,
+        0.0001,
+        calfThick,
+        footScale
+      );
+      writeLeg(
+        idx,
+        -1,
+        j.legR_hx,
+        j.legR_hy,
+        j.legR_hz,
+        j.legR_cx,
+        j.legR_cy,
+        j.legR_fx,
+        j.legR_fz,
+        0.0001,
+        calfThick,
+        footScale
+      );
+      thighLInst.setMatrixAt(idx, _zeroMat);
+      thighRInst.setMatrixAt(idx, _zeroMat);
     } else {
       femaleAbayaLowerInst.setMatrixAt(idx, _zeroMat);
       femaleSeatedSkirtInst.setMatrixAt(idx, _zeroMat);
+      ihramIzarInst.setMatrixAt(idx, _zeroMat);
 
       _mLocal.makeScale(pelvisSx, 1.03, pelvisSz);
       _mScaled.multiplyMatrices(_mPelvis, _mLocal);
@@ -857,12 +945,14 @@ export function createArticulatedPrayerPool(
     dirty = true;
   };
 
+  let prevFlushEnd = 0;
   const flush = () => {
     if (!dirty) return;
     dirty = false;
     const hasAny = activeCount > 0;
     group.visible = hasAny;
     if (!hasAny) {
+      prevFlushEnd = 0;
       for (let k = 0; k < allInsts.length; k++) {
         allInsts[k].count = 0;
       }
@@ -870,9 +960,19 @@ export function createArticulatedPrayerPool(
     }
     let end = safeCount;
     while (end > 0 && active[end - 1] === 0) end--;
+    const uploadCount = Math.min(safeCount, Math.max(end, prevFlushEnd));
+    prevFlushEnd = end;
     for (let k = 0; k < allInsts.length; k++) {
-      allInsts[k].count = end;
-      allInsts[k].instanceMatrix.needsUpdate = true;
+      const inst = allInsts[k];
+      inst.count = end;
+      if (uploadCount > 0) {
+        const attr = inst.instanceMatrix;
+        if (typeof attr.clearUpdateRanges === 'function') {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(0, uploadCount * 16);
+        }
+        attr.needsUpdate = true;
+      }
     }
   };
 

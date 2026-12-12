@@ -202,6 +202,7 @@ export interface HaramSceneContext {
   layout: {
     colmanRacks: Array<{ x: number; z: number; rotY: number; barrels: number }>;
     drinkingFountains: Array<{ x: number; z: number; rotY: number; taps: number }>;
+    mushafStands: Array<{ x: number; z: number; rotY: number }>;
     umbrellaPositions: Array<[number, number]>;
     plazaLampCoords: Array<[number, number]>;
     pillarPositions: Array<[number, number, number]>;
@@ -253,6 +254,7 @@ export interface HaramSceneContext {
     barberInteriorLight: THREE.PointLight;
     clockHandPivots: Array<{ hourPivot: THREE.Group; minutePivot: THREE.Group }>;
     applyClockTowerLighting?: (preset: LightingPreset) => void;
+    applyLandmarksLighting?: (preset: LightingPreset) => void;
   };
 
   nav: {
@@ -421,6 +423,7 @@ export interface HaramSceneContext {
       crowdLightBeardInst: THREE.InstancedMesh;
       crowdMustacheInst: THREE.InstancedMesh;
       crowdTorsoInst: THREE.InstancedMesh;
+      crowdCoveredRidaInst: THREE.InstancedMesh;
       crowdShirtTorsoInst: THREE.InstancedMesh;
       crowdBatikTorsoInst: THREE.InstancedMesh;
       crowdSuitJacketInst: THREE.InstancedMesh;
@@ -467,6 +470,7 @@ export interface HaramSceneContext {
       crowdInstList: THREE.InstancedMesh[];
       crowdHeadLowInst: THREE.InstancedMesh;
       crowdTorsoLowInst: THREE.InstancedMesh;
+      crowdCoveredRidaLowInst: THREE.InstancedMesh;
       crowdIzarLowInst: THREE.InstancedMesh;
       crowdThobeLowInst: THREE.InstancedMesh;
       crowdTrouserPelvisLowInst: THREE.InstancedMesh;
@@ -494,6 +498,7 @@ export interface HaramSceneContext {
       seatLightBeardInst: THREE.InstancedMesh;
       seatMustacheInst: THREE.InstancedMesh;
       seatTorsoInst: THREE.InstancedMesh;
+      seatCoveredRidaInst: THREE.InstancedMesh;
       seatShirtTorsoInst: THREE.InstancedMesh;
       seatBatikTorsoInst: THREE.InstancedMesh;
       seatSuitJacketInst: THREE.InstancedMesh;
@@ -530,6 +535,7 @@ export interface HaramSceneContext {
       seatedInstList: THREE.InstancedMesh[];
       seatHeadLowInst: THREE.InstancedMesh;
       seatTorsoLowInst: THREE.InstancedMesh;
+      seatCoveredRidaLowInst: THREE.InstancedMesh;
       seatIzarLowInst: THREE.InstancedMesh;
       seatThobeLowInst: THREE.InstancedMesh;
       seatThobeLowerLowInst: THREE.InstancedMesh;
@@ -613,6 +619,7 @@ export interface HaramSceneContext {
   makkahLivePrayer?: MakkahLivePrayerHandles & {
     shouldPauseCirculation: boolean;
     circulationSpeedScale: number;
+    umrahDensityScale?: number;
     hideConflictingSceneCrowd: boolean;
     update: (
       elapsedSec: number,
@@ -1445,6 +1452,7 @@ export function createSceneContext(
     layout: {
       colmanRacks: [],
       drinkingFountains: [],
+      mushafStands: [],
       umbrellaPositions: [],
       plazaLampCoords: [],
       pillarPositions: [],

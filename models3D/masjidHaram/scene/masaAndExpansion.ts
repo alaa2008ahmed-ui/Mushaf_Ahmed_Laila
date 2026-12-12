@@ -69,7 +69,7 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     createPointedArchTrimGeometry,
     buildArchedSaudiWall,
     roof: { lowerRoofMeshes, upperRoofMeshes, roofMeshes },
-    layout: { colmanRacks, drinkingFountains },
+    layout: { colmanRacks, drinkingFountains, mushafStands },
   } = ctx;
 
   // =========================================================================
@@ -1287,24 +1287,24 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
       vestRamp.userData.ignoreCameraOcclusion = true;
       g.add(vestRamp);
     } else {
-      // Marwah (2) Protruding Northern Vestibule Wings flanking Gate 25 corridor
+      // Marwah (2) Northern Vestibule Wings aligned flush with Gate 25 (z = -81.5) so Gate 119 stays fully unobstructed
       [-9.2, 9.2].forEach((vx) => {
         const vestWing = new THREE.Mesh(
-          track(new THREE.BoxGeometry(8.8, masaRoofY, 6.2)),
+          track(new THREE.BoxGeometry(8.8, masaRoofY, 1.7)),
           stoneMat
         );
-        vestWing.position.set(vx, masaRoofY / 2, -13.8);
+        vestWing.position.set(vx, masaRoofY / 2, -10.8);
         const vestCornice = new THREE.Mesh(
-          track(new THREE.BoxGeometry(9.1, 0.55, 6.5)),
+          track(new THREE.BoxGeometry(9.1, 0.55, 1.95)),
           whiteMarbleMat
         );
-        vestCornice.position.set(vx, masaRoofY + 0.28, -13.8);
+        vestCornice.position.set(vx, masaRoofY + 0.28, -10.8);
         g.add(vestWing, vestCornice);
       });
-      const vestRoofGeo = track(new THREE.BoxGeometry(27.6, 1.1, 6.5));
+      const vestRoofGeo = track(new THREE.BoxGeometry(27.6, 1.1, 1.95));
       applyWorldPlanarUvs(vestRoofGeo, 10.0);
       const vestRoof = new THREE.Mesh(vestRoofGeo, roofMatAccent);
-      vestRoof.position.set(0, masaRoofY + 0.55, -13.8);
+      vestRoof.position.set(0, masaRoofY + 0.55, -10.8);
       upperRoofMeshes.push(vestRoof);
       masaOverheadMeshes.push(vestRoof);
       g.add(vestRoof);
@@ -1662,7 +1662,41 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
   const expColCoords: Array<[number, number]> = [];
   const expCylCoords: Array<[number, number]> = [];
   const expOctCoords: Array<[number, number]> = [];
+  const expGateCorridors = HARAM_GATES.filter(
+    (g) => g.direction === 'expansion' || g.id === 'gate-40' || g.id === 'gate-45' || g.id === 'gate-53'
+  ).map((g) => {
+    const gx = g.position[0];
+    const gz = g.position[2];
+    const ix = g.interiorWalkPoint[0];
+    const iz = g.interiorWalkPoint[2];
+    const dx = ix - gx;
+    const dz = iz - gz;
+    const len = Math.hypot(dx, dz) || 1;
+    return {
+      gx,
+      gz,
+      ux: dx / len,
+      uz: dz / len,
+      maxAlong: Math.min(len, 24),
+      clearHalfW: g.id === 'gate-100' || g.id === 'gate-45' ? 6.2 : 4.8,
+    };
+  });
+
+  const isBlockingExpGate = (cx: number, cz: number) => {
+    for (let i = 0; i < expGateCorridors.length; i++) {
+      const g = expGateCorridors[i];
+      const rx = cx - g.gx;
+      const rz = cz - g.gz;
+      const along = rx * g.ux + rz * g.uz;
+      if (along < -2.0 || along > g.maxAlong) continue;
+      const lat = Math.abs(-rx * g.uz + rz * g.ux);
+      if (lat < g.clearHalfW) return true;
+    }
+    return false;
+  };
+
   const addExpCol = (cx: number, cz: number, forceOct: boolean) => {
+    if (isBlockingExpGate(cx, cz)) return;
     expColCoords.push([cx, cz]);
     if (forceOct) expOctCoords.push([cx, cz]);
     else expCylCoords.push([cx, cz]);
@@ -1790,6 +1824,7 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     _dummy.updateMatrix();
     expMushafWoodInst.setMatrixAt(idx, _dummy.matrix);
     expMushafPageInst.setMatrixAt(idx, _dummy.matrix);
+    mushafStands.push({ x: m.x, z: m.z, rotY: m.rotY });
   });
   expMushafWoodInst.instanceMatrix.needsUpdate = true;
   expMushafWoodInst.computeBoundingSphere();
@@ -2329,7 +2364,7 @@ export function buildMasaAndExpansion(ctx: HaramSceneContext): void {
     { x: 96, z: 12, rotY: Math.PI / 2, taps: 4 },
     { x: 16, z: -124, rotY: Math.PI, taps: 4 },
     { x: 58, z: 86, rotY: 0, taps: 4 },
-    { x: 58, z: -86, rotY: Math.PI, taps: 4 }
+    { x: 57.6, z: -92.5, rotY: Math.PI / 2, taps: 4 }
   );
 
   const totalBarrels = colmanRacks.reduce((sum, r) => sum + r.barrels, 0);

@@ -1370,11 +1370,16 @@ const DailyWird: React.FC<{ onBack: () => void; onNavigate: (page: string, param
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 app-scroll-safe">
+      <main id="wird-scroll-container" className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 app-scroll-safe">
         <div className="w-full max-w-md mx-auto space-y-3">
           {!showSettings && renderProfileSelector()}
           {showSettings || !settings ? renderSettings() : renderProgress()}
         </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none shrink-0"
+          style={{ height: 'max(0px, calc(4.25rem - var(--app-bottom-clearance, 0px)))' }}
+        />
       </main>
 
       {renderDeleteConfirmModal()}

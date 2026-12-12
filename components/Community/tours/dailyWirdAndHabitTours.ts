@@ -51,24 +51,12 @@ export const DAILY_SETTINGS_STEPS: SpotlightStep[] = [
     badgeEn: 'Start',
     iconName: 'nav',
     accentColor: '#8b5cf6',
-    gradient: 'from-violet-500 to-purple-600'
+    gradient: 'from-violet-500 to-purple-600',
+    preferredPlacement: 'top'
   }
 ];
 
 export const DAILY_PROGRESS_STEPS: SpotlightStep[] = [
-  {
-    id: 'wird_notifications_toggle',
-    targetSelector: '#wird-notifications-toggle-btn',
-    titleAr: 'تفعيل وتعطيل تنبيهات الورد اليومي',
-    titleEn: 'Daily Wird Reminders Toggle',
-    descAr: 'اضغط على هذا الزر لتشغيل أو إيقاف التنبيهات اليومية لتذكيرك بقراءة وردك في الوقت المحدد (أخضر = مفعل / أحمر = معطل).',
-    descEn: 'Tap this button to turn daily wird reminder notifications on or off (Green = Enabled / Red = Disabled).',
-    badgeAr: 'التنبيهات',
-    badgeEn: 'Notifications',
-    iconName: 'bell',
-    accentColor: '#10b981',
-    gradient: 'from-emerald-500 to-teal-600'
-  },
   {
     id: 'wird_profile',
     targetSelector: '#wird-profile-selector',
@@ -132,7 +120,8 @@ export const DAILY_PROGRESS_STEPS: SpotlightStep[] = [
     badgeEn: 'Edit',
     iconName: 'action',
     accentColor: '#f59e0b',
-    gradient: 'from-amber-500 to-orange-600'
+    gradient: 'from-amber-500 to-orange-600',
+    preferredPlacement: 'top'
   },
   {
     id: 'wird_reset',
@@ -145,7 +134,8 @@ export const DAILY_PROGRESS_STEPS: SpotlightStep[] = [
     badgeEn: 'Reset',
     iconName: 'nav',
     accentColor: '#ef4444',
-    gradient: 'from-red-500 to-rose-600'
+    gradient: 'from-red-500 to-rose-600',
+    preferredPlacement: 'top'
   }
 ];
 

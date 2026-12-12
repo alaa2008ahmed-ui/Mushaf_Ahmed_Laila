@@ -125,6 +125,12 @@ export const HaramBottomDock: React.FC<HaramBottomDockProps> = React.memo(
     makkahLivePrayerSnap,
     onToggleMakkahLiveAuto,
   }) => {
+    const isLiveCongregationTime = Boolean(
+      !tourOnly &&
+        makkahLivePrayerSnap?.active &&
+        (makkahLivePrayerSnap?.autoLiveEnabled || makkahLivePrayerSnap?.isPreview)
+    );
+
     return (
       <div className={HUD_BOTTOM_WRAPPER} style={HUD_BOTTOM_STYLE}>
         <div
@@ -475,61 +481,71 @@ export const HaramBottomDock: React.FC<HaramBottomDockProps> = React.memo(
 
               {selectedGate && (
                 <div className="pt-1.5 border-t border-white/10 space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="font-extrabold text-amber-200">
+                  {isLiveCongregationTime ? (
+                    <p className="text-[10.5px] font-bold text-amber-200/90 text-center py-0.5">
                       {isEn
-                        ? `Walk to ${selectedGate.nameEn} from a surrounding landmark:`
-                        : `اختر معلماً محيطاً للانطلاق منه إلى ${selectedGate.nameAr}:`}
-                    </span>
-                    {gateRouteOrigin && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={onToggleGateRoutePlayPause}
-                          className={`px-2 py-0.5 rounded-md text-[10px] ${HUD_BTN_PRIMARY}`}
-                        >
-                          {gateRouteFinished
-                            ? isEn
-                              ? 'Replay'
-                              : 'إعادة'
-                            : gateRoutePlaying
-                              ? isEn
-                                ? 'Pause'
-                                : 'إيقاف'
-                              : isEn
-                                ? 'Resume'
-                                : 'متابعة'}
-                        </button>
-                        <span className={`${HUD_BADGE_ACCENT} text-[10px]`}>
-                          {gateRouteFinished
-                            ? isEn
-                              ? 'Arrived'
-                              : 'تم الوصول للباب'
-                            : `${Math.round(gateRouteProgress * 100)}%`}
+                        ? 'Reaching gates via surrounding landmarks is paused during congregational prayer.'
+                        : 'تم إيقاف ميزة الوصول إلى الأبواب عن طريق المعالم مؤقتاً أثناء صلاة الجماعة.'}
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className="font-extrabold text-amber-200">
+                          {isEn
+                            ? `Walk to ${selectedGate.nameEn} from a surrounding landmark:`
+                            : `اختر معلماً محيطاً للانطلاق منه إلى ${selectedGate.nameAr}:`}
                         </span>
+                        {gateRouteOrigin && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={onToggleGateRoutePlayPause}
+                              className={`px-2 py-0.5 rounded-md text-[10px] ${HUD_BTN_PRIMARY}`}
+                            >
+                              {gateRouteFinished
+                                ? isEn
+                                  ? 'Replay'
+                                  : 'إعادة'
+                                : gateRoutePlaying
+                                  ? isEn
+                                    ? 'Pause'
+                                    : 'إيقاف'
+                                  : isEn
+                                    ? 'Resume'
+                                    : 'متابعة'}
+                            </button>
+                            <span className={`${HUD_BADGE_ACCENT} text-[10px]`}>
+                              {gateRouteFinished
+                                ? isEn
+                                  ? 'Arrived'
+                                  : 'تم الوصول للباب'
+                                : `${Math.round(gateRouteProgress * 100)}%`}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5">
-                    {TOUR_EXTERIOR_ORIGINS.map((origin) => {
-                      const isSelOrigin =
-                        gateRouteOrigin?.landmarkId === origin.landmarkId;
-                      return (
-                        <button
-                          key={origin.landmarkId}
-                          type="button"
-                          onClick={() =>
-                            onStartGateRouteFromLandmark(selectedGate, origin)
-                          }
-                          className={`px-2.5 py-1.5 rounded-xl text-[11px] whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
-                            isSelOrigin ? HUD_BTN_ACTIVE : HUD_BTN_INACTIVE
-                          }`}
-                        >
-                          {isEn ? origin.nameEn : origin.nameAr}
-                        </button>
-                      );
-                    })}
-                  </div>
+                      <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5">
+                        {TOUR_EXTERIOR_ORIGINS.map((origin) => {
+                          const isSelOrigin =
+                            gateRouteOrigin?.landmarkId === origin.landmarkId;
+                          return (
+                            <button
+                              key={origin.landmarkId}
+                              type="button"
+                              onClick={() =>
+                                onStartGateRouteFromLandmark(selectedGate, origin)
+                              }
+                              className={`px-2.5 py-1.5 rounded-xl text-[11px] whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                                isSelOrigin ? HUD_BTN_ACTIVE : HUD_BTN_INACTIVE
+                              }`}
+                            >
+                              {isEn ? origin.nameEn : origin.nameAr}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>

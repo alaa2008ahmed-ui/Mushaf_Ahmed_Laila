@@ -35,6 +35,7 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     crowdLightBeardInst,
     crowdMustacheInst,
     crowdTorsoInst,
+    crowdCoveredRidaInst,
     crowdShirtTorsoInst,
     crowdBatikTorsoInst,
     crowdSuitJacketInst,
@@ -81,6 +82,7 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     crowdInstList,
     crowdHeadLowInst,
     crowdTorsoLowInst,
+    crowdCoveredRidaLowInst,
     crowdIzarLowInst,
     crowdThobeLowInst,
     crowdTrouserPelvisLowInst,
@@ -107,6 +109,7 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     seatLightBeardInst,
     seatMustacheInst,
     seatTorsoInst,
+    seatCoveredRidaInst,
     seatShirtTorsoInst,
     seatBatikTorsoInst,
     seatSuitJacketInst,
@@ -143,6 +146,7 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     seatedInstList,
     seatHeadLowInst,
     seatTorsoLowInst,
+    seatCoveredRidaLowInst,
     seatIzarLowInst,
     seatThobeLowInst,
     seatThobeLowerLowInst,
@@ -504,6 +508,7 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
       place(crowdHeadLowInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
       if (seed.isFemale) {
         crowdTorsoLowInst.setMatrixAt(idx, _zeroMat);
+        crowdCoveredRidaLowInst.setMatrixAt(idx, _zeroMat);
         crowdIzarLowInst.setMatrixAt(idx, _zeroMat);
         crowdThobeLowInst.setMatrixAt(idx, _zeroMat);
         crowdTrouserPelvisLowInst.setMatrixAt(idx, _zeroMat);
@@ -511,7 +516,15 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         place(crowdHijabLowInst, 0, 1.56, headZ, hRx, hRy, 0, hs, hs, hs);
         place(crowdKhimarLowInst, 0, 1.345, leanZ * 1.15, leanX * 0.45, 0, 0, 1, 1, 1);
       } else {
+        const showIdtibaLow =
+          seed.isIhram &&
+          (seed.arena === 'mataf' || seed.arena === 'mataf_inner' || seed.arena === 'kaaba_static');
         place(crowdTorsoLowInst, 0, 1.16, leanZ, leanX, 0, 0, 1, 1, 1);
+        if (seed.isIhram && !showIdtibaLow) {
+          place(crowdCoveredRidaLowInst, 0, 1.16, leanZ, leanX, 0, 0, 1, 1, 1);
+        } else {
+          crowdCoveredRidaLowInst.setMatrixAt(idx, _zeroMat);
+        }
         crowdAbayaLowInst.setMatrixAt(idx, _zeroMat);
         crowdHijabLowInst.setMatrixAt(idx, _zeroMat);
         crowdKhimarLowInst.setMatrixAt(idx, _zeroMat);
@@ -585,32 +598,45 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         seed.maleOutfit === 'shalwar_kameez');
     const usesSuitJacket = !seed.isFemale && seed.maleOutfit === 'formal_suit';
 
+    const showIdtiba =
+      !seed.isFemale &&
+      seed.isIhram &&
+      (seed.arena === 'mataf' || seed.arena === 'mataf_inner' || seed.arena === 'kaaba_static');
     if (seed.isFemale) {
       place(crowdTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      place(crowdCoveredRidaInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdBatikTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdDjellabaHoodInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     } else if (usesBatikTorso) {
       place(crowdTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      place(crowdCoveredRidaInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdBatikTorsoInst, 0, 1.16, leanZ, leanX, torsoTwistRy, 0, 1, 1, 1);
       place(crowdSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdDjellabaHoodInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     } else if (usesShirtTorso) {
       place(crowdTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      place(crowdCoveredRidaInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdShirtTorsoInst, 0, 1.16, leanZ, leanX, torsoTwistRy, 0, 1, 1, 1);
       place(crowdBatikTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdDjellabaHoodInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     } else if (usesSuitJacket) {
       place(crowdTorsoInst, 0, 1.16, leanZ, leanX, torsoTwistRy, 0, 1, 1, 1);
+      place(crowdCoveredRidaInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdBatikTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdSuitJacketInst, 0, 1.16, leanZ, leanX, torsoTwistRy, 0, 1, 1, 1);
       place(crowdDjellabaHoodInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     } else {
       place(crowdTorsoInst, 0, 1.16, leanZ, leanX, torsoTwistRy, 0, 1, 1, 1);
+      if (seed.isIhram && !showIdtiba) {
+        place(crowdCoveredRidaInst, 0, 1.16, leanZ, leanX, torsoTwistRy, 0, 1, 1, 1);
+      } else {
+        place(crowdCoveredRidaInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      }
       place(crowdShirtTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdBatikTorsoInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       place(crowdSuitJacketInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -690,9 +716,6 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
         place(crowdTrouserLegRInst, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       }
 
-      const showIdtiba =
-        seed.isIhram &&
-        (seed.arena === 'mataf' || seed.arena === 'mataf_inner' || seed.arena === 'kaaba_static');
       if (showIdtiba) {
         place(crowdSashInst, 0, 1.16, leanZ, leanX, 0, 0, 1, 1, 1);
       } else {
@@ -1303,26 +1326,31 @@ export function initCrowdPoses(ctx: HaramSceneContext): void {
     const hMat = _haramPrayerUpper.headMatrix;
     if (isLow) {
       activeTorsoInst.setMatrixAt(idx, tMat);
+      seatCoveredRidaLowInst.setMatrixAt(idx, !s.isFemale && s.isIhram ? tMat : _zeroMat);
     } else if (usesBatikTorso) {
       seatTorsoInst.setMatrixAt(idx, _zeroMat);
+      seatCoveredRidaInst.setMatrixAt(idx, _zeroMat);
       seatShirtTorsoInst.setMatrixAt(idx, _zeroMat);
       seatBatikTorsoInst.setMatrixAt(idx, tMat);
       seatSuitJacketInst.setMatrixAt(idx, _zeroMat);
       seatDjellabaHoodInst.setMatrixAt(idx, _zeroMat);
     } else if (usesShirtTorso) {
       seatTorsoInst.setMatrixAt(idx, _zeroMat);
+      seatCoveredRidaInst.setMatrixAt(idx, _zeroMat);
       seatShirtTorsoInst.setMatrixAt(idx, tMat);
       seatBatikTorsoInst.setMatrixAt(idx, _zeroMat);
       seatSuitJacketInst.setMatrixAt(idx, _zeroMat);
       seatDjellabaHoodInst.setMatrixAt(idx, _zeroMat);
     } else if (usesSuitJacket) {
       seatTorsoInst.setMatrixAt(idx, tMat);
+      seatCoveredRidaInst.setMatrixAt(idx, _zeroMat);
       seatShirtTorsoInst.setMatrixAt(idx, _zeroMat);
       seatBatikTorsoInst.setMatrixAt(idx, _zeroMat);
       seatSuitJacketInst.setMatrixAt(idx, tMat);
       seatDjellabaHoodInst.setMatrixAt(idx, _zeroMat);
     } else {
       seatTorsoInst.setMatrixAt(idx, tMat);
+      seatCoveredRidaInst.setMatrixAt(idx, !s.isFemale && s.isIhram ? tMat : _zeroMat);
       seatShirtTorsoInst.setMatrixAt(idx, _zeroMat);
       seatBatikTorsoInst.setMatrixAt(idx, _zeroMat);
       seatSuitJacketInst.setMatrixAt(idx, _zeroMat);

@@ -1204,3 +1204,375 @@ body.theme-black-gold .tour-scroll-visible::-webkit-scrollbar-thumb {
   background: rgba(245, 158, 11, 0.5);
 }
 
+/* ==========================================================================
+   Listen Quran: Active Ayah Black Spotlight Card & Sculpted 3D Pulsing White Amiri Text
+   ========================================================================== */
+@keyframes listenAyahCardEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.965);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes listenAyahVerseReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes listenAyahTextPulse {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scale(1);
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.22));
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0) scale(1.024);
+    filter: drop-shadow(0 0 22px rgba(255, 255, 255, 0.56));
+  }
+}
+
+@keyframes listenAyahAuraPulse {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.62;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes listenAyahSheenSweep {
+  0% {
+    transform: translate3d(-135%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  55% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(165%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes listenSkyNebulaDrift {
+  0%, 100% {
+    transform: translate3d(-2%, -2%, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(2.5%, 2%, 0) scale(1.07);
+    opacity: 0.96;
+  }
+}
+
+@keyframes listenStarsDriftFar {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-14px, -10px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes listenStarsDriftNear {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes listenStarTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes listenShootingStar {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(-28deg) scaleX(0.4);
+  }
+  6% {
+    opacity: 0.9;
+    transform: translate3d(-22px, 12px, 0) rotate(-28deg) scaleX(1);
+  }
+  18% {
+    opacity: 0;
+    transform: translate3d(-150px, 80px, 0) rotate(-28deg) scaleX(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-150px, 80px, 0) rotate(-28deg) scaleX(0.4);
+  }
+}
+
+.listen-active-ayah-card {
+  position: relative;
+  overflow: hidden;
+  background: #040712 !important;
+  background-image:
+    radial-gradient(ellipse at 20% 22%, rgba(30, 58, 138, 0.34) 0%, rgba(15, 23, 42, 0) 56%),
+    radial-gradient(ellipse at 82% 76%, rgba(67, 56, 202, 0.24) 0%, rgba(15, 23, 42, 0) 58%),
+    radial-gradient(ellipse at 50% 48%, rgba(17, 24, 48, 0.92) 0%, #070b18 60%, #03050d 100%) !important;
+  color: #ffffff !important;
+  border: 4px solid #ffffff !important;
+  box-shadow:
+    0 8px 0 #04060f,
+    0 22px 44px -8px rgba(2, 6, 23, 0.72),
+    0 0 24px rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+    inset 0 0 14px rgba(255, 255, 255, 0.22) !important;
+  animation: listenAyahCardEnter 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.listen-sky-nebula {
+  position: absolute;
+  inset: -18%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 26% 30%, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0) 44%),
+    radial-gradient(circle at 74% 66%, rgba(129, 140, 248, 0.13) 0%, rgba(129, 140, 248, 0) 46%),
+    radial-gradient(circle at 52% 18%, rgba(251, 191, 36, 0.05) 0%, rgba(251, 191, 36, 0) 36%);
+  animation: listenSkyNebulaDrift 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.listen-stars-layer {
+  position: absolute;
+  inset: -24px;
+  pointer-events: none;
+  background-repeat: repeat;
+}
+
+.listen-stars-layer--far {
+  opacity: 0.72;
+  background-size: 150px 150px;
+  background-image:
+    radial-gradient(1px 1px at 16px 24px, rgba(255, 255, 255, 0.95) 0%, transparent 100%),
+    radial-gradient(1px 1px at 48px 72px, rgba(186, 230, 253, 0.85) 0%, transparent 100%),
+    radial-gradient(1px 1px at 84px 36px, rgba(255, 255, 255, 0.75) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 118px 98px, rgba(254, 243, 199, 0.8) 0%, transparent 100%),
+    radial-gradient(1px 1px at 34px 128px, rgba(255, 255, 255, 0.65) 0%, transparent 100%),
+    radial-gradient(1px 1px at 136px 18px, rgba(199, 210, 254, 0.8) 0%, transparent 100%),
+    radial-gradient(1px 1px at 96px 134px, rgba(255, 255, 255, 0.85) 0%, transparent 100%);
+  animation: listenStarsDriftFar 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.listen-stars-layer--near {
+  opacity: 0.85;
+  background-size: 210px 210px;
+  background-image:
+    radial-gradient(1.5px 1.5px at 28px 46px, rgba(255, 255, 255, 0.95) 0%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 105px 28px, rgba(191, 219, 254, 0.95) 0%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 168px 84px, rgba(254, 240, 138, 0.85) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 66px 144px, rgba(255, 255, 255, 0.9) 0%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 142px 176px, rgba(224, 242, 254, 0.9) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 192px 142px, rgba(255, 255, 255, 0.75) 0%, transparent 100%);
+  animation: listenStarsDriftNear 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.listen-stars-twinkle-field {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.listen-twinkle-star {
+  position: absolute;
+  border-radius: 9999px;
+  animation-name: listenStarTwinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.listen-twinkle-star--white {
+  background: #ffffff;
+  box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.72);
+}
+
+.listen-twinkle-star--blue {
+  background: #dbeafe;
+  box-shadow: 0 0 7px 1.5px rgba(147, 197, 253, 0.78);
+}
+
+.listen-twinkle-star--gold {
+  background: #fef3c7;
+  box-shadow: 0 0 7px 1.5px rgba(253, 224, 71, 0.65);
+}
+
+.listen-twinkle-star--sparkle::before,
+.listen-twinkle-star--sparkle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+}
+
+.listen-twinkle-star--sparkle::before {
+  width: 11px;
+  height: 1px;
+}
+
+.listen-twinkle-star--sparkle::after {
+  width: 1px;
+  height: 11px;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+}
+
+.listen-shooting-star {
+  position: absolute;
+  width: 58px;
+  height: 1.5px;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(191, 219, 254, 0.5) 45%, rgba(255, 255, 255, 0) 100%);
+  box-shadow: 0 0 8px rgba(191, 219, 254, 0.7);
+  animation: listenShootingStar 9.5s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.listen-shooting-star--1 {
+  top: 16%;
+  right: 14%;
+  animation-delay: 1.8s;
+}
+
+.listen-shooting-star--2 {
+  top: 26%;
+  right: 48%;
+  width: 44px;
+  animation-duration: 12.5s;
+  animation-delay: 6.4s;
+}
+
+.listen-active-ayah-aura {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 54%, rgba(191, 219, 254, 0.14) 0%, rgba(129, 140, 248, 0.06) 38%, rgba(0, 0, 0, 0) 70%);
+  animation: listenAyahAuraPulse 3.1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.listen-active-ayah-sheen {
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(224, 242, 254, 0.06) 50%, rgba(255, 255, 255, 0) 100%);
+  animation: listenAyahSheenSweep 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.listen-ayah-verse-reveal {
+  animation: listenAyahVerseReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.listen-ayah-amiri-text {
+  font-family: 'Amiri', 'Amiri Quran', serif !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  direction: rtl;
+  unicode-bidi: isolate;
+  text-shadow:
+    0 1px 0 rgba(228, 228, 231, 0.92),
+    0 2px 0 rgba(161, 161, 170, 0.72),
+    0 3px 0 rgba(82, 82, 91, 0.56),
+    0 7px 16px rgba(0, 0, 0, 0.96),
+    0 0 24px rgba(255, 255, 255, 0.28) !important;
+  animation: listenAyahTextPulse 2.8s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+.listen-ayah-end-ornament {
+  font-family: 'Amiri', 'Amiri Quran', serif !important;
+  color: rgba(255, 255, 255, 0.88) !important;
+  -webkit-text-fill-color: rgba(255, 255, 255, 0.88) !important;
+  text-shadow:
+    0 1px 0 rgba(212, 212, 216, 0.7),
+    0 2px 6px rgba(0, 0, 0, 0.95),
+    0 0 14px rgba(255, 255, 255, 0.25) !important;
+}
+
+@keyframes listenAyahSajdahTextPulse {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scale(1);
+    filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.35));
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0) scale(1.024);
+    filter: drop-shadow(0 0 24px rgba(252, 211, 77, 0.7));
+  }
+}
+
+.listen-ayah-amiri-text--sajdah {
+  color: #fde68a !important;
+  -webkit-text-fill-color: #fde68a !important;
+  text-shadow:
+    0 1px 0 rgba(254, 243, 199, 0.9),
+    0 2px 0 rgba(217, 119, 6, 0.72),
+    0 3px 0 rgba(146, 64, 14, 0.56),
+    0 7px 16px rgba(0, 0, 0, 0.96),
+    0 0 26px rgba(251, 191, 36, 0.42) !important;
+  animation: listenAyahSajdahTextPulse 2.8s ease-in-out infinite;
+}
+
+.listen-ayah-end-ornament--sajdah {
+  color: #fcd34d !important;
+  -webkit-text-fill-color: #fcd34d !important;
+  text-shadow:
+    0 1px 0 rgba(254, 240, 138, 0.75),
+    0 2px 6px rgba(0, 0, 0, 0.95),
+    0 0 16px rgba(251, 191, 36, 0.4) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listen-active-ayah-card,
+  .listen-sky-nebula,
+  .listen-stars-layer--far,
+  .listen-stars-layer--near,
+  .listen-twinkle-star,
+  .listen-shooting-star,
+  .listen-active-ayah-aura,
+  .listen-active-ayah-sheen,
+  .listen-ayah-verse-reveal,
+  .listen-ayah-amiri-text,
+  .listen-ayah-amiri-text--sajdah {
+    animation: none !important;
+  }
+}

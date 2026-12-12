@@ -8,18 +8,23 @@ import { SURAH_NAMES_AR, toArabic, getAyahCountText } from './constants';
 import { useLanguage } from '../../context/LanguageContext';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import {
-    getSelectedShareDesign,
-    setSelectedShareDesign,
     renderDesignBackdropToDataUrl,
     renderDesignMotifDataUrl,
     encodeHighResCompactImage,
 } from '../../utils/share/shareAsImage';
-import { SHARE_DESIGN_CHANGE_EVENT } from '../../utils/share/shareCardDesigns';
 import {
     isQuranPageShareDesignId,
     getQuranPageDesignPalette,
     renderQuranSurahBannerBackdropToDataUrl,
 } from '../../utils/share/shareCardDesignsQuran';
+import {
+    isPhotoShareDesignId,
+    getPhotoDesignRawUrl,
+    getPhotoDesignThumbUrl,
+    getPhotoDesignScrimCss,
+    preloadPhotoShareAsset,
+    prewarmPhotoShareThumbnails,
+} from '../../utils/share/shareCardDesignsPhotos';
 import {
     prewarmShareDesignThumbs,
     getShareDesignThumbsSnapshot,
@@ -28,6 +33,7 @@ import {
 import {
     BACKGROUNDS,
     FRAMES,
+    PhotoPackId,
     SHARE_DESIGN_BGS,
     SHARE_FONTS,
     ShareAyahModalProps,
@@ -35,7 +41,9 @@ import {
     ShareStudioPrefs,
     TEXT_COLORS,
     buildShareStudioPalette,
+    isColorReadableOnBg,
     loadShareStudioPrefs,
+    resolveAdaptiveTextColor,
     saveShareStudioPrefs,
 } from './ShareAyah/shareStudioConstants';
 import { ShareHiddenCaptureNodes } from './ShareAyah/ShareHiddenCaptureNodes';
@@ -63,11 +71,10 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
     const getDefaultBgForOpen = (prefs?: ShareStudioPrefs): ShareBgOption => {
         const savedPrefs = prefs ?? loadShareStudioPrefs();
         if (savedPrefs.bgId) {
-            const matched = SHARE_DESIGN_BGS.find((b) => b.id === savedPrefs.bgId);
+            const matched = BACKGROUNDS.find((b) => b.id === savedPrefs.bgId);
             if (matched) return matched;
         }
-        const activeDesignId = getSelectedShareDesign();
-        return SHARE_DESIGN_BGS.find((b) => b.designId === activeDesignId) || SHARE_DESIGN_BGS[0];
+        return SHARE_DESIGN_BGS[0];
     };
 
     const getDefaultFrameForOpen = () => {
@@ -92,10 +99,15 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
 
     const getDefaultTextColorForOpen = (bg: ShareBgOption, prefs?: ShareStudioPrefs) => {
         const savedPrefs = prefs ?? loadShareStudioPrefs();
-        if (typeof savedPrefs.textColor === 'string' && savedPrefs.textColor) {
-            return savedPrefs.textColor;
+        return resolveAdaptiveTextColor(savedPrefs.textColor, bg);
+    };
+
+    const getDefaultBismillahColorForOpen = (bg: ShareBgOption, prefs?: ShareStudioPrefs): string | null => {
+        const savedPrefs = prefs ?? loadShareStudioPrefs();
+        if (typeof savedPrefs.bismillahColor === 'string' && savedPrefs.bismillahColor && isColorReadableOnBg(savedPrefs.bismillahColor, bg)) {
+            return savedPrefs.bismillahColor;
         }
-        return bg.defaultTextColor || (bg.isLight ? TEXT_COLORS[1] : TEXT_COLORS[0]);
+        return null;
     };
 
     const initialPrefsRef = useRef<ShareStudioPrefs | null>(null);
@@ -117,11 +129,7 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
     const [selectedFont, setSelectedFont] = useState(() => getDefaultFontForOpen(initialPrefs));
     const [fontSize, setFontSize] = useState(() => getDefaultFontSizeForOpen(initialPrefs));
     const [textColor, setTextColor] = useState(() => getDefaultTextColorForOpen(initialBgResolved, initialPrefs));
-    const [bismillahColor, setBismillahColor] = useState<string | null>(() =>
-        typeof initialPrefs.bismillahColor === 'string' && initialPrefs.bismillahColor.trim()
-            ? initialPrefs.bismillahColor
-            : null
-    );
+    const [bismillahColor, setBismillahColor] = useState<string | null>(() => getDefaultBismillahColorForOpen(initialBgResolved, initialPrefs));
     const [studioGroup, setStudioGroup] = useState<'typography' | 'backgrounds' | null>(null);
     const [desktopPanelTab, setDesktopPanelTab] = useState<'backgrounds' | 'typography'>('backgrounds');
     const [hideDesktopCustomization, setHideDesktopCustomization] = useState(false);
@@ -135,29 +143,27 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
         getShareDesignThumbsSnapshot(isEn)
     );
 
-    const suppressDesignSyncRef = useRef(false);
+    const [bgFilter, setBgFilter] = useState<PhotoPackId | 'islamic' | 'all'>(() =>
+        initialBgResolved.photoPack ? initialBgResolved.photoPack : 'all'
+    );
+    const filteredDesignBgs = useMemo(() => {
+        if (bgFilter.startsWith('photo_')) {
+            return SHARE_DESIGN_BGS.filter((bg) => bg.photoPack === bgFilter);
+        }
+        if (bgFilter === 'islamic') {
+            return SHARE_DESIGN_BGS.filter((bg) => !bg.isPhoto);
+        }
+        return SHARE_DESIGN_BGS;
+    }, [bgFilter]);
+
     const handleSelectBg = (bg: ShareBgOption) => {
         setSelectedBg(bg);
-        if (bg.type === 'share_design' && bg.designId) {
-            suppressDesignSyncRef.current = true;
-            setSelectedShareDesign(bg.designId);
-            setTimeout(() => {
-                suppressDesignSyncRef.current = false;
-            }, 0);
-        }
-        if (bg.type === 'share_design' && bg.defaultTextColor) {
-            setTextColor(bg.defaultTextColor);
-        } else if (bg.id === 'bg_white' || bg.isLight) {
-            const isCurrentLightText =
-                textColor === '#ffffff' ||
-                textColor === '#F8FAFC' ||
-                textColor === '#FFFDF7' ||
-                textColor === '#FAF5FF' ||
-                textColor === '#FFFBEB' ||
-                textColor === '#FFFDF9';
-            if (isCurrentLightText) setTextColor('#000000');
+        if (bg.type === 'share_design') {
+            setBismillahColor(null);
+            setTextColor(bg.defaultTextColor || resolveAdaptiveTextColor(undefined, bg));
         } else {
-            if (textColor === '#000000' || selectedBg.isLight) setTextColor('#ffffff');
+            setTextColor((prev) => resolveAdaptiveTextColor(prev, bg));
+            setBismillahColor((prev) => (prev && !isColorReadableOnBg(prev, bg) ? null : prev));
         }
     };
     const [isRangePickerOpen, setIsRangePickerOpen] = useState(false);
@@ -204,6 +210,7 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
         });
         if (isOpen) {
             prewarmShareDesignThumbs(isEn);
+            prewarmPhotoShareThumbnails(selectedBg.photoPack || undefined);
         }
         return unsub;
     }, [isEn, isOpen, instantShareMode]);
@@ -212,30 +219,61 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
         if (!isOpen || (shareType !== 'image' && shareType !== 'page')) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-            const total = SHARE_DESIGN_BGS.length;
-            const curIdx = Math.max(0, SHARE_DESIGN_BGS.findIndex((bg) => bg.id === selectedBg.id));
+            const list = filteredDesignBgs.length > 0 ? filteredDesignBgs : SHARE_DESIGN_BGS;
+            const total = list.length;
+            const rawIdx = list.findIndex((bg) => bg.id === selectedBg.id);
             if (e.key === 'ArrowRight') {
-                const prevIdx = (curIdx - 1 + total) % total;
-                handleSelectBg(SHARE_DESIGN_BGS[prevIdx]);
+                const prevIdx = rawIdx >= 0 ? (rawIdx - 1 + total) % total : total - 1;
+                handleSelectBg(list[prevIdx]);
             } else if (e.key === 'ArrowLeft') {
-                const nextIdx = (curIdx + 1) % total;
-                handleSelectBg(SHARE_DESIGN_BGS[nextIdx]);
+                const nextIdx = rawIdx >= 0 ? (rawIdx + 1) % total : 0;
+                handleSelectBg(list[nextIdx]);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, shareType, selectedBg.id]);
+    }, [isOpen, shareType, selectedBg.id, filteredDesignBgs]);
 
     const shareDesignAssets = useMemo(() => {
         if (selectedBg.type !== 'share_design' || !selectedBg.designId) return null;
+        if (isPhotoShareDesignId(selectedBg.designId)) {
+            const rawUrl = getPhotoDesignRawUrl(selectedBg.designId);
+            return {
+                exportBackdropUrl: rawUrl,
+                previewBackdropUrl: rawUrl,
+                previewThumbBackdropUrl: getPhotoDesignThumbUrl(selectedBg.designId),
+                upperMotifUrl: '',
+                lowerMotifUrl: '',
+                photoScrim: getPhotoDesignScrimCss(selectedBg.designId),
+            };
+        }
         const backdropUrl = renderDesignBackdropToDataUrl(selectedBg.designId, 1920);
         return {
             exportBackdropUrl: backdropUrl,
             previewBackdropUrl: backdropUrl,
             upperMotifUrl: renderDesignMotifDataUrl(selectedBg.designId, 'upper'),
             lowerMotifUrl: renderDesignMotifDataUrl(selectedBg.designId, 'lower'),
+            photoScrim: null,
         };
     }, [selectedBg]);
+
+    useEffect(() => {
+        if (!isOpen || instantShareMode) return;
+        const list = filteredDesignBgs.length > 0 ? filteredDesignBgs : SHARE_DESIGN_BGS;
+        const idx = list.findIndex((bg) => bg.id === selectedBg.id);
+        if (idx < 0) return;
+        const total = list.length;
+        const neighbors = [
+            list[idx],
+            list[(idx - 1 + total) % total],
+            list[(idx + 1) % total],
+        ];
+        neighbors.forEach((bg) => {
+            if (bg?.isPhoto && bg.designId) {
+                preloadPhotoShareAsset(bg.designId);
+            }
+        });
+    }, [isOpen, instantShareMode, selectedBg.id, filteredDesignBgs]);
 
     const activeQuranPageDesignId = useMemo(() => {
         if (selectedBg.type !== 'share_design' || !selectedBg.designId) return null;
@@ -371,25 +409,6 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
     }, [readingMode, propSettings?.tafseer]);
 
     useEffect(() => {
-        const handleExternalDesignChange = (e: Event) => {
-            if (suppressDesignSyncRef.current) return;
-            const detail = (e as CustomEvent)?.detail;
-            const designId = detail?.designId;
-            if (!designId) return;
-            const matched = BACKGROUNDS.find((b) => b.designId === designId);
-            if (matched) {
-                setSelectedBg(matched);
-                const nextColor = matched.defaultTextColor || (matched.isLight ? TEXT_COLORS[1] : TEXT_COLORS[0]);
-                setTextColor(nextColor);
-                const prev = loadShareStudioPrefs();
-                saveShareStudioPrefs({ ...prev, bgId: matched.id, textColor: nextColor });
-            }
-        };
-        window.addEventListener(SHARE_DESIGN_CHANGE_EVENT, handleExternalDesignChange);
-        return () => window.removeEventListener(SHARE_DESIGN_CHANGE_EVENT, handleExternalDesignChange);
-    }, []);
-
-    useEffect(() => {
         if (isOpen) {
             const savedPrefs = loadShareStudioPrefs();
             const restoredBg = getDefaultBgForOpen(savedPrefs);
@@ -397,6 +416,7 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
             const restoredFont = getDefaultFontForOpen(savedPrefs);
             const restoredFontSize = getDefaultFontSizeForOpen(savedPrefs);
             const restoredTextColor = getDefaultTextColorForOpen(restoredBg, savedPrefs);
+            const restoredBismillahColor = getDefaultBismillahColorForOpen(restoredBg, savedPrefs);
             const restoredCustomText = typeof savedPrefs.customText === 'string' ? savedPrefs.customText : '';
             const restoredShowBismillah = typeof savedPrefs.showBismillah === 'boolean' ? savedPrefs.showBismillah : true;
 
@@ -404,9 +424,11 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
             setToAyah(currentAyah.a);
             setSelectedAyahs([currentAyah]);
             setSelectedBg(restoredBg);
+            setBgFilter(restoredBg.photoPack ? restoredBg.photoPack : 'all');
             setSelectedFrame(restoredFrame);
             setFontSize(restoredFontSize);
             setTextColor(restoredTextColor);
+            setBismillahColor(restoredBismillahColor);
             setSelectedFont(restoredFont);
             setCustomText(restoredCustomText);
             setShowBismillah(restoredShowBismillah);
@@ -516,10 +538,17 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
         return '';
     };
 
-    const combinedText = selectedAyahs.map(ay => getAyahText(ay.s, ay.a) + ` ﴿${toArabic(ay.a)}﴾`).join(' ');
-    const combinedExplanation = selectedAyahs.map(ay => getExplanationText(ay.s, ay.a)).filter(t => t).join('\n');
     const firstAyah = selectedAyahs[0];
     const lastAyah = selectedAyahs[selectedAyahs.length - 1];
+    const rawCombinedText = selectedAyahs.map(ay => getAyahText(ay.s, ay.a) + ` ﴿${toArabic(ay.a)}﴾`).join(' ');
+    const shouldIncludeTextBismillah =
+        showBismillah &&
+        !(firstAyah?.s === 9 && firstAyah?.a === 1) &&
+        !(firstAyah?.s === 1 && firstAyah?.a === 1);
+    const combinedText = shouldIncludeTextBismillah
+        ? `بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\n${rawCombinedText}`
+        : rawCombinedText;
+    const combinedExplanation = selectedAyahs.map(ay => getExplanationText(ay.s, ay.a)).filter(t => t).join('\n');
     const getSurahMetadata = (s: number) => {
         const surah = quranData.surahs[s - 1];
         if (!surah) return '';
@@ -798,11 +827,21 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                         captureElement.style.zIndex = '-1000';
 
                         await document.fonts.ready;
+                        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
                         const captureImgs = Array.from(captureElement.querySelectorAll('img'));
                         await Promise.all(
-                            captureImgs.map((img) =>
-                                typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve()
-                            )
+                            captureImgs.map(async (img) => {
+                                if (!img.complete) {
+                                    await new Promise<void>((resolve) => {
+                                        const done = () => resolve();
+                                        img.addEventListener('load', done, { once: true });
+                                        img.addEventListener('error', done, { once: true });
+                                    });
+                                }
+                                if (typeof img.decode === 'function') {
+                                    await img.decode().catch(() => {});
+                                }
+                            })
                         );
                         if (!instantShareMode) {
                             await new Promise(r => setTimeout(r, 40));
@@ -1147,9 +1186,9 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
             selectedFrame={selectedFrame}
             selectedFont={selectedFont}
             textColor={textColor}
-            bismillahColor={bismillahColor}
+            bismillahColor={instantShareMode ? null : bismillahColor}
             customText={customText}
-            showBismillah={showBismillah}
+            showBismillah={instantShareMode ? true : showBismillah}
             isMushafLikeMode={isMushafLikeMode}
             shareType={shareType}
             isEn={isEn}
@@ -1168,9 +1207,7 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
         return hiddenCaptureNodes;
     }
 
-    const defaultBismillahColor = quranPagePalette
-        ? (quranPagePalette.isDark ? quranPagePalette.gold : quranPagePalette.deep)
-        : selectedBg.accent;
+    const defaultBismillahColor = textColor;
 
     const palette = buildShareStudioPalette(currentTheme, isFlatMadinah);
     const {
@@ -1189,12 +1226,15 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
         tactileInsetShadow,
     } = palette;
 
-    const totalDesigns = SHARE_DESIGN_BGS.length;
-    const currentDesignIndex = Math.max(0, SHARE_DESIGN_BGS.findIndex((bg) => bg.id === selectedBg.id));
-    const leftDesignIndex = (currentDesignIndex - 1 + totalDesigns) % totalDesigns;
-    const rightDesignIndex = (currentDesignIndex + 1) % totalDesigns;
-    const leftBg = SHARE_DESIGN_BGS[leftDesignIndex];
-    const rightBg = SHARE_DESIGN_BGS[rightDesignIndex];
+    const activeDesignList = filteredDesignBgs.length > 0 ? filteredDesignBgs : SHARE_DESIGN_BGS;
+    const totalDesigns = activeDesignList.length;
+    const matchedDesignIndex = activeDesignList.findIndex((bg) => bg.id === selectedBg.id);
+    const leftDesignIndex =
+        matchedDesignIndex >= 0 ? (matchedDesignIndex - 1 + totalDesigns) % totalDesigns : totalDesigns - 1;
+    const rightDesignIndex =
+        matchedDesignIndex >= 0 ? (matchedDesignIndex + 1) % totalDesigns : 0;
+    const leftBg = activeDesignList[leftDesignIndex];
+    const rightBg = activeDesignList[rightDesignIndex];
 
     const hasMultiImagePager = (shareType === 'image' || shareType === 'page') && pageChunks.length > 1;
     const pagerHeight = hasMultiImagePager ? 44 : 0;
@@ -1503,6 +1543,8 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                                                     isEn={isEn}
                                                     palette={palette}
                                                     maxGridHeightClass="max-h-[420px]"
+                                                    filter={bgFilter}
+                                                    onFilterChange={setBgFilter}
                                                 />
                                             ) : (
                                                 <ShareCustomizationPanel
@@ -1588,6 +1630,8 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                                     isEn={isEn}
                                     palette={palette}
                                     compact
+                                    filter={bgFilter}
+                                    onFilterChange={setBgFilter}
                                 />
                             </div>
                         )}
@@ -1604,6 +1648,8 @@ const ShareAyahModal: React.FC<ShareAyahModalProps> = ({
                                     isEn={isEn}
                                     palette={palette}
                                     stripOnly
+                                    filter={bgFilter}
+                                    onFilterChange={setBgFilter}
                                 />
                             </div>
                         )}

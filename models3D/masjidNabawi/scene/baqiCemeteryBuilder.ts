@@ -738,26 +738,28 @@ export function buildBaqiCemetery(ctx: NabawiSceneContext): void {
   const buildBaqiPalmFrondsGeo = (): THREE.BufferGeometry => {
     const parts: THREE.BufferGeometry[] = [];
     const tiers = [
-      { count: 8, pitch: 0.48, droop: 0.74, len: 2.50, w: 0.90, yOff: 5.46, phase: 0 },
-      { count: 6, pitch: 0.86, droop: 0.45, len: 2.10, w: 0.78, yOff: 5.54, phase: Math.PI / 6 },
+      { count: 8, pitch: 0.48, droop: 0.74, len: 2.50, w: 0.90, yOff: 5.42, phase: 0 },
+      { count: 6, pitch: 0.86, droop: 0.45, len: 2.10, w: 0.78, yOff: 5.62, phase: 0.41 },
     ];
     for (const tier of tiers) {
       for (let k = 0; k < tier.count; k++) {
         const yaw = (k * Math.PI * 2) / tier.count + tier.phase;
+        const yStagger = (k % 2) * 0.045;
+        const pitchAdj = tier.pitch + (k % 2 === 0 ? 0.025 : -0.025);
         const frond = new THREE.PlaneGeometry(tier.w, tier.len, 2, 6);
         const pos = frond.attributes.position;
         for (let i = 0; i < pos.count; i++) {
           const vx = pos.getX(i);
           const vy = pos.getY(i) + tier.len * 0.5;
           const t = vy / tier.len;
-          const archY = Math.sin(t * Math.PI * 0.72) * tier.pitch * 1.45 - t * t * tier.droop;
-          const zOut = t * tier.len;
+          const archY = Math.sin(t * Math.PI * 0.72) * pitchAdj * 1.45 - t * t * tier.droop;
+          const zOut = 0.10 + t * (tier.len - 0.10);
           const foldDrop = Math.abs(vx) * 0.22;
           pos.setXYZ(i, vx, archY - foldDrop, zOut);
         }
         frond.computeVertexNormals();
         frond.rotateY(yaw);
-        frond.translate(0, tier.yOff, 0);
+        frond.translate(0, tier.yOff + yStagger, 0);
         parts.push(frond);
       }
     }

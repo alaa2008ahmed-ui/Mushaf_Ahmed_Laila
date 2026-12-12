@@ -111,12 +111,20 @@ export const useHaramThreeEngine = ({
       setTextureResolutionScale(getAdaptiveTextureScale(initialPreset));
       prewarmHaramTextureCanvases();
       const qualityCtrl = new AdaptiveQualityController(isSoftwareGl, initialPreset);
+      const isMobileDevice =
+        typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      const useLogDepth =
+        !isSoftwareGl &&
+        !isMobileDevice &&
+        !detectLowEndDevice() &&
+        initialPreset === 'high';
       let renderer: THREE.WebGLRenderer;
       try {
         renderer = new THREE.WebGLRenderer({
           antialias: !isSoftwareGl && !isHighDpi && !detectLowEndDevice(),
           powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
-          logarithmicDepthBuffer: true,
+          logarithmicDepthBuffer: useLogDepth,
         });
       } catch {
         try {
@@ -170,7 +178,7 @@ export const useHaramThreeEngine = ({
         ? ensureEnvRT()?.texture ?? null
         : null;
 
-      const camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 3500);
+      const camera = new THREE.PerspectiveCamera(54, width / height, 0.6, 2400);
       const startLm =
         HARAM_LANDMARKS.find((l) =>
           initialFocus === 'kaaba'
@@ -273,9 +281,7 @@ export const useHaramThreeEngine = ({
             refs.dockTabRef.current !== 'tour' &&
             refs.showSurroundingLandmarksRef.current
         );
-        handles.setPrayerSyncMode(
-          refs.congregationalPrayerRef.current ? 'congregational' : 'individual'
-        );
+        handles.setPrayerSyncMode('individual');
         scene.add(handles.root);
         handles.applyLighting(refs.lightingRef.current, scene);
         if (handles.sunLight) {
@@ -636,6 +642,7 @@ export const useHaramThreeEngine = ({
         }
 
         if (refs.dockTabRef.current === 'tour') {
+          if (refs.tourFadeRef.current.phase !== 'none') return;
           if (refs.tourPhaseRef.current === 'active') {
             const isTourCompleted =
               refs.activeTourIdxRef.current >= UMRAH_3D_TOUR_STOPS.length - 1 &&
@@ -1152,6 +1159,7 @@ export const useHaramThreeEngine = ({
         const isIdlePaused =
           !isSoftwareGl &&
           !refs.kaabaFadeRef.current.active &&
+          refs.tourFadeRef.current.phase === 'none' &&
           !isInteriorSettling &&
           !isTourPlayingNow &&
           !isGatePlayingNow &&

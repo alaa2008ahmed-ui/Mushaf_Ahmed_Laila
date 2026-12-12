@@ -7,10 +7,12 @@ import {
 } from './madinahPrayerSchedule.js';
 import {
   evaluateAuthenticNabawiCongregationPose,
+  evaluateJanazahPose,
   isAuthenticPrayerStaticHold,
   NabawiSynchronizedPrayerAnimator,
 } from './nabawiSynchronizedPrayerAnimator.js';
 import { createEmptySalahPose } from '../models3D/shared/crowdAndPrayer/unifiedPrayerSystem';
+import { LivePrayerAudioSequencer } from '../models3D/shared/crowdAndPrayer/livePrayerAudioSequencer';
 
 const _diagPose = createEmptySalahPose();
 
@@ -28,11 +30,13 @@ export class MadinahLivePrayerManager {
     this.ctx = ctx;
     this.schedule = new MadinahPrayerSchedule();
     this.animator = new NabawiSynchronizedPrayerAnimator(ctx);
+    this.audioSequencer = new LivePrayerAudioSequencer('madinah');
 
     this.layout = null;
     this._wasActive = false;
     this._lastEmitMs = 0;
     this._lastEmittedKey = '';
+    this._lastEmittedCount = -1;
     this._lastUpdateTimeSec = null;
     this._prewarmTimerId = null;
 
@@ -41,12 +45,23 @@ export class MadinahLivePrayerManager {
 
     // Runtime state exposed to Masjid an-Nabawi crowd update & HUD
     this.shouldPauseCrowd = false;
+    this.crowdSpeedScale = 1.0;
+    this.crowdDensityScale = 1.0;
     this.hideConflictingSceneCrowd = false;
+
+    this.audioSequencer.setOnPrayerCompleted(() => {
+      const preSnap = this.schedule.evaluate(0);
+      if (preSnap.windowKey) {
+        this.schedule.markAudioPrayerCompleted(preSnap.windowKey, Date.now());
+      }
+      this._refreshImmediate();
+    });
 
     this._lastSnapshot = this._buildSnapshot(
       this.schedule.evaluate(0),
       1,
-      'qiyam'
+      'qiyam',
+      this.audioSequencer.getPoseSnapshot()
     );
   }
 
@@ -79,14 +94,21 @@ export class MadinahLivePrayerManager {
     return this.layout;
   }
 
-  _buildSnapshot(sched, currentRakah, currentRukn) {
+  _buildSnapshot(sched, currentRakah, currentRukn, audioSnap) {
     const active = Boolean(sched.active);
     const rakahs = sched.prayer ? sched.prayer.rakahs : 0;
     const isStaticHold = Boolean(
       active &&
         !(sched.isPreview && sched.previewPaused) &&
-        isAuthenticPrayerStaticHold(sched.phase, sched.prayerElapsedSec, rakahs || 2)
+        isAuthenticPrayerStaticHold(
+          sched.phase,
+          sched.prayerElapsedSec,
+          rakahs || 2,
+          audioSnap && audioSnap.active ? audioSnap : null
+        )
     );
+    const liveCount =
+      active && this.animator.built ? this.animator.getLiveWorshipperCount() : 0;
     return {
       active,
       isPreview: sched.isPreview,
@@ -102,17 +124,31 @@ export class MadinahLivePrayerManager {
       prayerDurationSec: sched.prayerDurationSec,
       prepRemainingSec: sched.prepRemainingSec,
       adhanRemainingSec: sched.adhanRemainingSec || 0,
+      postAdhanSec: sched.postAdhanSec ?? 0,
       isPreAdhan: Boolean(sched.isPreAdhan),
+      crowdPaused: Boolean(sched.crowdPaused),
+      crowdSpeedScale: sched.crowdSpeedScale ?? (sched.crowdPaused ? 0 : 1),
+      crowdDensityScale: sched.crowdDensityScale ?? (sched.crowdPaused ? 0 : 1),
+      janazahActive: Boolean(sched.janazahActive),
+      janazahElapsedSec: sched.janazahElapsedSec || 0,
+      janazahDurationSec: sched.janazahDurationSec || 64,
+      iqamahStandActive: Boolean(sched.iqamahStandActive),
       fillProgress: sched.fillProgress,
       despawnProgress: sched.despawnProgress,
       nextPrayer: sched.nextPrayer,
       nextPrayerInSec: sched.nextPrayerInSec,
       previewTimeScale: sched.previewTimeScale,
       previewPaused: sched.previewPaused,
-      totalWorshippers: this.layout ? this.layout.count : 0,
+      totalWorshippers: liveCount,
       zoneCounts: this.layout ? this.layout.zoneCounts : [0, 0, 0, 0],
       postPeaceDurationSec: POST_PRAYER_PEACE_SEC,
-      despawnDurationSec: DESPAWN_DURATION_SEC,
+      despawnDurationSec: sched.despawnDurationSec || DESPAWN_DURATION_SEC,
+      audioMuted: audioSnap ? Boolean(audioSnap.isMuted) : this.audioSequencer.isMuted(),
+      autoplayBlocked: audioSnap
+        ? Boolean(audioSnap.autoplayBlocked)
+        : this.audioSequencer.isAutoplayBlocked(),
+      audioStepKind: audioSnap ? audioSnap.stepKind : 'idle',
+      recitationInfo: audioSnap ? audioSnap.recitationInfo : null,
     };
   }
 
@@ -130,13 +166,18 @@ export class MadinahLivePrayerManager {
 
   _emitNow(force = false) {
     const snap = this._lastSnapshot;
-    const stateKey = `${snap.active ? 1 : 0}|${snap.phase}|${snap.currentRakah}|${snap.currentRukn}|${snap.isPreview ? 1 : 0}|${snap.previewPaused ? 1 : 0}|${snap.autoLiveEnabled ? 1 : 0}`;
+    const recKey = snap.recitationInfo
+      ? `${snap.recitationInfo.readerId}:${snap.recitationInfo.surahNumber}:${snap.recitationInfo.ayahNumber}`
+      : '';
+    const stateKey = `${snap.active ? 1 : 0}|${snap.phase}|${snap.isPreAdhan ? 1 : 0}|${snap.crowdPaused ? 1 : 0}|${snap.janazahActive ? 1 : 0}|${snap.iqamahStandActive ? 1 : 0}|${snap.currentRakah}|${snap.currentRukn}|${snap.isPreview ? 1 : 0}|${snap.previewPaused ? 1 : 0}|${snap.autoLiveEnabled ? 1 : 0}|${snap.audioMuted ? 1 : 0}|${snap.autoplayBlocked ? 1 : 0}|${snap.audioStepKind}|${recKey}`;
     const stateChanged = stateKey !== this._lastEmittedKey;
+    const countChanged = snap.active && snap.totalWorshippers !== this._lastEmittedCount;
     const nowMs = performance.now();
-    const minInterval = snap.active ? 900 : 1200;
+    const minInterval = countChanged ? 380 : snap.active ? 900 : 1200;
     if (!force && !stateChanged && nowMs - this._lastEmitMs < minInterval) return;
     this._lastEmitMs = nowMs;
     this._lastEmittedKey = stateKey;
+    this._lastEmittedCount = snap.totalWorshippers;
     this._listeners.forEach((fn) => {
       try {
         fn(snap);
@@ -144,71 +185,222 @@ export class MadinahLivePrayerManager {
     });
   }
 
-  // ── Public Control / Preview / Test Mode API ───────────────────────────────
+  // ── Public Control / Preview / Test Mode & Audio API ──────────────────────
 
   setAutoLiveEnabled(enabled) {
     this.schedule.setAutoLiveEnabled(enabled);
+    if (!enabled && !this.schedule.previewActive) {
+      this.audioSequencer.stopAll();
+      this.schedule.clearAudioSyncState();
+    }
+    this._refreshImmediate();
+  }
+
+  toggleAudioMute() {
+    const muted = this.audioSequencer.toggleMute();
+    this._refreshImmediate();
+    return muted;
+  }
+
+  setAudioMuted(muted) {
+    this.audioSequencer.setMuted(muted);
+    this._refreshImmediate();
+  }
+
+  unlockAudio() {
+    const sched = this.schedule.evaluate(0);
+    this._syncAudioWithSchedule(sched, 0);
+    this.audioSequencer.unlockAudio();
     this._refreshImmediate();
   }
 
   startPreviewPrayer(prayerId = 'maghrib', opts = {}) {
+    this.audioSequencer.stopAll();
     this.schedule.startPreviewPrayer(prayerId, opts);
     this._refreshImmediate();
   }
 
   jumpPreviewToStage(stage) {
+    this.audioSequencer.stopAll();
     this.schedule.jumpPreviewToStage(stage);
     this._refreshImmediate();
   }
 
   setPreviewTimeScale(scale) {
     this.schedule.setPreviewTimeScale(scale);
+    this.audioSequencer.setPlaybackRate(scale);
     this._refreshImmediate();
   }
 
   setPreviewPaused(paused) {
     this.schedule.setPreviewPaused(paused);
+    this.audioSequencer.setPaused(paused);
     this._refreshImmediate();
   }
 
   stopPreviewMode() {
+    this.audioSequencer.stopAll();
     this.schedule.stopPreviewMode();
     this._refreshImmediate();
   }
 
+  _syncAudioWithSchedule(sched, _dtSec) {
+    const disabled = !sched.autoLiveEnabled && !sched.isPreview;
+    if (disabled || !sched.active || !sched.prayer || sched.phase === 'NORMAL') {
+      this.audioSequencer.stopBroadcastIfActive();
+      return this.audioSequencer.getPoseSnapshot();
+    }
+
+    const paused = Boolean(sched.isPreview && sched.previewPaused);
+    const rate = sched.isPreview ? sched.previewTimeScale : 1.0;
+
+    if (sched.phase === 'ADHAN_PREPARATION') {
+      if (!sched.isPreAdhan) {
+        this.audioSequencer.syncAdhanLive(
+          sched.windowKey,
+          sched.prayer.id,
+          sched.postAdhanSec ?? 0,
+          paused,
+          rate
+        );
+      } else {
+        this.audioSequencer.stopAdhanIfPlaying();
+      }
+    } else if (sched.phase === 'PRAYING' && sched.timeline) {
+      this.audioSequencer.syncPrayerLive(
+        sched.windowKey,
+        sched.prayer.id,
+        sched.prayerElapsedSec ?? 0,
+        sched.timeline,
+        paused,
+        rate
+      );
+    } else if (sched.phase === 'DESPAWNING' && sched.janazahActive) {
+      this.audioSequencer.syncJanazahLive(
+        sched.windowKey,
+        sched.prayer.id,
+        sched.janazahElapsedSec ?? 0,
+        sched.janazahDurationSec ?? 64,
+        paused,
+        rate
+      );
+    } else {
+      this.audioSequencer.stopBroadcastIfActive();
+    }
+
+    return this.audioSequencer.getPoseSnapshot();
+  }
+
+  _buildAnimatorState(sched, elapsedSec, dtSec, audioSnap) {
+    return {
+      active: true,
+      phase: sched.phase,
+      prayerId: sched.prayer.id,
+      rakahs: sched.prayer.rakahs,
+      preSunnahRakahs: sched.prayer.preSunnahRakahs || 2,
+      postSunnahRakahs: sched.prayer.postSunnahRakahs || 0,
+      prayerElapsedSec: sched.prayerElapsedSec,
+      prayerDurationSec: sched.prayerDurationSec,
+      fillProgress: sched.fillProgress,
+      scatterFillTarget: sched.scatterFillTarget ?? sched.fillProgress,
+      despawnProgress: sched.despawnProgress,
+      despawnDurationSec: sched.despawnDurationSec || DESPAWN_DURATION_SEC,
+      despawnElapsedSec: sched.despawnElapsedSec || 0,
+      prepRemainingSec: sched.prepRemainingSec || 0,
+      prepTotalSec: sched.prepTotalSec || 0,
+      isPreAdhan: Boolean(sched.isPreAdhan),
+      postAdhanSec: sched.postAdhanSec ?? 0,
+      postAdhanTotalSec: sched.postAdhanTotalSec || 600,
+      iqamahStandActive: Boolean(sched.iqamahStandActive),
+      iqamahStandLeadSec: sched.iqamahStandLeadSec || 9.0,
+      crowdPaused: Boolean(sched.crowdPaused),
+      crowdSpeedScale: sched.crowdSpeedScale ?? (sched.crowdPaused ? 0 : 1),
+      crowdDensityScale: sched.crowdDensityScale ?? (sched.crowdPaused ? 0 : 1),
+      janazahActive: Boolean(sched.janazahActive),
+      janazahElapsedSec: sched.janazahElapsedSec || 0,
+      janazahDurationSec: sched.janazahDurationSec || 64,
+      elapsedSec,
+      dtSec,
+      isPreview: Boolean(sched.isPreview),
+      audioPoseState: audioSnap && audioSnap.active ? audioSnap : null,
+    };
+  }
+
   _refreshImmediate() {
     const sched = this.schedule.evaluate(0);
+    const audioSnap = this._syncAudioWithSchedule(sched, 0);
     if (sched.active) {
       const layout = this._ensureLayout();
       if (this.animator.ensurePoolBuilt(layout)) {
         this._wasActive = true;
+        this.animator.update(
+          this._buildAnimatorState(sched, this._lastUpdateTimeSec ?? 0, 0, audioSnap),
+          undefined,
+          {}
+        );
       }
     } else if (this._wasActive) {
       this.animator.disposeActivePools();
       this._wasActive = false;
     }
     this._syncCoordinationFlags(sched);
-    const { currentRakah, currentRukn } = this._evaluateHeadPoseMeta(sched);
-    this._lastSnapshot = this._buildSnapshot(sched, currentRakah, currentRukn);
+    const { currentRakah, currentRukn } = this._evaluateHeadPoseMeta(sched, audioSnap);
+    this._lastSnapshot = this._buildSnapshot(sched, currentRakah, currentRukn, audioSnap);
     this._emitNow(true);
   }
 
-  _evaluateHeadPoseMeta(sched) {
+  _evaluateHeadPoseMeta(sched, audioSnap) {
     if (!sched.active || !sched.prayer) {
       return { currentRakah: 1, currentRukn: 'qiyam' };
     }
-    const mode =
-      sched.phase === 'ADHAN_PREPARATION'
-        ? 'PREP_STAND'
-        : sched.phase === 'POST_PRAYER_PEACE' || sched.phase === 'DESPAWNING'
-          ? 'POST_PEACE'
-          : 'PRAYING';
+    if (sched.phase === 'ADHAN_PREPARATION') {
+      if (sched.isPreAdhan) {
+        return { currentRakah: 1, currentRukn: 'prep_sit' };
+      }
+      if (sched.iqamahStandActive) {
+        return { currentRakah: 1, currentRukn: 'iqamah_stand' };
+      }
+      const postSec = sched.postAdhanSec ?? 0;
+      const adhanStandEnd = sched.isPreview ? 1.8 : 3.0;
+      if (postSec < adhanStandEnd) {
+        return { currentRakah: 1, currentRukn: 'adhan_stand' };
+      }
+      const sunnahEndApprox = sched.isPreview
+        ? (sched.prayer.preSunnahRakahs === 4 ? 21.0 : 18.0)
+        : (sched.prayer.preSunnahRakahs === 4 ? 275.0 : 220.0);
+      if (postSec < sunnahEndApprox) {
+        return { currentRakah: 1, currentRukn: 'pre_sunnah' };
+      }
+      return { currentRakah: 1, currentRukn: 'post_sunnah_sit' };
+    }
+    if (sched.phase === 'POST_PRAYER_PEACE') {
+      return { currentRakah: sched.prayer.rakahs, currentRukn: 'post_peace' };
+    }
+    if (sched.phase === 'DESPAWNING') {
+      if (sched.janazahActive) {
+        evaluateJanazahPose(
+          sched.janazahElapsedSec || 0,
+          sched.janazahDurationSec || 64,
+          _diagPose,
+          0
+        );
+        return { currentRakah: _diagPose.rakahIndex, currentRukn: _diagPose.rukn };
+      }
+      const hasPost = (sched.prayer.postSunnahRakahs || 0) > 0;
+      if (hasPost && sched.crowdPaused) {
+        return { currentRakah: 1, currentRukn: 'post_sunnah' };
+      }
+      return { currentRakah: sched.prayer.rakahs, currentRukn: 'dispersing' };
+    }
     evaluateAuthenticNabawiCongregationPose(
       sched.prayerElapsedSec,
       sched.prayer.rakahs,
       _diagPose,
       0,
-      mode
+      'PRAYING',
+      1,
+      audioSnap && audioSnap.active ? audioSnap : null,
+      0
     );
     return {
       currentRakah: _diagPose.rakahIndex,
@@ -219,27 +411,24 @@ export class MadinahLivePrayerManager {
   _syncCoordinationFlags(sched) {
     if (!sched.active || sched.phase === 'NORMAL') {
       this.shouldPauseCrowd = false;
+      this.crowdSpeedScale = 1.0;
+      this.crowdDensityScale = 1.0;
       this.hideConflictingSceneCrowd = false;
-      this.ctx.crowdSystem?.setCongregationOverride?.(false, false);
+      this.ctx.crowdSystem?.setCongregationOverride?.(false, false, 1.0, 1.0);
       return;
     }
 
-    if (sched.phase === 'ADHAN_PREPARATION') {
-      const t = sched.fillProgress;
-      this.shouldPauseCrowd = t >= 0.40;
-      this.hideConflictingSceneCrowd = t >= 0.32;
-    } else if (sched.phase === 'PRAYING' || sched.phase === 'POST_PRAYER_PEACE') {
-      this.shouldPauseCrowd = true;
-      this.hideConflictingSceneCrowd = true;
-    } else if (sched.phase === 'DESPAWNING') {
-      const dp = sched.despawnProgress;
-      this.shouldPauseCrowd = dp < 0.48;
-      this.hideConflictingSceneCrowd = dp < 0.48;
-    }
+    const pauseCrowd = Boolean(sched.crowdPaused);
+    this.shouldPauseCrowd = pauseCrowd;
+    this.crowdSpeedScale = pauseCrowd ? 0.0 : (sched.crowdSpeedScale ?? 1.0);
+    this.crowdDensityScale = pauseCrowd ? 0.0 : (sched.crowdDensityScale ?? 1.0);
+    this.hideConflictingSceneCrowd = pauseCrowd;
 
     this.ctx.crowdSystem?.setCongregationOverride?.(
       this.shouldPauseCrowd,
-      this.hideConflictingSceneCrowd
+      this.hideConflictingSceneCrowd,
+      this.crowdSpeedScale,
+      this.crowdDensityScale
     );
   }
 
@@ -258,6 +447,7 @@ export class MadinahLivePrayerManager {
     this._lastUpdateTimeSec = elapsedSec;
 
     const sched = this.schedule.evaluate(dtSec);
+    const audioSnap = this._syncAudioWithSchedule(sched, dtSec);
     const activeNow = Boolean(sched.active);
 
     if (activeNow) {
@@ -278,17 +468,7 @@ export class MadinahLivePrayerManager {
           : dtSec;
 
         this.animator.update(
-          {
-            active: true,
-            phase: sched.phase,
-            rakahs: sched.prayer.rakahs,
-            prayerElapsedSec: sched.prayerElapsedSec,
-            fillProgress: sched.fillProgress,
-            despawnProgress: sched.despawnProgress,
-            elapsedSec,
-            dtSec: simDtSec,
-            isPreview: Boolean(sched.isPreview),
-          },
+          this._buildAnimatorState(sched, elapsedSec, simDtSec, audioSnap),
           cameraPos,
           {
             qualityState: options.qualityState,
@@ -304,8 +484,8 @@ export class MadinahLivePrayerManager {
       }
     }
 
-    const { currentRakah, currentRukn } = this._evaluateHeadPoseMeta(sched);
-    this._lastSnapshot = this._buildSnapshot(sched, currentRakah, currentRukn);
+    const { currentRakah, currentRukn } = this._evaluateHeadPoseMeta(sched, audioSnap);
+    this._lastSnapshot = this._buildSnapshot(sched, currentRakah, currentRukn, audioSnap);
     this._emitNow(false);
   }
 
@@ -319,8 +499,9 @@ export class MadinahLivePrayerManager {
       clearTimeout(this._prewarmTimerId);
       this._prewarmTimerId = null;
     }
+    this.audioSequencer.dispose();
     this._listeners.clear();
-    this.ctx.crowdSystem?.setCongregationOverride?.(false, false);
+    this.ctx.crowdSystem?.setCongregationOverride?.(false, false, 1.0, 1.0);
     this.animator.dispose();
     this.layout = null;
     this._wasActive = false;

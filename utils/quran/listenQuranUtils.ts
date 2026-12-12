@@ -1,5 +1,5 @@
 import partialRecitersData from '../../data/listenQuran/partialRecitersSurahs.json';
-import { JUZ_MAP } from '../../components/QuranReader/constants';
+import { JUZ_MAP, SAJDAH_LOCATIONS } from '../../components/QuranReader/constants';
 import { quranData } from './quranData';
 
 export const CACHE_KEY = 'mp3quran_surahs_cache_v6';
@@ -205,3 +205,23 @@ export const estimateCurrentAyahAndJuz = (
     return { ayahNumber, juzNumber };
 };
 
+export const getAyahTextForSurah = (surahNumber: number, ayahNumber: number): string => {
+    const surah = (quranData as any)?.surahs?.[surahNumber - 1];
+    if (!surah || !Array.isArray(surah.ayahs) || surah.ayahs.length === 0) {
+        return '';
+    }
+    const safeIndex = Math.min(Math.max(0, ayahNumber - 1), surah.ayahs.length - 1);
+    const rawText = surah.ayahs[safeIndex]?.text || '';
+    return rawText.replace(/^\uFEFF/, '').trim();
+};
+
+const SAJDAH_KEY_SET = new Set(SAJDAH_LOCATIONS.map((loc) => `${loc.s}:${loc.a}`));
+
+export const isSajdahAyah = (surahNumber: number, ayahNumber: number): boolean => {
+    if (SAJDAH_KEY_SET.has(`${surahNumber}:${ayahNumber}`)) {
+        return true;
+    }
+    const surah = (quranData as any)?.surahs?.[surahNumber - 1];
+    const ayahObj = surah?.ayahs?.[Math.max(0, ayahNumber - 1)];
+    return Boolean(ayahObj && ayahObj.sajda !== false && ayahObj.sajda !== undefined);
+};

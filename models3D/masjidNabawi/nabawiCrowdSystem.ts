@@ -119,7 +119,7 @@ export interface NabawiCrowdSystemHandles {
     camera?: THREE.Camera
   ) => void;
   setPrayerSyncMode?: (mode: PrayerSyncMode) => void;
-  setCongregationOverride?: (paused: boolean, hideCrowd: boolean) => void;
+  setCongregationOverride?: (paused: boolean, hideCrowd: boolean, speedScale?: number, densityScale?: number) => void;
   getSharedCrowdRenderData?: () => NabawiSharedCrowdRenderData;
   setManualWalkPlayer: (
     active: boolean,
@@ -5758,10 +5758,17 @@ export function createNabawiCrowdSystem(opts: NabawiCrowdInitOptions): NabawiCro
 
   let _congregationPaused = false;
   let _congregationHideCrowd = false;
+  let _congregationSpeedScale = 1.0;
 
-  const setCongregationOverride = (paused: boolean, hideCrowd: boolean) => {
+  const setCongregationOverride = (
+    paused: boolean,
+    hideCrowd: boolean,
+    speedScale = 1.0,
+    _densityScale = 1.0
+  ) => {
     _congregationPaused = Boolean(paused);
     _congregationHideCrowd = Boolean(hideCrowd);
+    _congregationSpeedScale = Math.max(0, Math.min(1, Number.isFinite(speedScale) ? speedScale : 1.0));
     crowdRoot.visible = !_congregationHideCrowd;
   };
 
@@ -5787,7 +5794,9 @@ export function createNabawiCrowdSystem(opts: NabawiCrowdInitOptions): NabawiCro
     camera?: THREE.Camera
   ) => {
     frameCount++;
-    const stepDt = _congregationPaused ? 0 : THREE.MathUtils.clamp(delta || 0.016, 0, 0.08);
+    const stepDt = _congregationPaused
+      ? 0
+      : THREE.MathUtils.clamp(delta || 0.016, 0, 0.08) * _congregationSpeedScale;
     simTime += stepDt;
 
     crowdRoot.visible = !_congregationHideCrowd;

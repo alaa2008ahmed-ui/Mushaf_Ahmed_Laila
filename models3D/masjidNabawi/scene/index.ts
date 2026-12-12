@@ -491,6 +491,9 @@ export function buildMasjidNabawiScene(
       setPreviewTimeScale: (scale) => madinahLivePrayerMgr.setPreviewTimeScale(scale),
       setPreviewPaused: (paused) => madinahLivePrayerMgr.setPreviewPaused(paused),
       stopPreviewMode: () => madinahLivePrayerMgr.stopPreviewMode(),
+      toggleAudioMute: () => madinahLivePrayerMgr.toggleAudioMute(),
+      setAudioMuted: (muted) => madinahLivePrayerMgr.setAudioMuted(muted),
+      unlockAudio: () => madinahLivePrayerMgr.unlockAudio(),
     },
     setManualWalkPlayer: (
       active: boolean,

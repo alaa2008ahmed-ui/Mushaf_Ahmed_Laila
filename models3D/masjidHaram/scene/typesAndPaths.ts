@@ -16,6 +16,7 @@ import type {
 } from '../../shared/characters/haramCharacters3D';
 import type { AdaptiveQualityState } from '../../shared/performance/threePerformanceOptimizer';
 import type { PrayerRakahCount, PrayerSyncMode } from '../../shared/crowdAndPrayer/unifiedPrayerSystem';
+import type { RecitationDisplayInfo } from '../../shared/crowdAndPrayer/livePrayerAudioSequencer';
 
 export type LightingPreset = 'day' | 'sunset' | 'night';
 export type {
@@ -51,6 +52,8 @@ export interface MakkahPrayerWindowMeta {
   nameAr: string;
   nameEn: string;
   rakahs: 2 | 3 | 4;
+  preSunnahRakahs?: 2 | 4;
+  postSunnahRakahs?: 0 | 2;
   iqamahDelayMin: number;
   lightingHint: LightingPreset;
   adhanMakkahClock: string;
@@ -73,6 +76,8 @@ export interface MakkahLivePrayerSnapshot {
   prepRemainingSec: number;
   adhanRemainingSec?: number;
   isPreAdhan?: boolean;
+  umrahPaused?: boolean;
+  iqamahStandActive?: boolean;
   fillProgress: number;
   despawnProgress: number;
   nextPrayer: MakkahPrayerWindowMeta | null;
@@ -83,6 +88,10 @@ export interface MakkahLivePrayerSnapshot {
   zoneCounts: [number, number, number, number];
   postPeaceDurationSec: number;
   despawnDurationSec: number;
+  audioMuted?: boolean;
+  autoplayBlocked?: boolean;
+  audioStepKind?: string;
+  recitationInfo?: RecitationDisplayInfo | null;
 }
 
 export interface MakkahLivePrayerHandles {
@@ -101,6 +110,9 @@ export interface MakkahLivePrayerHandles {
   setPreviewTimeScale: (scale: number) => void;
   setPreviewPaused: (paused: boolean) => void;
   stopPreviewMode: () => void;
+  toggleAudioMute: () => boolean;
+  setAudioMuted: (muted: boolean) => void;
+  unlockAudio: () => void;
 }
 export const BARBER_CENTER_X = 70;
 export const BARBER_CENTER_Z = -130;

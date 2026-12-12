@@ -54,7 +54,6 @@ export interface UmrahTourDockProps {
   lighting: LightingPreset;
   qualityPreset: GraphicsQualityPreset;
   qualityMenuOpen: boolean;
-  congregationalPrayer: boolean;
   qualityMenuRef: React.RefObject<HTMLDivElement | null>;
   progressBarFillRef: React.RefObject<HTMLDivElement | null>;
   onClose?: () => void;
@@ -66,7 +65,6 @@ export interface UmrahTourDockProps {
   onCycleSpeed: () => void;
   onToggleQualityMenu: () => void;
   onSelectQualityPreset: (preset: GraphicsQualityPreset) => void;
-  onToggleCongregationalPrayer: () => void;
   onCycleLighting: () => void;
   onRefocusCamera: () => void;
 }
@@ -87,7 +85,6 @@ export const UmrahTourDock: React.FC<UmrahTourDockProps> = React.memo(
     lighting,
     qualityPreset,
     qualityMenuOpen,
-    congregationalPrayer,
     qualityMenuRef,
     progressBarFillRef,
     onClose,
@@ -99,7 +96,6 @@ export const UmrahTourDock: React.FC<UmrahTourDockProps> = React.memo(
     onCycleSpeed,
     onToggleQualityMenu,
     onSelectQualityPreset,
-    onToggleCongregationalPrayer,
     onCycleLighting,
     onRefocusCamera,
   }) => {
@@ -165,10 +161,10 @@ export const UmrahTourDock: React.FC<UmrahTourDockProps> = React.memo(
           }}
         >
           <div
-            className={`${HUD_CARD_SHELL} overflow-hidden`}
+            className={HUD_CARD_SHELL}
             style={{ backgroundColor: surfaceHudBg }}
           >
-            <div className="h-1.5 w-full bg-white/10 overflow-hidden">
+            <div className="h-1.5 w-full bg-white/10 rounded-t-2xl overflow-hidden">
               <div
                 ref={progressBarFillRef}
                 className="h-full bg-amber-400 transition-[width] duration-150 ease-linear"
@@ -344,7 +340,7 @@ export const UmrahTourDock: React.FC<UmrahTourDockProps> = React.memo(
                           aria-label={
                             isEn ? 'Performance Mode' : 'وضع الأداء'
                           }
-                          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-30 min-w-[134px] rounded-xl backdrop-blur-md border border-white/15 p-1.5 shadow-2xl space-y-1"
+                          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 min-w-[105px] rounded-xl backdrop-blur-md border border-white/20 p-1 shadow-2xl space-y-0.5"
                           style={{ backgroundColor: surfaceHudBg }}
                         >
                           {QUALITY_PRESET_ORDER.map((preset) => {
@@ -356,7 +352,7 @@ export const UmrahTourDock: React.FC<UmrahTourDockProps> = React.memo(
                                 role="menuitemradio"
                                 aria-checked={active}
                                 onClick={() => onSelectQualityPreset(preset)}
-                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer border transition-colors ${
+                                className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-[10px] whitespace-nowrap cursor-pointer border transition-colors ${
                                   active
                                     ? HUD_BTN_ACTIVE
                                     : 'text-white/90 hover:bg-white/10 border-transparent font-bold'
@@ -366,31 +362,11 @@ export const UmrahTourDock: React.FC<UmrahTourDockProps> = React.memo(
                                   {getQualityPresetLabel(preset, isEn)}
                                 </span>
                                 {active && (
-                                  <Check className="w-3.5 h-3.5 shrink-0" />
+                                  <Check className="w-3 h-3 shrink-0" />
                                 )}
                               </button>
                             );
                           })}
-                          <div className="pt-1 mt-1 border-t border-white/10">
-                            <button
-                              type="button"
-                              role="menuitemcheckbox"
-                              aria-checked={congregationalPrayer}
-                              onClick={onToggleCongregationalPrayer}
-                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer border transition-colors ${
-                                congregationalPrayer
-                                  ? HUD_BTN_ACTIVE
-                                  : 'text-white/90 hover:bg-white/10 border-transparent font-bold'
-                              }`}
-                            >
-                              <span>
-                                {isEn ? 'Congregational Sync' : 'صلاة الجماعة'}
-                              </span>
-                              {congregationalPrayer && (
-                                <Check className="w-3.5 h-3.5 shrink-0" />
-                              )}
-                            </button>
-                          </div>
                         </div>
                       )}
 

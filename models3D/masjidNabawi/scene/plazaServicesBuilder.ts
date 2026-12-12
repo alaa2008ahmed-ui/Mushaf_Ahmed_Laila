@@ -1244,14 +1244,14 @@ export function buildPlazaServices(ctx: NabawiSceneContext): void {
       base.translate(0, 0.10, 0);
       parts.push(base);
 
-      const wall = new THREE.CylinderGeometry(1.36, 1.42, 0.44, 8);
+      const wall = new THREE.CylinderGeometry(1.36, 1.42, 0.47, 8);
       wall.rotateY(Math.PI / 8);
-      wall.translate(0, 0.42, 0);
+      wall.translate(0, 0.405, 0);
       parts.push(wall);
 
       const coping = new THREE.CylinderGeometry(1.46, 1.40, 0.10, 8);
       coping.rotateY(Math.PI / 8);
-      coping.translate(0, 0.68, 0);
+      coping.translate(0, 0.66, 0);
       parts.push(coping);
       return mergeStaticGeos(parts);
     };
@@ -1261,17 +1261,17 @@ export function buildPlazaServices(ctx: NabawiSceneContext): void {
       goldFlowers: THREE.BufferGeometry;
       crimsonFlowers: THREE.BufferGeometry;
     } => {
-      const soil = new THREE.CylinderGeometry(1.26, 1.28, 0.14, 12);
-      soil.translate(0, 0.66, 0);
+      const soil = new THREE.CylinderGeometry(1.26, 1.28, 0.12, 12);
+      soil.translate(0, 0.69, 0);
 
       const gParts: THREE.BufferGeometry[] = [];
       const cParts: THREE.BufferGeometry[] = [];
       for (let k = 0; k < 10; k++) {
         const ang = (k * Math.PI * 2) / 10;
-        const rad = 0.86 + (k % 2) * 0.16;
+        const rad = 0.84 + (k % 2) * 0.14;
         const mound = new THREE.DodecahedronGeometry(0.24, 0);
-        mound.scale(1.1, 0.65, 1.1);
-        mound.translate(Math.cos(ang) * rad, 0.78, Math.sin(ang) * rad);
+        mound.scale(1.05, 0.60, 1.05);
+        mound.translate(Math.cos(ang) * rad, k % 2 === 0 ? 0.85 : 0.86, Math.sin(ang) * rad);
         if (k % 2 === 0) gParts.push(mound);
         else cParts.push(mound);
       }
@@ -1284,7 +1284,7 @@ export function buildPlazaServices(ctx: NabawiSceneContext): void {
 
     const buildPalmTrunkGeo = (): THREE.BufferGeometry => {
       const pts = [
-        new THREE.Vector2(0.32, 0.68),
+        new THREE.Vector2(0.32, 0.64),
         new THREE.Vector2(0.28, 1.40),
         new THREE.Vector2(0.25, 2.80),
         new THREE.Vector2(0.22, 4.30),
@@ -1298,26 +1298,28 @@ export function buildPlazaServices(ctx: NabawiSceneContext): void {
     const buildPalmFrondsGeo = (): THREE.BufferGeometry => {
       const parts: THREE.BufferGeometry[] = [];
       const tiers = [
-        { count: 8, pitch: 0.48, droop: 0.72, len: 2.55, w: 0.92, yOff: 5.68, phase: 0 },
-        { count: 6, pitch: 0.88, droop: 0.46, len: 2.15, w: 0.80, yOff: 5.76, phase: Math.PI / 6 },
+        { count: 8, pitch: 0.48, droop: 0.72, len: 2.55, w: 0.92, yOff: 5.64, phase: 0 },
+        { count: 6, pitch: 0.88, droop: 0.46, len: 2.15, w: 0.80, yOff: 5.84, phase: 0.41 },
       ];
       for (const tier of tiers) {
         for (let k = 0; k < tier.count; k++) {
           const yaw = (k * Math.PI * 2) / tier.count + tier.phase;
+          const yStagger = (k % 2) * 0.045;
+          const pitchAdj = tier.pitch + (k % 2 === 0 ? 0.025 : -0.025);
           const frond = new THREE.PlaneGeometry(tier.w, tier.len, 2, 6);
           const pos = frond.attributes.position;
           for (let i = 0; i < pos.count; i++) {
             const vx = pos.getX(i);
             const vy = pos.getY(i) + tier.len * 0.5;
             const t = vy / tier.len;
-            const archY = Math.sin(t * Math.PI * 0.72) * tier.pitch * 1.45 - t * t * tier.droop;
-            const zOut = t * tier.len;
+            const archY = Math.sin(t * Math.PI * 0.72) * pitchAdj * 1.45 - t * t * tier.droop;
+            const zOut = 0.10 + t * (tier.len - 0.10);
             const foldDrop = Math.abs(vx) * 0.24;
             pos.setXYZ(i, vx, archY - foldDrop, zOut);
           }
           frond.computeVertexNormals();
           frond.rotateY(yaw);
-          frond.translate(0, tier.yOff, 0);
+          frond.translate(0, tier.yOff + yStagger, 0);
           parts.push(frond);
         }
       }
@@ -1332,10 +1334,11 @@ export function buildPlazaServices(ctx: NabawiSceneContext): void {
     const palmTrunkInst = new THREE.InstancedMesh(track(buildPalmTrunkGeo()), palmTrunkMat, palmSpots.length);
     const palmFrondInst = new THREE.InstancedMesh(track(buildPalmFrondsGeo()), palmFrondMat, palmSpots.length);
 
+    const palmPlanterY = plazaTopY + 0.03;
     const tmpPalmColor = new THREE.Color();
     palmSpots.forEach(([px, pz], idx) => {
       const scaleH = 0.90 + ((idx * 17) % 7) * 0.032;
-      _dummy.position.set(px, plazaTopY, pz);
+      _dummy.position.set(px, palmPlanterY, pz);
       _dummy.rotation.set(0, (idx * 0.95) % (Math.PI * 2), 0);
       _dummy.scale.set(1, 1, 1);
       _dummy.updateMatrix();

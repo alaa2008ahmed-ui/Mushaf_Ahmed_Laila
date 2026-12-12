@@ -188,6 +188,10 @@ const getQualityPresetLabel = (preset: GraphicsQualityPreset, isEn: boolean): st
   }
 };
 
+const TOUR_BLACK_FADE_OUT_SEC = 0.45;
+const TOUR_BLACK_FADE_HOLD_SEC = 0.10;
+const TOUR_BLACK_FADE_IN_SEC = 0.45;
+
 export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose }) => {
   const { language, isRTL } = useLanguage();
   const isEn = language === 'en';
@@ -216,7 +220,6 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
     getStoredQualityPreset()
   );
   const [qualityMenuOpen, setQualityMenuOpen] = useState<boolean>(false);
-  const [congregationalPrayer, setCongregationalPrayer] = useState<boolean>(false);
   const qualityMenuRef = useRef<HTMLDivElement | null>(null);
   const [chooseHudVisible, setChooseHudVisible] = useState<boolean>(true);
   const [hudVisible, setHudVisible] = useState<boolean>(false);
@@ -242,6 +245,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
   const [hadyCompleted, setHadyCompleted] = useState<boolean>(false);
   const [takbeerFlash, setTakbeerFlash] = useState<string | null>(null);
   const [liveHaramLap, setLiveHaramLap] = useState<number>(1);
+  const [heroIsRegularClothes, setHeroIsRegularClothes] = useState<boolean>(false);
   const [showTakbirPill, setShowTakbirPill] = useState<boolean>(false);
   const [overheadDua, setOverheadDua] = useState<OverheadDuaState | null>(null);
 
@@ -291,7 +295,6 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
   const lastOverheadDuaKeyRef = useRef<string>('');
   const activeOverheadDuaRef = useRef<boolean>(false);
   const qualityPresetRef = useRef<GraphicsQualityPreset>(qualityPreset);
-  const congregationalPrayerRef = useRef<boolean>(congregationalPrayer);
   const applyQualityPresetRef = useRef<((preset: GraphicsQualityPreset) => void) | null>(null);
   const bumpActivityRef = useRef<(() => void) | null>(null);
 
@@ -319,12 +322,29 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
   const autoZamzamToastRef = useRef<string>('');
   const autoJamaratDuaToastRef = useRef<string>('');
   const autoJamaratMoveToastRef = useRef<string>('');
-  const cameFromBlackFadeRef = useRef<boolean>(false);
-  const smoothGoToStepRef = useRef<(targetIdx: number) => void>(() => {});
+  const fadeTransitionRef = useRef<{
+    phase: 'none' | 'fade-out' | 'hold' | 'fade-in';
+    opacity: number;
+    holdElapsed: number;
+    targetIdx: number;
+    resumePlay: boolean | undefined;
+    pendingCommit: boolean;
+  }>({
+    phase: 'none',
+    opacity: 0,
+    holdElapsed: 0,
+    targetIdx: -1,
+    resumePlay: undefined,
+    pendingCommit: false,
+  });
+  const lastCommittedStepKeyRef = useRef<string>('');
+  const commitStepSwapRef = useRef<(targetIdx: number, resumePlay?: boolean) => void>(() => {});
+  const smoothGoToStepRef = useRef<(targetIdx: number, resumePlay?: boolean) => void>(() => {});
   const stepsArrayRef = useRef<HajjTourStep[]>(steps);
   const lastUiSyncRef = useRef<number>(0);
   const lastTakbirShownRef = useRef<boolean>(false);
   const lastHalqCardRef = useRef<boolean>(false);
+  const lastHeroRegularClothesRef = useRef<boolean>(false);
 
   const activePillar: JamaratPillarId = useMemo(() => {
     const list = currentStep.jamaratPillars;
@@ -414,14 +434,6 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
   }, [qualityPreset]);
 
   useEffect(() => {
-    congregationalPrayerRef.current = congregationalPrayer;
-    const mode = congregationalPrayer ? 'congregational' : 'individual';
-    haramRef.current?.setPrayerSyncMode(mode);
-    mashairRef.current?.setPrayerSyncMode(mode);
-    bumpActivityRef.current?.();
-  }, [congregationalPrayer]);
-
-  useEffect(() => {
     bumpActivityRef.current?.();
   }, [
     tourPhase,
@@ -462,7 +474,14 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         return true;
       }
       if (tourPhase === 'active') {
-        cameFromBlackFadeRef.current = false;
+        fadeTransitionRef.current = {
+          phase: 'none',
+          opacity: 0,
+          holdElapsed: 0,
+          targetIdx: -1,
+          resumePlay: undefined,
+          pendingCommit: false,
+        };
         if (blackFadeOverlayRef.current) {
           blackFadeOverlayRef.current.style.opacity = '0';
           blackFadeOverlayRef.current.style.display = 'none';
@@ -489,7 +508,14 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       if (e.key === 'Escape') {
         if (showDuaModal) setShowDuaModal(false);
         else if (tourPhase === 'active') {
-          cameFromBlackFadeRef.current = false;
+          fadeTransitionRef.current = {
+            phase: 'none',
+            opacity: 0,
+            holdElapsed: 0,
+            targetIdx: -1,
+            resumePlay: undefined,
+            pendingCommit: false,
+          };
           if (blackFadeOverlayRef.current) {
             blackFadeOverlayRef.current.style.opacity = '0';
             blackFadeOverlayRef.current.style.display = 'none';
@@ -579,8 +605,11 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
 
   // Sync step transitions -> lighting, counters, scene visibility
   useEffect(() => {
-    stepElapsedRef.current = 0;
-    setStepProgress(0);
+    const effectKey = `${tourPhase}-${stepIdx}-${hajjType}`;
+    if (lastCommittedStepKeyRef.current !== effectKey) {
+      stepElapsedRef.current = 0;
+      setStepProgress(0);
+    }
     setTourCompleted(false);
     setShowCompletionCard(false);
     setStageCardsHidden(false);
@@ -612,87 +641,28 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
     syncSceneVisibilityAndLighting(currentStep, currentStep.recommendedLighting, siteChanged);
   }, [tourPhase, stepIdx, hajjType, currentStep, syncSceneVisibilityAndLighting]);
 
-  const smoothGoToStep = useCallback(
+  const commitStepSwap = useCallback(
     (rawTargetIdx: number, resumePlay?: boolean) => {
       const targetIdx = Math.max(0, Math.min(stepsArrayRef.current.length - 1, rawTargetIdx));
-      const cur = stepRef.current;
       const next = stepsArrayRef.current[targetIdx];
       if (!next) return;
 
-      const curFrac = stepElapsedRef.current / Math.max(1, cur.durationSec);
-      const isNearMaqamExit =
-        cameraRef.current !== null &&
-        cameraRef.current.position.x > 0 &&
-        cameraRef.current.position.z > -8;
-      const isBlackFadeToMataf =
-        cur.ritualKind === 'miqat' &&
-        (next.ritualKind === 'haram_tawaf_umrah' || next.ritualKind === 'haram_tawaf_qudum') &&
-        curFrac >= 0.88;
-      const isBlackFadeToSafa =
-        cur.ritualKind === 'haram_zamzam' &&
-        next.ritualKind === 'haram_safa_approach' &&
-        curFrac >= 0.88;
-      const isBlackFadeToTarwiyah =
-        cur.ritualKind === 'haram_tahallul_umrah' &&
-        next.ritualKind === 'makkah_reihram' &&
-        curFrac >= 0.88;
-      const isSeamlessAdjacent =
-        targetIdx === stepIdxRef.current + 1 &&
-        (isBlackFadeToMataf ||
-          (cur.ritualKind.includes('tawaf') &&
-            next.ritualKind === 'haram_maqam' &&
-            (curFrac >= 0.94 || isNearMaqamExit)) ||
-          (cur.ritualKind === 'haram_maqam' &&
-            next.ritualKind === 'haram_zamzam' &&
-            curFrac >= 0.92) ||
-          isBlackFadeToSafa ||
-          (cur.ritualKind === 'haram_safa_approach' &&
-            next.ritualKind === 'haram_sai' &&
-            curFrac >= 0.90) ||
-          isBlackFadeToTarwiyah);
-
-      if (isSeamlessAdjacent) {
-        const usedBlackFade = isBlackFadeToMataf || isBlackFadeToSafa || isBlackFadeToTarwiyah;
-        cameFromBlackFadeRef.current = usedBlackFade;
-        camDetachedRef.current = false;
-        followTrackRef.current.active = false;
-        if (usedBlackFade) {
-          snapCamNextFrameRef.current = true;
-        } else if (blackFadeOverlayRef.current) {
-          blackFadeOverlayRef.current.style.opacity = '0';
-          blackFadeOverlayRef.current.style.display = 'none';
-        }
-        stepElapsedRef.current = 0;
-        setStepProgress(0);
-        stepIdxRef.current = targetIdx;
-        stepRef.current = next;
-        setStepIdx(targetIdx);
-        if (resumePlay !== undefined) {
-          setPlaying(resumePlay);
-          playingRef.current = resumePlay;
-        }
-        return;
-      }
-
-      cameFromBlackFadeRef.current = false;
-      if (blackFadeOverlayRef.current) {
-        blackFadeOverlayRef.current.style.opacity = '0';
-        blackFadeOverlayRef.current.style.display = 'none';
-      }
       camDetachedRef.current = false;
       followTrackRef.current.active = false;
       snapCamNextFrameRef.current = true;
+
       stepElapsedRef.current = 0;
       setStepProgress(0);
       stepIdxRef.current = targetIdx;
       stepRef.current = next;
+      lastCommittedStepKeyRef.current = `${tourPhaseRef.current}-${targetIdx}-${hajjTypeRef.current}`;
+
       const siteChanged = prevSiteRef.current !== null && prevSiteRef.current !== next.site;
-      if (siteChanged) {
-        prevSiteRef.current = next.site;
-        setLighting(next.recommendedLighting);
-        lightingRef.current = next.recommendedLighting;
-        syncSceneVisibilityAndLighting(next, next.recommendedLighting, true);
-      }
+      prevSiteRef.current = next.site;
+      setLighting(next.recommendedLighting);
+      lightingRef.current = next.recommendedLighting;
+      syncSceneVisibilityAndLighting(next, next.recommendedLighting, siteChanged);
+
       setStepIdx(targetIdx);
       if (resumePlay !== undefined) {
         setPlaying(resumePlay);
@@ -702,9 +672,29 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
     [syncSceneVisibilityAndLighting]
   );
 
+  const smoothGoToStep = useCallback(
+    (rawTargetIdx: number, resumePlay?: boolean) => {
+      const targetIdx = Math.max(0, Math.min(stepsArrayRef.current.length - 1, rawTargetIdx));
+      const next = stepsArrayRef.current[targetIdx];
+      if (!next) return;
+
+      bumpActivityRef.current?.();
+      fadeTransitionRef.current = {
+        phase: 'fade-out',
+        opacity: fadeTransitionRef.current.opacity,
+        holdElapsed: 0,
+        targetIdx,
+        resumePlay,
+        pendingCommit: true,
+      };
+    },
+    []
+  );
+
   useEffect(() => {
-    smoothGoToStepRef.current = (idx: number) => smoothGoToStep(idx);
-  }, [smoothGoToStep]);
+    commitStepSwapRef.current = commitStepSwap;
+    smoothGoToStepRef.current = smoothGoToStep;
+  }, [commitStepSwap, smoothGoToStep]);
 
   // Sync manual lighting changes
   useEffect(() => {
@@ -809,7 +799,14 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       const chosenSteps = getHajjTourSteps(selectedType, advancedSai);
       stepsArrayRef.current = chosenSteps;
       const firstStep = chosenSteps[0];
-      cameFromBlackFadeRef.current = false;
+      fadeTransitionRef.current = {
+        phase: 'none',
+        opacity: 0,
+        holdElapsed: 0,
+        targetIdx: -1,
+        resumePlay: undefined,
+        pendingCommit: false,
+      };
       if (blackFadeOverlayRef.current) {
         blackFadeOverlayRef.current.style.opacity = '0';
         blackFadeOverlayRef.current.style.display = 'none';
@@ -982,9 +979,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           qualityCtrl.state.shadowMode,
           isSoftwareGl
         );
-        mashair.setPrayerSyncMode(
-          congregationalPrayerRef.current ? 'congregational' : 'individual'
-        );
+        mashair.setPrayerSyncMode('individual');
         mashairRef.current = mashair;
       }
       return mashair;
@@ -994,9 +989,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       haram = buildMasjidHaramScene(renderer, isSoftwareGl);
       haram.setTourCrowdFilter(true);
       haram.setSurroundingLandmarksVisible(false);
-      haram.setPrayerSyncMode(
-        congregationalPrayerRef.current ? 'congregational' : 'individual'
-      );
+      haram.setPrayerSyncMode('individual');
       scene.add(haram.root);
       shadowLights.push(haram.sunLight);
       syncRendererQuality();
@@ -1255,12 +1248,14 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       const frameDt = Math.min(clock.getDelta(), 0.06);
       pendingDelta += frameDt;
       const nowMs = performance.now();
-      const step = stepRef.current;
+      let step = stepRef.current;
       const isPlaying = tourPhaseRef.current === 'active' && playingRef.current;
+      const isFadeActive = fadeTransitionRef.current.phase !== 'none';
 
       const isIdlePaused =
         !isSoftwareGl &&
         !isPlaying &&
+        !isFadeActive &&
         activePointers.size === 0 &&
         nowMs - lastInteractionMs > 650;
 
@@ -1297,9 +1292,37 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       const isPortrait = wCurr < hCurr;
 
       // ---------------------------------------------------------------------
-      // 100% AUTOMATIC STEP ADVANCE WITH VELVET CROSS-STEP TRANSITION
+      // UNIVERSAL 1-SECOND BLACK FADE-OUT -> COMMIT -> HOLD -> FADE-IN
       // ---------------------------------------------------------------------
-      if (isPlaying) {
+      const ft = fadeTransitionRef.current;
+      let justCommittedFade = false;
+      if (ft.phase === 'fade-out') {
+        ft.opacity = Math.min(1, ft.opacity + rawDt / TOUR_BLACK_FADE_OUT_SEC);
+        if (ft.opacity >= 1) {
+          if (ft.pendingCommit) {
+            ft.pendingCommit = false;
+            commitStepSwapRef.current(ft.targetIdx, ft.resumePlay);
+            step = stepRef.current;
+          }
+          ft.phase = 'hold';
+          ft.holdElapsed = 0;
+          ft.opacity = 1;
+          justCommittedFade = true;
+        }
+      } else if (ft.phase === 'hold') {
+        ft.opacity = 1;
+        ft.holdElapsed += rawDt;
+        if (ft.holdElapsed >= TOUR_BLACK_FADE_HOLD_SEC) {
+          ft.phase = 'fade-in';
+          ft.holdElapsed = 0;
+          justCommittedFade = true;
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // 100% AUTOMATIC STEP ADVANCE WITH UNIVERSAL 1-SECOND BLACK FADE
+      // ---------------------------------------------------------------------
+      if (isPlaying && ft.phase !== 'fade-out' && ft.phase !== 'hold' && !justCommittedFade) {
         const preFrac = THREE.MathUtils.clamp(
           stepElapsedRef.current / Math.max(1, step.durationSec),
           0,
@@ -1321,7 +1344,11 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         if (stepElapsedRef.current >= step.durationSec) {
           if (stepIdxRef.current < stepsLenRef.current - 1) {
             stepElapsedRef.current = step.durationSec;
-            smoothGoToStepRef.current(stepIdxRef.current + 1);
+            ft.phase = 'fade-out';
+            ft.holdElapsed = 0;
+            ft.targetIdx = stepIdxRef.current + 1;
+            ft.resumePlay = undefined;
+            ft.pendingCommit = true;
           } else {
             stepElapsedRef.current = step.durationSec;
             playingRef.current = false;
@@ -1359,7 +1386,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       // CHOREOGRAPHY & CAMERA TARGETS (HARAM VS MASHAIR)
       // ---------------------------------------------------------------------
       let heroTakbirNow = false;
-      let blackFadeOpacity = 0;
+      let runtimeRegularClothes = false;
 
       if (step.site === 'haram') {
         const charType = heroCharRef.current;
@@ -1387,8 +1414,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         let curTrimming = false;
         let curRegularClothes = step.wearingRegularClothes;
         let curBarefoot: boolean | undefined = true;
-        let curMaleOutfit: MaleOutfitStyle | undefined = curRegularClothes ? 'thobe' : undefined;
-        let curMaleHeadgear: MaleHeadgearStyle | undefined = curRegularClothes ? 'ghutra' : 'none';
+        let curMaleOutfit: MaleOutfitStyle | undefined = curRegularClothes ? 'thobe' : 'ihram';
+        let curMaleHeadgear: MaleHeadgearStyle | undefined = curRegularClothes ? 'taqiyah' : 'none';
         let curFootwear: FootwearStyle | undefined = 'barefoot';
         let walkScale = 1.0;
 
@@ -1411,13 +1438,6 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
 
           if (frac < GATE_END) {
             const gateP = frac / GATE_END;
-            if (cameFromBlackFadeRef.current) {
-              if (gateP <= 0.14) {
-                blackFadeOpacity = 1 - THREE.MathUtils.smoothstep(gateP, 0.0, 0.14);
-              } else {
-                cameFromBlackFadeRef.current = false;
-              }
-            }
             MATAF_ENTRY_CURVE.getPointAt(gateP, _heroPos);
             haram.resolveWalkCollision(_heroPos.x, _heroPos.z, 0.72, _heroPos);
             MATAF_ENTRY_CURVE.getPointAt(Math.min(1, gateP + 0.03), _heroNext);
@@ -1749,21 +1769,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
               _camGoalTarget.set(_heroPos.x, _heroPos.y + 1.02, _heroPos.z);
             }
           }
-          if (
-            stepsArrayRef.current[stepIdxRef.current + 1]?.ritualKind === 'haram_safa_approach' &&
-            frac >= 0.89
-          ) {
-            blackFadeOpacity = THREE.MathUtils.smoothstep(frac, 0.89, 1.0);
-          }
         } else if (step.ritualKind === 'haram_safa_approach') {
-          // Smooth black fade into Mount Safa summit facing Kaaba, making Dua before Sa'i
-          if (cameFromBlackFadeRef.current) {
-            if (frac <= 0.14) {
-              blackFadeOpacity = 1 - THREE.MathUtils.smoothstep(frac, 0.0, 0.14);
-            } else {
-              cameFromBlackFadeRef.current = false;
-            }
-          }
+          // Mount Safa summit facing Kaaba, making Dua before Sa'i
           activeSaiLap = 1;
           curBarefoot = true;
           curFootwear = 'barefoot';
@@ -1788,16 +1795,26 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             _camGoalTarget.set(_heroPos.x, _heroPos.y + 1.02, _heroPos.z);
           }
         } else if (step.ritualKind === 'haram_sai') {
-          // 7 Sa'i circuits (Safa -> Marwah) matching Umrah Tour choreography and wide camera tracking
+          // 7 full Sa'i circuits (Safa -> Marwah) concluding atop Mount Marwah with Dua
+          // (in Ihram for Umrah/Advance Sa'i; in modest regular clothes with white Taqiyah after Tahallul)
           const SAI_WALK_END = 0.78;
-          const SAI_TOTAL_UNITS = 6 + SAI_WALK_END;
+          const SAI_TOTAL_UNITS = 7.0;
           const unitPos = frac * SAI_TOTAL_UNITS;
           const lapIdx = Math.min(6, Math.floor(unitPos));
-          const lapTimeFrac =
-            lapIdx < 6
-              ? unitPos - lapIdx
-              : Math.min(1, (unitPos - 6) / SAI_WALK_END) * SAI_WALK_END;
+          const lapTimeFrac = unitPos - lapIdx;
           activeSaiLap = lapIdx + 1;
+          curIdtiba = false;
+          curHairShort = step.hairShort;
+          curHairStyle =
+            charType !== 'woman' && charType !== 'child_f'
+              ? step.hairShort
+                ? 'shaved'
+                : 'long'
+              : 'long';
+          curTrimming = false;
+          curRegularClothes = step.wearingRegularClothes;
+          curMaleOutfit = curRegularClothes ? 'thobe' : 'ihram';
+          curMaleHeadgear = curRegularClothes ? 'taqiyah' : 'none';
           curBarefoot = true;
           curFootwear = 'barefoot';
           if (lapNumNeedsUpdate(lapIdx + 1)) {
@@ -1846,14 +1863,14 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             const summitZ = isAtMarwah ? -MASA_SUMMIT_STAND_Z : MASA_SUMMIT_STAND_Z;
             const kaabaYaw = Math.atan2(-masaX, -summitZ);
             const turnIn = THREE.MathUtils.smoothstep(stopT, 0.05, 0.22);
-            const turnOut = THREE.MathUtils.smoothstep(stopT, 0.9, 1.0);
+            const turnOut = lapIdx < 6 ? THREE.MathUtils.smoothstep(stopT, 0.9, 1.0) : 0;
             const nextDepartYaw = isAtMarwah ? 0 : Math.PI;
             heroYaw =
               turnOut > 0
                 ? lerpAngle(kaabaYaw, nextDepartYaw, turnOut)
                 : lerpAngle(arriveYaw, kaabaYaw, turnIn);
             heroWalking = isPlaying && stopT < 0.13;
-            heroHands = stopT >= 0.12 && stopT < 0.92;
+            heroHands = stopT >= 0.12 && (lapIdx === 6 ? true : stopT < 0.92);
             walkScale = 0.68;
           }
 
@@ -1976,27 +1993,17 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             );
             _camGoalTarget.set(_heroPos.x, _heroPos.y + 1.02, _heroPos.z);
           }
-          if (frac >= 0.89) {
-            blackFadeOpacity = THREE.MathUtils.smoothstep(frac, 0.89, 1.0);
-          }
         } else if (step.ritualKind === 'makkah_reihram') {
           // Step 5 (Tamattu'): Morning of 8 Dhul-Hijjah — white Ihram garments & Talbiyah departing toward Mina
           const isFemaleHero = charType === 'woman' || charType === 'child_f';
           curRegularClothes = false;
+          curMaleOutfit = 'ihram';
           curHairShort = !isFemaleHero;
           curHairStyle = isFemaleHero ? 'long' : 'shaved';
           curMaleHeadgear = 'none';
           curIdtiba = false;
           curBarefoot = true;
           curFootwear = 'barefoot';
-
-          if (cameFromBlackFadeRef.current) {
-            if (frac < 0.14) {
-              blackFadeOpacity = 1 - THREE.MathUtils.smoothstep(frac, 0.0, 0.14);
-            } else {
-              cameFromBlackFadeRef.current = false;
-            }
-          }
 
           const prepEnd = 0.56;
           if (frac < prepEnd) {
@@ -2029,93 +2036,42 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             _camGoalTarget.set(_heroPos.x, _heroPos.y + 1.38, _heroPos.z);
           }
         } else {
-          // haram_tahallul_umrah:
-          // 0.00..0.24: Mount Marwah summit inside Haram (barefoot, Ihram, Marwah Dua)
-          // 0.185..0.295: Black Fade Cut #1 to exterior plaza
-          // 0.24..0.885: Exterior Barber Plaza (footwear visible); enter Barber Shop in Ihram, exit in Thobe + Shemagh + Shoes + trimmed hair
-          // 0.885..1.00: Black Fade Transition #2 into Morning of 8 Dhul-Hijjah (Day of Tarwiyah)
+          // haram_tahallul_umrah: Pure exterior Barber Plaza & Salon stage (arriving directly via Black Fade from Mount Marwah)
+          // Pilgrim enters Barber Shop wearing Ihram, transitions inside salon upon completion, and exits in white Thobe / shaved head.
           const isFemaleHero = charType === 'woman' || charType === 'child_f';
-          const isBarberScene = frac >= 0.24;
 
-          if (frac >= 0.185 && frac <= 0.295) {
-            blackFadeOpacity =
-              frac < 0.228
-                ? THREE.MathUtils.smoothstep(frac, 0.185, 0.228)
-                : frac <= 0.252
-                  ? 1
-                  : 1 - THREE.MathUtils.smoothstep(frac, 0.252, 0.295);
-          } else if (frac >= 0.885) {
-            blackFadeOpacity = THREE.MathUtils.smoothstep(frac, 0.885, 0.985);
-          }
-
-          if (!isBarberScene) {
-            const marwahKaabaYaw = Math.atan2(-masaX, MASA_SUMMIT_STAND_Z);
-            if (frac < 0.065) {
-              sampleSaiPoint(6, 1, _heroNext);
-              const stepUp = THREE.MathUtils.smoothstep(frac, 0, 0.065);
-              const hx = THREE.MathUtils.lerp(_heroNext.x, masaX, stepUp);
-              const hz = THREE.MathUtils.lerp(_heroNext.z, -MASA_SUMMIT_STAND_Z, stepUp);
-              _heroPos.set(hx, haram.getGroundHeightAt(hx, hz), hz);
-              heroWalking = isPlaying;
-              heroYaw = lerpAngle(Math.PI, marwahKaabaYaw, THREE.MathUtils.smoothstep(frac, 0.015, 0.075));
-              heroHands = false;
-            } else {
-              _heroPos.set(masaX, haram.getGroundHeightAt(masaX, -MASA_SUMMIT_STAND_Z), -MASA_SUMMIT_STAND_Z);
-              heroYaw =
-                frac < 0.085
-                  ? lerpAngle(Math.PI, marwahKaabaYaw, THREE.MathUtils.smoothstep(frac, 0.015, 0.075))
-                  : marwahKaabaYaw;
-              heroHands = frac < 0.195;
-            }
-            curIdtiba = false;
-            curHairShort = false;
-            curHairStyle = 'long';
-            curTrimming = false;
-            curRegularClothes = false;
-            curBarefoot = true; // Strictly barefoot inside Masjid al-Haram
-            curFootwear = 'barefoot';
-            if (isOverhead) {
-              _camGoalPos.set(masaX + Math.sin(frac * 1.4) * 3, 40, -56);
-              _camGoalTarget.set(masaX, 2.8, -MASA_SUMMIT_STAND_Z);
-            } else {
-              const marwahCamX = (isPortrait ? masaX - 2.1 : masaX - 1.5) + Math.sin(frac * 1.3) * 1.5;
-              const marwahCamY = isPortrait ? 4.35 : 4.25;
-              const marwahCamZ = isPortrait ? -57.95 : -58.6;
-              _camGoalPos.set(marwahCamX, marwahCamY, marwahCamZ);
-              _camGoalTarget.set(_heroPos.x, _heroPos.y + 1.32, _heroPos.z);
-            }
-          } else if (isFemaleHero) {
+          if (isFemaleHero) {
             const femalePlazaX = -25.5;
             let hz = -118.5;
-            if (frac < 0.305) {
+            if (frac < 0.10) {
               hz = -118.5;
               heroYaw = Math.PI;
               heroWalking = false;
-            } else if (frac <= 0.44) {
-              const stepU = THREE.MathUtils.smoothstep(frac, 0.305, 0.44);
+            } else if (frac <= 0.30) {
+              const stepU = THREE.MathUtils.smoothstep(frac, 0.10, 0.30);
               hz = THREE.MathUtils.lerp(-118.5, -122.0, stepU);
               heroYaw = Math.PI;
               heroWalking = isPlaying;
             } else {
               hz = -122.0;
-              heroYaw = lerpAngle(Math.PI, Math.PI * 0.9, THREE.MathUtils.smoothstep(frac, 0.44, 0.48));
+              heroYaw = lerpAngle(Math.PI, Math.PI * 0.9, THREE.MathUtils.smoothstep(frac, 0.30, 0.38));
               heroWalking = false;
             }
 
             _heroPos.set(femalePlazaX, 0, hz);
             curIdtiba = false;
             curHairShort = false;
-            curTrimming = frac >= 0.46 && frac < 0.72;
-            curRegularClothes = frac >= 0.72;
-            curBarefoot = false; // Footwear shown outdoors
+            curTrimming = frac >= 0.30 && frac < 0.68;
+            curRegularClothes = frac >= 0.68;
+            curBarefoot = false;
             curFootwear = 'female_flat';
-            heroHands = frac >= 0.74 && frac < 0.88;
+            heroHands = frac >= 0.72 && frac < 0.90;
 
             if (isOverhead) {
               _camGoalPos.set(femalePlazaX, 26, -112);
               _camGoalTarget.set(femalePlazaX, 1.0, -122.0);
             } else {
-              const camEase = THREE.MathUtils.smoothstep(frac, 0.305, 0.56);
+              const camEase = THREE.MathUtils.smoothstep(frac, 0.10, 0.45);
               _camGoalPos.set(
                 THREE.MathUtils.lerp(
                   femalePlazaX + (isPortrait ? 1.7 : 1.5),
@@ -2133,30 +2089,30 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             }
           } else {
             let hz = -115.8;
-            if (frac < 0.31) {
+            if (frac < 0.10) {
               hz = -115.8;
               heroYaw = Math.PI;
               heroWalking = false;
-            } else if (frac <= 0.50) {
-              const enterT = THREE.MathUtils.smoothstep(frac, 0.31, 0.50);
+            } else if (frac <= 0.38) {
+              const enterT = THREE.MathUtils.smoothstep(frac, 0.10, 0.38);
               hz = THREE.MathUtils.lerp(-115.8, -129.8, enterT);
               heroYaw = Math.PI;
               heroWalking = isPlaying;
-            } else if (frac < 0.60) {
+            } else if (frac < 0.58) {
               hz = -129.8;
               heroYaw =
-                frac < 0.555
+                frac < 0.50
                   ? Math.PI
-                  : lerpAngle(Math.PI, 0, THREE.MathUtils.smoothstep(frac, 0.555, 0.60));
+                  : lerpAngle(Math.PI, 0, THREE.MathUtils.smoothstep(frac, 0.50, 0.58));
               heroWalking = false;
-            } else if (frac <= 0.82) {
-              const exitT = THREE.MathUtils.smoothstep(frac, 0.60, 0.82);
+            } else if (frac <= 0.86) {
+              const exitT = THREE.MathUtils.smoothstep(frac, 0.58, 0.86);
               hz = THREE.MathUtils.lerp(-129.8, -120.2, exitT);
               heroYaw = 0;
               heroWalking = isPlaying;
             } else {
               hz = -120.2;
-              heroYaw = lerpAngle(0, 0.14, THREE.MathUtils.smoothstep(frac, 0.82, 0.86));
+              heroYaw = lerpAngle(0, 0.14, THREE.MathUtils.smoothstep(frac, 0.86, 0.94));
               heroWalking = false;
             }
 
@@ -2168,8 +2124,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             heroHands = false;
             curIdtiba = false;
             curTrimming = false;
-            curBarefoot = false; // Exterior plaza: sandals in Ihram entering, shoes exiting in regular attire
-            const completedTahallul = frac >= 0.54;
+            curBarefoot = false;
+            const completedTahallul = frac >= 0.48;
             curHairShort = completedTahallul;
             curHairStyle = completedTahallul ? 'shaved' : 'long';
             curRegularClothes = completedTahallul;
@@ -2190,8 +2146,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
                 1.0,
                 THREE.MathUtils.clamp(hz + 1.2, -128.5, -119.5)
               );
-            } else if (frac < 0.60) {
-              const camWalkT = THREE.MathUtils.clamp((frac - 0.31) / 0.19, 0, 1);
+            } else if (frac < 0.58) {
+              const camWalkT = THREE.MathUtils.clamp((frac - 0.10) / 0.28, 0, 1);
               const startCamZ = isPortrait ? -108.8 : -110.2;
               const endCamZ = isPortrait ? -116.4 : -117.6;
               _camGoalPos.set(
@@ -2205,7 +2161,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
               );
               _camGoalTarget.set(_heroPos.x, _heroPos.y + 1.40, _heroPos.z);
             } else {
-              const camExitT = THREE.MathUtils.smoothstep(frac, 0.60, 0.84);
+              const camExitT = THREE.MathUtils.smoothstep(frac, 0.58, 0.86);
               const fromX = BARBER_CENTER_X + (isPortrait ? 1.05 : 0.95);
               const toX = BARBER_CENTER_X + (isPortrait ? 1.25 : 1.12);
               const fromY = isPortrait ? 2.55 : 2.45;
@@ -2228,7 +2184,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           step.ritualKind !== 'miqat' &&
           step.ritualKind !== 'haram_sai' &&
           step.ritualKind !== 'haram_safa_approach' &&
-          !(step.ritualKind === 'haram_tahallul_umrah' && frac >= 0.24)
+          step.ritualKind !== 'haram_tahallul_umrah'
         ) {
           const isTawafStep = step.ritualKind.includes('tawaf');
           const gateEndPort = isTawafStep ? 6 / Math.max(20, step.durationSec) : 0;
@@ -2298,7 +2254,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         );
         haram.getTourHeroPosition(_heroFocusVec);
         _heroFocusVec.y +=
-          step.ritualKind === 'haram_tahallul_umrah' && frac >= 0.24 ? 1.42 : 1.02;
+          step.ritualKind === 'haram_tahallul_umrah' ? 1.42 : 1.02;
 
         if (!isOverhead) {
           if (step.ritualKind.includes('tawaf') && frac < activeTawafEnd) {
@@ -2307,6 +2263,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           }
         }
         _camGoalTarget.copy(_heroFocusVec);
+        runtimeRegularClothes = curRegularClothes;
       } else {
         // -------------------------------------------------------------------
         // MASHAIR OUTSIDE HARAM — SMOOTH WALKING, CHOREOGRAPHY & AUTO-ACTIONS
@@ -2343,7 +2300,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
             : 'long';
         let hRegular = step.wearingRegularClothes;
         let hMaleOutfit: MaleOutfitStyle = hRegular ? 'thobe' : 'ihram';
-        let hMaleHeadgear: MaleHeadgearStyle = hRegular ? 'ghutra' : 'none';
+        let hMaleHeadgear: MaleHeadgearStyle = hRegular ? 'taqiyah' : 'none';
         let hBarefoot = false;
         let hFootwear: FootwearStyle | undefined = hRegular
           ? (isFemaleMashair ? 'female_flat' : 'dress_shoe')
@@ -2878,6 +2835,13 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         activeMashair.getHeroWorldPosition(_heroFocusVec);
         _heroFocusVec.y += 1.35;
         _camGoalTarget.copy(_heroFocusVec);
+        runtimeRegularClothes = hRegular;
+      }
+
+      const nextHudRegular = tourPhaseRef.current === 'active' && runtimeRegularClothes;
+      if (nextHudRegular !== lastHeroRegularClothesRef.current) {
+        lastHeroRegularClothesRef.current = nextHudRegular;
+        setHeroIsRegularClothes(nextHudRegular);
       }
 
       // ---------------------------------------------------------------------
@@ -3121,11 +3085,11 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
                   tone: 'gold',
                 };
         } else if (rk === 'haram_sai') {
-          const unitPos = frac * 6.78;
+          const unitPos = frac * 7.0;
           const lapIdxD = Math.min(6, Math.floor(unitPos));
-          const lapTD = lapIdxD < 6 ? unitPos - lapIdxD : 0;
+          const lapTD = unitPos - lapIdxD;
           const lapNumD = lapIdxD + 1;
-          if (lapIdxD < 6 && lapTD >= 0.78) {
+          if (lapTD >= 0.78) {
             const atMarwah = lapIdxD % 2 === 0;
             nextDua = {
               key: `${step.id}-hill-${lapNumD}`,
@@ -3149,20 +3113,10 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
         } else if (rk === 'haram_tahallul_umrah') {
           const isFemaleTahallul =
             heroCharRef.current === 'woman' || heroCharRef.current === 'child_f';
-          if (frac < 0.195) {
-            nextDua = {
-              key: 'umrah-marwah-end',
-              badgeAr: 'على المروة · ختام السعي',
-              badgeEn: 'At Mount Marwah · End of Sa‘i',
-              textAr:
-                'اللهُ أَكْبَرُ، لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
-              textEn: 'Allahu Akbar; there is no deity except Allah alone.',
-              tone: 'gold',
-            };
-          } else if (frac < (isFemaleTahallul ? 0.72 : 0.58)) {
+          if (frac < (isFemaleTahallul ? 0.68 : 0.48)) {
             nextDua = {
               key: 'umrah-tahallul-barber',
-              badgeAr: isFemaleTahallul ? 'التقصير في مكان ساتر' : 'التوجه إلى منطقة الحلاقة للحلق أو التقصير',
+              badgeAr: isFemaleTahallul ? 'التقصير في مكان ساتر' : 'الدخول إلى صالون الحلاقة للحلق أو التقصير',
               badgeEn: isFemaleTahallul ? 'Modest Trimming Outside' : 'Entering Barber Salon for Halq/Taqsir',
               textAr: isFemaleTahallul
                 ? 'التقصير قدر أنملة من أطراف الشعر لإتمام التحلل من العمرة'
@@ -3175,8 +3129,8 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
           } else {
             nextDua = {
               key: 'umrah-tahallul-done',
-              badgeAr: 'التحلل الكامل من العمرة',
-              badgeEn: 'Full Tahallul Complete',
+              badgeAr: 'إتمام التحلل من العمرة والخروج بالثوب الأبيض',
+              badgeEn: 'Full Tahallul Complete — Exiting in Regular Clothes',
               textAr: 'الْحَمْدُ لِلَّهِ الَّذِي بِنِعْمَتِهِ تَتِمُّ الصَّالِحَاتُ · تَقَبَّلَ اللهُ طَاعَتَكُمْ',
               textEn: 'All praise is due to Allah by whose favor good deeds are completed.',
               tone: 'emerald',
@@ -3436,7 +3390,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       const dHeroZ = hasLockedHeroPivot ? _heroFocusVec.z - lockedHeroPivot.z : 0;
       const heroJumpDist = Math.hypot(dHeroX, dHeroY, dHeroZ);
 
-      const isBarberStage = step.ritualKind === 'haram_tahallul_umrah' && frac >= 0.24;
+      const isBarberStage = step.ritualKind === 'haram_tahallul_umrah';
       const followStepKey = `${step.id}-${isBarberStage ? 'barber' : 'std'}-${viewModeRef.current}`;
 
       if (!camDetachedRef.current) {
@@ -3607,6 +3561,17 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       controls.enableDamping = !isSoftwareGl && camDetachedRef.current;
       controls.update();
       renderer.render(scene, camera);
+
+      if (ft.phase === 'fade-in' && !justCommittedFade) {
+        ft.opacity = Math.max(0, ft.opacity - rawDt / TOUR_BLACK_FADE_IN_SEC);
+        if (ft.opacity <= 0) {
+          ft.phase = 'none';
+          ft.holdElapsed = 0;
+          ft.targetIdx = -1;
+          ft.resumePlay = undefined;
+        }
+      }
+      const blackFadeOpacity = ft.opacity;
 
       if (blackFadeOverlayRef.current) {
         if (blackFadeOpacity > 0.005) {
@@ -4263,67 +4228,12 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
       {hudVisible && (
       <div className={HUD_BOTTOM_WRAPPER} style={HUD_BOTTOM_STYLE}>
         <div ref={qualityMenuRef} className="w-full relative pointer-events-auto">
-          {dockExpanded && qualityMenuOpen && (
-            <div
-              role="menu"
-              aria-label={isEn ? 'Performance Mode' : 'وضع الأداء'}
-              className={`absolute bottom-full mb-2 z-30 min-w-[134px] rounded-xl backdrop-blur-md border border-white/15 p-1.5 shadow-2xl space-y-1 ${
-                isRTL ? 'left-8 sm:left-14' : 'right-8 sm:right-14'
-              }`}
-              style={{ backgroundColor: surfaceHudBg }}
-            >
-              {QUALITY_PRESET_ORDER.map((preset) => {
-                const active = qualityPreset === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={active}
-                    onClick={() => {
-                      setQualityPreset(preset);
-                      setQualityMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer border transition-colors ${
-                      active
-                        ? HUD_BTN_ACTIVE
-                        : 'text-white/90 hover:bg-white/10 border-transparent font-bold'
-                    }`}
-                  >
-                    <span>{getQualityPresetLabel(preset, isEn)}</span>
-                    {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-              <div className="pt-1 mt-1 border-t border-white/10">
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={congregationalPrayer}
-                  onClick={() => setCongregationalPrayer((v) => !v)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap cursor-pointer border transition-colors ${
-                    congregationalPrayer
-                      ? HUD_BTN_ACTIVE
-                      : 'text-white/90 hover:bg-white/10 border-transparent font-bold'
-                  }`}
-                >
-                  <span>
-                    {isEn ? 'Congregational Sync' : 'صلاة الجماعة'}
-                  </span>
-                  {congregationalPrayer && (
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
           <div
-            className={`${HUD_CARD_SHELL} overflow-hidden`}
+            className={HUD_CARD_SHELL}
             style={{ backgroundColor: surfaceHudBg }}
           >
           {/* Continuous Smooth Progress Bar */}
-          <div className="h-1.5 w-full bg-white/10">
+          <div className="h-1.5 w-full bg-white/10 rounded-t-2xl overflow-hidden">
             <div
               ref={progressBarFillRef}
               className="h-full bg-amber-400 transition-[width] duration-150 ease-linear"
@@ -4347,7 +4257,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
                   {isEn ? 'Idtiba‘ Active' : 'الاضطباع مُفعّل'}
                 </span>
               )}
-              {currentStep.wearingRegularClothes && heroChar !== 'woman' && heroChar !== 'child_f' && (
+              {heroIsRegularClothes && heroChar !== 'woman' && heroChar !== 'child_f' && (
                 <span className={`${HUD_BADGE_ACCENT} text-[10px]`}>
                   {isEn ? 'Modest Thobe (Post-Tahallul)' : 'الملابس العادية المحتشمة'}
                 </span>
@@ -4377,18 +4287,13 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
                     type="button"
                     onClick={() => {
                       reassertScreenWakeLock();
-                      cameFromBlackFadeRef.current = false;
-                      snapCamNextFrameRef.current = true;
-                      setStepIdx(0);
-                      stepElapsedRef.current = 0;
-                      setStepProgress(0);
                       setTourCompleted(false);
                       setShowCompletionCard(false);
                       setStageCardsHidden(false);
                       stageCardsHiddenRef.current = false;
                       setHudVisible(false);
                       hudVisibleRef.current = false;
-                      setPlaying(true);
+                      smoothGoToStep(0, true);
                     }}
                     className={`px-3 py-1 rounded-lg text-[11px] shrink-0 ${HUD_BTN_PRIMARY}`}
                   >
@@ -4534,7 +4439,7 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
               )}
 
               {/* Playback & Controls Bar (Identical to UmrahTourDock) */}
-              <div className="flex flex-nowrap items-center justify-between gap-[3px] sm:gap-1.5 pt-0.5 overflow-x-auto hide-scrollbar">
+              <div className="flex flex-nowrap items-center justify-between gap-[3px] sm:gap-1.5 pt-0.5">
                 <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 shrink-0">
                   <button
                     type="button"
@@ -4553,18 +4458,13 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
                       camDetachedRef.current = false;
                       followTrackRef.current.active = false;
                       if (tourCompleted) {
-                        cameFromBlackFadeRef.current = false;
-                        snapCamNextFrameRef.current = true;
-                        setStepIdx(0);
-                        stepElapsedRef.current = 0;
-                        setStepProgress(0);
                         setTourCompleted(false);
                         setShowCompletionCard(false);
                         setStageCardsHidden(false);
                         stageCardsHiddenRef.current = false;
                         setHudVisible(false);
                         hudVisibleRef.current = false;
-                        setPlaying(true);
+                        smoothGoToStep(0, true);
                       } else {
                         const next = !playing;
                         if (!next) {
@@ -4622,19 +4522,54 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
                     {speed}x
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setQualityMenuOpen((v) => !v)}
-                    aria-expanded={qualityMenuOpen}
-                    aria-haspopup="menu"
-                    className={`p-1.5 rounded-xl border shrink-0 cursor-pointer transition-colors ${
-                      qualityMenuOpen ? HUD_BTN_ACTIVE : HUD_BTN_SECONDARY
-                    }`}
-                    title={`${isEn ? 'Performance' : 'وضع الأداء'}: ${getQualityPresetLabel(qualityPreset, isEn)}`}
-                    aria-label={`${isEn ? 'Performance' : 'وضع الأداء'}: ${getQualityPresetLabel(qualityPreset, isEn)}`}
-                  >
-                    <Gauge className="w-4 h-4" />
-                  </button>
+                  <div className="relative shrink-0">
+                    {dockExpanded && qualityMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label={isEn ? 'Performance Mode' : 'وضع الأداء'}
+                        className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 min-w-[105px] rounded-xl backdrop-blur-md border border-white/20 p-1 shadow-2xl space-y-0.5"
+                        style={{ backgroundColor: surfaceHudBg }}
+                      >
+                        {QUALITY_PRESET_ORDER.map((preset) => {
+                          const active = qualityPreset === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setQualityPreset(preset);
+                                setQualityMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-[10px] whitespace-nowrap cursor-pointer border transition-colors ${
+                                active
+                                  ? HUD_BTN_ACTIVE
+                                  : 'text-white/90 hover:bg-white/10 border-transparent font-bold'
+                              }`}
+                            >
+                              <span>{getQualityPresetLabel(preset, isEn)}</span>
+                              {active && <Check className="w-3 h-3 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setQualityMenuOpen((v) => !v)}
+                      aria-expanded={qualityMenuOpen}
+                      aria-haspopup="menu"
+                      className={`p-1.5 rounded-xl border shrink-0 cursor-pointer transition-colors ${
+                        qualityMenuOpen ? HUD_BTN_ACTIVE : HUD_BTN_SECONDARY
+                      }`}
+                      title={`${isEn ? 'Performance' : 'وضع الأداء'}: ${getQualityPresetLabel(qualityPreset, isEn)}`}
+                      aria-label={`${isEn ? 'Performance' : 'وضع الأداء'}: ${getQualityPresetLabel(qualityPreset, isEn)}`}
+                    >
+                      <Gauge className="w-4 h-4" />
+                    </button>
+                  </div>
 
                   <button
                     type="button"
@@ -4748,20 +4683,14 @@ export const Hajj3DTourViewer: React.FC<Hajj3DTourViewerProps> = ({ s3d, onClose
               <button
                 type="button"
                 onClick={() => {
-                  setStepIdx(0);
-                  stepElapsedRef.current = 0;
-                  setStepProgress(0);
+                  reassertScreenWakeLock();
                   setTourCompleted(false);
                   setShowCompletionCard(false);
                   setStageCardsHidden(false);
                   stageCardsHiddenRef.current = false;
                   setHudVisible(false);
                   hudVisibleRef.current = false;
-                  camDetachedRef.current = false;
-                  followTrackRef.current.active = false;
-                  snapCamNextFrameRef.current = true;
-                  setPlaying(true);
-                  playingRef.current = true;
+                  smoothGoToStep(0, true);
                 }}
                 className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 ${HUD_BTN_SECONDARY}`}
               >

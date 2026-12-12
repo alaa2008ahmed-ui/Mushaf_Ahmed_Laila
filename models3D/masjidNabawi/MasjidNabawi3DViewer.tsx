@@ -398,12 +398,20 @@ const MasjidNabawi3DViewer: React.FC<MasjidNabawi3DViewerProps> = ({ s3d, onClos
       prewarmNabawiTextureCanvases();
 
       const qualityCtrl = new AdaptiveQualityController(isSoftwareGl, presetNow);
+      const isMobileDevice =
+        typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      const useLogDepth =
+        !isSoftwareGl &&
+        !isMobileDevice &&
+        !detectLowEndDevice() &&
+        presetNow === 'high';
       let renderer: THREE.WebGLRenderer;
       try {
         renderer = new THREE.WebGLRenderer({
           antialias: !isSoftwareGl && !isHighDpi && !detectLowEndDevice(),
           powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
-          logarithmicDepthBuffer: true,
+          logarithmicDepthBuffer: useLogDepth,
         });
       } catch {
         try {
@@ -455,7 +463,7 @@ const MasjidNabawi3DViewer: React.FC<MasjidNabawi3DViewerProps> = ({ s3d, onClos
       };
       scene.environment = qualityCtrl.state.enableEnvMap ? ensureEnvRT()?.texture ?? null : null;
 
-      const camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 3000);
+      const camera = new THREE.PerspectiveCamera(54, width / height, 0.6, 1800);
       const startLm = NABAWI_LANDMARKS[0];
       camera.position.set(...startLm.cameraOffset);
       cameraRef.current = camera;
@@ -1484,13 +1492,37 @@ const MasjidNabawi3DViewer: React.FC<MasjidNabawi3DViewerProps> = ({ s3d, onClos
     bumpActivityRef.current?.();
   }, []);
 
+  const handleToggleMadinahAudioMute = useCallback(() => {
+    const h = sceneHandlesRef.current?.madinahLivePrayer;
+    if (!h) return;
+    h.toggleAudioMute();
+    bumpActivityRef.current?.();
+  }, []);
+
+  const handleUnlockMadinahAudio = useCallback(() => {
+    const h = sceneHandlesRef.current?.madinahLivePrayer;
+    if (!h) return;
+    h.unlockAudio();
+    bumpActivityRef.current?.();
+  }, []);
+
   const surfaceHudBg = getSurfaceHudBg(s3d.isBlackTheme);
 
   return (
     <div
       className="relative w-full h-full overflow-hidden select-none bg-[#0b1220]"
       dir={isRTL ? 'rtl' : 'ltr'}
-      onClick={(e) => e.stopPropagation()}
+      onPointerDownCapture={() => {
+        if (madinahLivePrayerSnap?.autoplayBlocked && !madinahLivePrayerSnap?.audioMuted) {
+          handleUnlockMadinahAudio();
+        }
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (madinahLivePrayerSnap?.autoplayBlocked && !madinahLivePrayerSnap?.audioMuted) {
+          handleUnlockMadinahAudio();
+        }
+      }}
     >
       {/* Isolated WebGL Canvas */}
       <div
@@ -1568,15 +1600,19 @@ const MasjidNabawi3DViewer: React.FC<MasjidNabawi3DViewerProps> = ({ s3d, onClos
           surfaceHudBg={surfaceHudBg}
           snapshot={madinahLivePrayerSnap}
           hasTopLandmarkBanner={Boolean(
-            selectedGate || (selectedLandmark && selectedLandmark.id !== 'exterior-overview')
+            !(madinahLivePrayerSnap?.autoLiveEnabled && madinahLivePrayerSnap?.active) &&
+              (selectedGate || (selectedLandmark && selectedLandmark.id !== 'exterior-overview'))
           )}
           dockExpanded={hudVisible}
+          onToggleMute={handleToggleMadinahAudioMute}
+          onUnlockAudio={handleUnlockMadinahAudio}
         />
       )}
 
       {/* Selected Landmark / Gate Sharia & Historical Info Card */}
       {sceneReady &&
         hudVisible &&
+        !(madinahLivePrayerSnap?.autoLiveEnabled && madinahLivePrayerSnap?.active) &&
         (selectedGate || (selectedLandmark && selectedLandmark.id !== 'exterior-overview')) && (
           <div className={HUD_TOP_WRAPPER} style={HUD_TOP_STYLE}>
             <div

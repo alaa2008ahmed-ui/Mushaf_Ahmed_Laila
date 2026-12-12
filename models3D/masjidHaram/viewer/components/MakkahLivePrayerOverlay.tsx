@@ -1,8 +1,10 @@
 import React from 'react';
-import { Clock, Users } from 'lucide-react';
+import { BookOpen, Clock, Users, Volume2, VolumeX } from 'lucide-react';
 import type { MakkahLivePrayerSnapshot } from '../../masjidHaram3DScene';
 import {
   HUD_BADGE_SOLID,
+  HUD_BTN_PRIMARY,
+  HUD_BTN_SECONDARY,
   HUD_CARD_SHELL,
   HUD_TOP_STYLE,
   HUD_TOP_WRAPPER,
@@ -23,26 +25,70 @@ function getRuknLabel(
   rukn: string,
   phase: MakkahLivePrayerSnapshot['phase'],
   isEn: boolean,
-  isPreAdhan?: boolean
+  snapshot?: MakkahLivePrayerSnapshot
 ): string {
+  const isPreAdhan = snapshot?.isPreAdhan;
+  const preSunnahRakahs = snapshot?.prayer?.preSunnahRakahs ?? 2;
+
   if (phase === 'ADHAN_PREPARATION') {
-    if (isPreAdhan) {
+    if (isPreAdhan || rukn === 'prep_sit') {
       return isEn
-        ? 'Worshippers Entering via Haram Gates'
-        : 'توافد المصلين عبر أبواب الحرم وساحاته';
+        ? 'Scattered Entry & Seating · Tawaf & Sa\'i Continue'
+        : 'دخول وجلوس المصلين في أنحاء المسجد · واستمرار الطواف والسعي';
     }
-    return isEn ? 'Gathering & Straightening Rows' : 'توافد المصلين واستواء الصفوف';
+    if (rukn === 'adhan_stand') {
+      return isEn
+        ? 'Standing for Adhan · Tawaf & Sa\'i Paused'
+        : 'قيام المصلين عند الأذان · وتوقف الطواف والسعي';
+    }
+    if (rukn === 'pre_sunnah') {
+      return isEn
+        ? `Performing Pre-Prayer Sunnah (${preSunnahRakahs} Rak'ahs)`
+        : `أداء سنة قبل الصلاة (${preSunnahRakahs === 4 ? 'أربع ركعات' : 'ركعتين'})`;
+    }
+    if (rukn === 'post_sunnah_sit') {
+      return isEn
+        ? 'Seated After Sunnah Awaiting Iqamah · Filling Inner Rows'
+        : 'الجلوس بعد السنة بانتظار الإقامة واكتمال الصفوف بالمسجد';
+    }
+    if (rukn === 'iqamah_stand' || snapshot?.iqamahStandActive) {
+      return isEn
+        ? 'Standing at Iqamah & Straightening Rows'
+        : 'القيام عند الإقامة واستواء الصفوف';
+    }
+    return isEn ? 'Standing & Straightening Rows' : 'وقوف المصلين واستواء الصفوف';
   }
-  if (phase === 'POST_PRAYER_PEACE') {
+  if (phase === 'POST_PRAYER_PEACE' || rukn === 'post_peace') {
     return isEn ? 'Peace & Post-Prayer Tranquility' : 'طمأنينة وسكينة بعد السلام';
   }
   if (phase === 'DESPAWNING') {
-    return isEn ? 'Gradual Dispersal & Resuming Tawaf' : 'انصراف المصلين وعودة الطواف تدريجياً';
+    if (rukn.startsWith('janazah')) {
+      return isEn
+        ? 'Janazah Prayer (4 Takbeers Standing)'
+        : 'صلاة الجنازة (أربع تكبيرات قياماً)';
+    }
+    if (rukn === 'post_sunnah') {
+      return isEn
+        ? 'Early Departure & Scattered Post-Prayer Sunnah'
+        : 'انصراف بعض المصلين وأداء السنة البعدية في أنحاء المسجد';
+    }
+    return isEn
+      ? 'Gradual Dispersal & Resuming Tawaf and Sa\'i'
+      : 'خروج المصلين وعودة الطواف والسعي تدريجياً';
   }
   switch (rukn) {
+    case 'iqamah_stand':
+      return isEn
+        ? 'Iqamah Call — Standing for Prayer'
+        : 'الإقامة — قيام المصلين للصلاة';
+    case 'taswiyah_align':
+      return isEn
+        ? 'Straightening Rows — Estawu'
+        : 'تسوية الصفوف — استووا واعتدلوا';
     case 'takbir':
       return isEn ? 'Opening Takbir' : 'تكبيرة الإحرام / التكبير';
     case 'bend_ruku':
+    case 'raf_ruku':
       return isEn ? 'Bowing into Ruku' : 'الانتقال إلى الركوع';
     case 'ruku':
       return isEn ? 'Ruku (Bowing)' : 'الركوع';
@@ -80,6 +126,8 @@ export interface MakkahLivePrayerOverlayProps {
   snapshot: MakkahLivePrayerSnapshot | null;
   hasTopLandmarkBanner: boolean;
   dockExpanded: boolean;
+  onToggleMute?: () => void;
+  onUnlockAudio?: () => void;
 }
 
 export const MakkahLivePrayerOverlay: React.FC<MakkahLivePrayerOverlayProps> = React.memo(
@@ -89,6 +137,8 @@ export const MakkahLivePrayerOverlay: React.FC<MakkahLivePrayerOverlayProps> = R
     snapshot,
     hasTopLandmarkBanner,
     dockExpanded,
+    onToggleMute,
+    onUnlockAudio,
   }) => {
     if (!snapshot || !snapshot.autoLiveEnabled) return null;
 
@@ -134,7 +184,7 @@ export const MakkahLivePrayerOverlay: React.FC<MakkahLivePrayerOverlayProps> = R
       snapshot.currentRukn,
       snapshot.phase,
       isEn,
-      snapshot.isPreAdhan
+      snapshot
     );
 
     const isBottomPlacement = hasTopLandmarkBanner;
@@ -186,6 +236,47 @@ export const MakkahLivePrayerOverlay: React.FC<MakkahLivePrayerOverlayProps> = R
                 {snapshot.totalWorshippers.toLocaleString()}
               </span>
               <span className="font-mono text-amber-200">{snapshot.makkahClock}</span>
+              {snapshot.autoplayBlocked && !snapshot.audioMuted && onUnlockAudio && (
+                <button
+                  type="button"
+                  onClick={onUnlockAudio}
+                  className={`${HUD_BTN_PRIMARY} rounded-lg px-2 py-0.5 text-[10px] flex items-center gap-1`}
+                >
+                  <Volume2 className="w-3 h-3" />
+                  {isEn ? 'Enable Sound' : 'تشغيل الصوت'}
+                </button>
+              )}
+              {onToggleMute && (
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  aria-label={
+                    snapshot.audioMuted
+                      ? isEn
+                        ? 'Unmute prayer audio'
+                        : 'إلغاء كتم صوت الصلاة'
+                      : isEn
+                        ? 'Mute prayer audio'
+                        : 'كتم صوت الصلاة'
+                  }
+                  title={
+                    snapshot.audioMuted
+                      ? isEn
+                        ? 'Unmute'
+                        : 'تشغيل الصوت'
+                      : isEn
+                        ? 'Mute'
+                        : 'كتم الصوت'
+                  }
+                  className={`${HUD_BTN_SECONDARY} rounded-lg p-1 flex items-center justify-center`}
+                >
+                  {snapshot.audioMuted ? (
+                    <VolumeX className="w-3.5 h-3.5 text-rose-300" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-amber-300" />
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
@@ -197,6 +288,17 @@ export const MakkahLivePrayerOverlay: React.FC<MakkahLivePrayerOverlayProps> = R
               </span>
             )}
           </div>
+
+          {snapshot.phase === 'PRAYING' && snapshot.recitationInfo && (
+            <div className="flex items-center gap-1.5 text-[10.5px] text-amber-200/95 border-t border-white/10 pt-1">
+              <BookOpen className="w-3 h-3 text-amber-300 shrink-0" />
+              <span className="font-bold truncate">
+                {isEn
+                  ? `${snapshot.recitationInfo.readerName} · Surah ${snapshot.recitationInfo.surahName} · Ayah ${snapshot.recitationInfo.ayahNumber}`
+                  : `القارئ: ${snapshot.recitationInfo.readerName} · سورة ${snapshot.recitationInfo.surahName} · آية ${snapshot.recitationInfo.ayahNumber}`}
+              </span>
+            </div>
+          )}
 
         </div>
       </div>

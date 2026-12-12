@@ -9,7 +9,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { RECITERS } from '../../data/listenQuran/listenQuranData';
 import { getReciterDisplayName, getSurahDisplayName, formatListenTime } from '../../utils/quran/listenQuranTranslations';
-import { estimateCurrentAyahAndJuz } from '../../utils/quran/listenQuranUtils';
+import { estimateCurrentAyahAndJuz, getJuzForSurahAyah } from '../../utils/quran/listenQuranUtils';
 import { SURAH_INFO } from '../QuranReader/constants';
 import { useListenQuranStore } from '../../hooks/useListenQuranStore';
 
@@ -33,6 +33,7 @@ export const ListenQuranCard: React.FC<ListenQuranCardProps> = ({ onNavigate }) 
     isLoading,
     currentTime,
     duration,
+    lastAyahNumber,
     initAudio,
     fetchReciterSurahs,
     togglePlay,
@@ -58,13 +59,16 @@ export const ListenQuranCard: React.FC<ListenQuranCardProps> = ({ onNavigate }) 
     ? (surahName.toLowerCase().startsWith('surah') ? surahName : `Surah ${surahName}`)
     : (surahName.startsWith('سورة') ? surahName : `سورة ${surahName}`);
 
-  const { ayahNumber: currentAyah, juzNumber: currentJuz } = useMemo(
+  const { ayahNumber: estimatedAyah, juzNumber: estimatedJuz } = useMemo(
     () => estimateCurrentAyahAndJuz(surahNumber, currentTime, duration),
     [surahNumber, currentTime, duration]
   );
+  const currentAyah = duration > 0 && currentTime > 0 ? estimatedAyah : (lastAyahNumber ?? estimatedAyah);
+  const currentJuz =
+    duration > 0 && currentTime > 0 ? estimatedJuz : getJuzForSurahAyah(surahNumber, currentAyah);
 
   // Subtitle: الآية الحالية، رقم السورة، عدد الآيات، الجزء الحالي قبل مكية/مدنية
-  const surahSubtitle = (isPlaying || currentTime > 0)
+  const surahSubtitle = (isPlaying || currentTime > 0 || lastAyahNumber !== null)
     ? (isEn
         ? `Ayah ${formatNumber(currentAyah)}/${formatNumber(totalAyahs)} • No. ${formatNumber(surahNumber)} • Juz ${formatNumber(currentJuz)} • ${revelationType}`
         : `الآية (${formatNumber(currentAyah)}) • سورة رقم ${formatNumber(surahNumber)} • ${formatNumber(totalAyahs)} ${totalAyahs <= 10 ? 'آيات' : 'آية'} • الجزء ${formatNumber(currentJuz)} • ${revelationType}`)

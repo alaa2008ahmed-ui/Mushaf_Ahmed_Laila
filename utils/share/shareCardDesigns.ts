@@ -12,17 +12,11 @@ import {
   getQuranPageDesignTypographyTheme,
 } from './shareCardDesignsQuran';
 import {
-  ScenicShareDesignId,
-  SCENIC_SHARE_CARD_DESIGNS,
-  isScenicShareDesignId,
-  getScenicDesignTypographyTheme,
-} from './shareCardDesignsScenic';
-import {
-  BreathtakingShareDesignId,
-  BREATHTAKING_SHARE_CARD_DESIGNS,
-  isBreathtakingShareDesignId,
-  getBreathtakingDesignTypographyTheme,
-} from './shareCardDesignsBreathtaking';
+  PhotoShareDesignId,
+  PHOTO_SHARE_CARD_DESIGNS,
+  isPhotoShareDesignId,
+  getPhotoDesignTypographyTheme,
+} from './shareCardDesignsPhotos';
 
 export type ShareDesignId =
   | 'classic_gold'
@@ -37,8 +31,7 @@ export type ShareDesignId =
   | 'sunset_saffron'
   | ExtraShareDesignId
   | QuranPageShareDesignId
-  | ScenicShareDesignId
-  | BreathtakingShareDesignId;
+  | PhotoShareDesignId;
 
 export const SHARE_DESIGN_STORAGE_KEY = 'app_share_card_design';
 export const SHARE_DESIGN_CHANGE_EVENT = 'app-share-card-design-changed';
@@ -154,28 +147,24 @@ const QURAN_DARK_SHARE_CARD_DESIGNS: ShareDesignMeta[] = QURAN_PAGE_SHARE_CARD_D
   (d) => d.isDark
 ).map(({ isDark: _isDark, ...meta }) => meta);
 
-const SCENIC_LIGHT_SHARE_CARD_DESIGNS: ShareDesignMeta[] = SCENIC_SHARE_CARD_DESIGNS.filter(
+const PHOTO_LIGHT_SHARE_CARD_DESIGNS: ShareDesignMeta[] = PHOTO_SHARE_CARD_DESIGNS.filter(
   (d) => !d.isDark
-).map(({ isDark: _isDark, ...meta }) => meta);
+).map(({ isDark: _isDark, pack: _pack, ...meta }) => meta);
 
-const BREATHTAKING_LIGHT_SHARE_CARD_DESIGNS: ShareDesignMeta[] =
-  BREATHTAKING_SHARE_CARD_DESIGNS.map(({ isDark: _isDark, ...meta }) => meta);
-
-const SCENIC_DARK_SHARE_CARD_DESIGNS: ShareDesignMeta[] = SCENIC_SHARE_CARD_DESIGNS.filter(
+const PHOTO_DARK_SHARE_CARD_DESIGNS: ShareDesignMeta[] = PHOTO_SHARE_CARD_DESIGNS.filter(
   (d) => d.isDark
-).map(({ isDark: _isDark, ...meta }) => meta);
+).map(({ isDark: _isDark, pack: _pack, ...meta }) => meta);
 
 export const SHARE_CARD_DESIGNS: ShareDesignMeta[] = [
-  // Light designs first, followed by dark & scenic designs
+  // Light designs first, followed by dark & photo gallery designs
   ...BASE_LIGHT_SHARE_CARD_DESIGNS,
   ...QURAN_LIGHT_SHARE_CARD_DESIGNS,
   ...EXTRA_LIGHT_SHARE_CARD_DESIGNS,
-  ...SCENIC_LIGHT_SHARE_CARD_DESIGNS,
-  ...BREATHTAKING_LIGHT_SHARE_CARD_DESIGNS,
+  ...PHOTO_LIGHT_SHARE_CARD_DESIGNS,
   ...BASE_DARK_SHARE_CARD_DESIGNS,
   ...QURAN_DARK_SHARE_CARD_DESIGNS,
   ...EXTRA_DARK_SHARE_CARD_DESIGNS,
-  ...SCENIC_DARK_SHARE_CARD_DESIGNS,
+  ...PHOTO_DARK_SHARE_CARD_DESIGNS,
 ];
 
 const VALID_DESIGN_IDS = new Set<ShareDesignId>(SHARE_CARD_DESIGNS.map((d) => d.id));
@@ -231,6 +220,59 @@ export function setSelectedShareDesign(id: ShareDesignId): void {
 export function getShareDesignMeta(id?: ShareDesignId): ShareDesignMeta {
   const target = id ? normalizeDesignId(id) : getSelectedShareDesign();
   return SHARE_CARD_DESIGNS.find((d) => d.id === target) || SHARE_CARD_DESIGNS[0];
+}
+
+export interface VectorDesignSafeInsets {
+  top: number;
+  bottom: number;
+  side: number;
+}
+
+/**
+ * Canonical 1080x1920 inner-safe padding for all non-photo vector & Quran page designs
+ * so Bismillah, Surah titles, ayahs/duas, and footers stay strictly inside every arch,
+ * corner spandrel, kiswa belt, and illuminated border.
+ */
+export function getVectorDesignSafeInsets(designId: ShareDesignId): VectorDesignSafeInsets {
+  switch (designId) {
+    case 'andalusian_zellige':
+      return { top: 184, bottom: 118, side: 114 };
+    case 'classic_gold':
+      return { top: 158, bottom: 112, side: 112 };
+    case 'ruby_garnet_night':
+      return { top: 148, bottom: 112, side: 112 };
+    case 'isfahan_turquoise_silk':
+      return { top: 148, bottom: 118, side: 120 };
+    case 'sanaani_qamariya':
+      return { top: 146, bottom: 112, side: 112 };
+    case 'ottoman_iznik':
+      return { top: 144, bottom: 118, side: 114 };
+    case 'mamluk_marble':
+      return { top: 142, bottom: 116, side: 114 };
+    case 'kiswa_calligraphy':
+      return { top: 136, bottom: 136, side: 112 };
+    case 'rasulid_garnet':
+    case 'hadrami_jade':
+      return { top: 138, bottom: 112, side: 114 };
+    case 'aqsa_golden_sand':
+      return { top: 138, bottom: 112, side: 112 };
+    case 'lapis_turquoise':
+    case 'obsidian_gold':
+    case 'sky_azure':
+    case 'emerald_sanctuary':
+    case 'royal_amethyst':
+    case 'sunset_saffron':
+    case 'emerald_velvet_night':
+    case 'damascene_abjad':
+      return { top: 138, bottom: 112, side: 110 };
+    case 'quran_page_green':
+    case 'quran_page_blue':
+    case 'quran_page_red':
+    case 'quran_page_night':
+      return { top: 96, bottom: 96, side: 96 };
+    default:
+      return { top: 144, bottom: 114, side: 112 };
+  }
 }
 
 // ============================================================================
@@ -378,11 +420,8 @@ export function getDesignTypographyTheme(designId: ShareDesignId): DesignTypogra
   if (isQuranPageShareDesignId(designId)) {
     return getQuranPageDesignTypographyTheme(designId);
   }
-  if (isScenicShareDesignId(designId)) {
-    return getScenicDesignTypographyTheme(designId);
-  }
-  if (isBreathtakingShareDesignId(designId)) {
-    return getBreathtakingDesignTypographyTheme(designId);
+  if (isPhotoShareDesignId(designId)) {
+    return getPhotoDesignTypographyTheme(designId);
   }
   switch (designId) {
     case 'sanaani_qamariya':

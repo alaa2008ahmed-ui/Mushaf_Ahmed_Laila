@@ -1,4 +1,4 @@
-import { HARAM_DIMENSIONS } from '../models3D/masjidHaram/masjidHaram3DData';
+import { HARAM_DIMENSIONS, HARAM_GATES } from '../models3D/masjidHaram/masjidHaram3DData';
 import {
   getKaabaSanctuaryBoundaryR,
   getMasaGroundHeightAt,
@@ -6,6 +6,36 @@ import {
 import { resolveCulturalVisitorAttire } from '../models3D/shared/characters/unifiedCharacterAttire';
 
 const TWO_PI = Math.PI * 2;
+
+// Outward plaza corridors extending from every exterior Haram gate to the outer edge of the plaza.
+// These stay COMPLETELY EMPTY until Adhan (orderParam >= 0.70) and empty FIRST after Tasleem (departParam <= 0.14).
+const HARAM_OUTER_GATE_CORRIDORS = HARAM_GATES.filter((g) => g.direction !== 'north').map((g) => {
+  const gx = g.position[0];
+  const gz = g.position[2];
+  const dx = gx - g.interiorWalkPoint[0];
+  const dz = gz - g.interiorWalkPoint[2];
+  const len = Math.hypot(dx, dz) || 1;
+  return {
+    gx,
+    gz,
+    nx: dx / len,
+    nz: dz / len,
+    halfW: g.isMajor ? 6.8 : 5.4,
+  };
+});
+
+function isInHaramOuterGateCorridor(x, z) {
+  for (let i = 0; i < HARAM_OUTER_GATE_CORRIDORS.length; i++) {
+    const c = HARAM_OUTER_GATE_CORRIDORS[i];
+    const rx = x - c.gx;
+    const rz = z - c.gz;
+    const proj = rx * c.nx + rz * c.nz;
+    if (proj < -3.5) continue;
+    const perp = Math.abs(rx * -c.nz + rz * c.nx);
+    if (perp <= c.halfW) return true;
+  }
+  return false;
+}
 
 const SKIN_TONES = [0xf5d6ba, 0xe8bc96, 0xd49b72, 0xb87b52, 0x8c5636, 0x623a24, 0xf2c8a2, 0xc4875e];
 const HAIR_TONES = [0x141416, 0x221b18, 0x332720, 0x453528, 0xd8dce0];
@@ -15,10 +45,18 @@ const SHEMAGH_TONES = [0xb91c1c, 0x991b1b, 0x7f1d1d, 0xdc2626];
 const MALE_ARCHETYPES = ['man', 'man', 'man', 'youth_m', 'elderly_m'];
 const FEMALE_ARCHETYPES = ['woman', 'woman', 'youth_f', 'elderly_f'];
 
+const SECOND_FLOOR_EXCLUDE_PORTALS = [
+  [-28, 44], [-48, 20], [28, 44], [48, 20],
+  [-34, -44], [34, -44], [48, -20],
+  [-44, -96], [-30, -96], [-24, -68], [-44, -68], [24, -68], [44, -68], [36, -92],
+  [HARAM_DIMENSIONS.masaX - 10.5, 16], [HARAM_DIMENSIONS.masaX + 10.5, 16],
+  [HARAM_DIMENSIONS.masaX - 10.5, -16], [HARAM_DIMENSIONS.masaX + 10.5, -16],
+];
+
 /**
  * Strict gender-zone classifier for Masjid al-Haram Grand Congregation:
  *   - Zone 0 (Mataf) & Zone 2 (Mas'a) & South/East/West/Central wings: 100% Male.
- *   - Dedicated Women's Prayer Sections (North-West Expansion + North-West Outer Plazas): 100% Female.
+ *   - Dedicated Women's Prayer Sections (North-West Expansion Ground + 2nd Floor + NW Outer Plazas): 100% Female.
  *   - Clean 2.4m physical separation buffer between Male and Female rows so zero mixing occurs.
  *
  * @param {number} x
@@ -30,7 +68,7 @@ function classifyHaramGenderZone(x, z, zone) {
   // Mataf (Zone 0) and Mas'a (Zone 2) are strictly male
   if (zone === 0 || zone === 2) return 'male';
 
-  // Zone 1: Interior — North-West 3rd Expansion dedicated Women's Hall (x <= -24, z <= -94)
+  // Zone 1 (Ground & 2nd Floor Interior) — North-West 3rd Expansion dedicated Women's Hall (x <= -24, z <= -94)
   if (zone === 1) {
     if (x <= -24.0 && z <= -94.0) return 'female';
     if (
@@ -45,11 +83,11 @@ function classifyHaramGenderZone(x, z, zone) {
   // Zone 3: Outer Plazas — North-West Courtyard & North-West Plaza dedicated Women's Sector
   if (zone === 3) {
     const inNorthWestPlaza = x <= -24.0 && z <= -104.0;
-    const inWestNorthPlaza = x <= -86.5 && z <= -52.0;
+    const inWestNorthPlaza = x <= -18.5 && z <= -52.0;
     if (inNorthWestPlaza || inWestNorthPlaza) return 'female';
 
     const inNorthBuffer = x > -24.0 && x <= -21.2 && z <= -104.0;
-    const inWestBuffer = x <= -86.5 && z > -52.0 && z <= -49.2;
+    const inWestBuffer = x <= -18.5 && z > -52.0 && z <= -49.2;
     if (inNorthBuffer || inWestBuffer) return 'buffer';
     return 'male';
   }
@@ -81,18 +119,39 @@ function hash2(a, b) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/**
- * Checks whether (x, z) is clear of ALL Haram architectural colliders, pillars, walls,
- * barriers, fountains, Zamzam stations, minarets, Maqam Ibrahim, Minbar, Mihrab, umbrellas, and lamps.
- */
 function createObstacleChecker(ctx) {
   const colliders = ctx.layout.colliders;
   const aabbs = colliders ? colliders.aabbs : [];
   const obbs = colliders ? colliders.obbs : [];
   const circles = colliders ? colliders.circles : [];
+  const doorways = ctx.layout.doorways || [];
   const masaX = HARAM_DIMENSIONS.masaX;
   const maqamX = HARAM_DIMENSIONS.maqamX;
   const maqamZ = HARAM_DIMENSIONS.maqamZ;
+
+  // Precompute Gate Approach + Threshold Exclusion Cones (no sitting in front of any open gate!)
+  const gateExclusions = HARAM_GATES.map((g) => {
+    const gx = g.position[0];
+    const gz = g.position[2];
+    const ix = g.interiorWalkPoint[0];
+    const iz = g.interiorWalkPoint[2];
+    const dx = ix - gx;
+    const dz = iz - gz;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    const isRoyalTriArch = g.id === 'gate-1' || g.id === 'gate-79' || g.id === 'gate-100';
+    const halfW = isRoyalTriArch ? 6.6 : g.isMajor ? 4.8 : 3.2;
+    return {
+      gx,
+      gz,
+      ux,
+      uz,
+      halfW,
+      outReach: 11.5,
+      inReach: 11.5,
+    };
+  });
 
   /**
    * @param {number} x
@@ -110,11 +169,58 @@ function createObstacleChecker(ctx) {
     const mdz = z - maqamZ;
     if (mdx * mdx + mdz * mdz < 2.05 * 2.05) return true;
 
-    // 3. Imam Prayer Niche, Carpet & Minbar clearance at South Mataf Edge (z = 38.6..42.8)
+    // 2B. Protected Imam Exclusion Zone behind Maqam Ibrahim (2–3m ahead of first East row)
+    //     + narrow East Imam Processional Walkway connecting straight to Bab al-Salam Axis
+    if (x >= 9.95 && x <= 14.18 && Math.abs(z - -0.95) <= 2.25) return true;
+    const iddx = x - 12.10;
+    const iddz = z - -0.95;
+    if (iddx * iddx + iddz * iddz < 2.20 * 2.20) return true;
+    if (x > 14.18 && x <= 42.6 && Math.abs(z - -0.95) <= 0.68) return true;
+
+    // 3. Architectural Mihrab & Minbar clearance at South Mataf Edge (z = 38.1..43.2)
     if (Math.abs(x) < 2.35 && z >= 38.1 && z <= 42.5) return true;
     if (x >= 2.0 && x <= 4.5 && z >= 39.8 && z <= 43.2) return true;
 
-    // 4. Mas'a central column corridor barriers & Safa/Marwah rock mounts
+    // 4. Gate & Doorway No-Sit Exclusion Zones (exterior plaza mouth + threshold + interior entry funnel)
+    for (let i = 0; i < gateExclusions.length; i++) {
+      const ge = gateExclusions[i];
+      const rx = x - ge.gx;
+      const rz = z - ge.gz;
+      if (Math.abs(rx) > 14.0 || Math.abs(rz) > 14.0) continue;
+      const longPos = rx * ge.ux + rz * ge.uz;
+      if (longPos < -ge.outReach || longPos > ge.inReach) continue;
+      const latDist = Math.abs(-rx * ge.uz + rz * ge.ux);
+      if (latDist <= ge.halfW) return true;
+    }
+
+    for (let i = 0; i < doorways.length; i++) {
+      const p = doorways[i];
+      const rx = x - p.x;
+      const rz = z - p.z;
+      if (Math.abs(rx) > p.clearHalfW + 5.5 || Math.abs(rz) > p.clearHalfW + 5.5) continue;
+      const longDist = Math.abs(rx * p.nx + rz * p.nz);
+      if (longDist > 4.2) continue;
+      const latDist = Math.abs(-rx * p.nz + rz * p.nx);
+      if (latDist <= p.clearHalfW + 0.85) return true;
+    }
+
+    // 5. Primary Axial & Arterial Walkways (keep unobstructed pedestrian lanes through doors & plazas)
+    // South King Abdulaziz Main Nave (Gate 1 -> Mataf) & Bab Ajyad (Gate 5) & Bab Ismail (Gate 8)
+    if (Math.abs(x + 10.0) < 3.4 && z >= 42.5 && z <= 95.0) return true;
+    if (Math.abs(x - 26.0) < 2.3 && z >= 52.0 && z <= 95.0) return true;
+    if (Math.abs(x - 48.5) < 2.2 && z >= 52.0 && z <= 86.0) return true;
+    // West King Fahd Axis (Gate 79 -> Mataf)
+    if (Math.abs(z - 24.0) < 3.4 && x <= -42.5 && x >= -96.0) return true;
+    // North Grand Axis (Gate 100 -> Exp Central Spine -> Bab al-Fath Gate 45 -> Mataf)
+    if (Math.abs(x) < 3.8 && z <= -42.5 && z >= -168.0) return true;
+    // East Axis (Gate 19 Bab al-Salam -> Mas'a Crossing -> East Riwaq)
+    if (Math.abs(z) < 2.6 && x >= 42.5 && x <= 125.0) return true;
+    // Safa & Marwah Main Vestibules & Thresholds
+    if (Math.abs(x - masaX) < 3.1 && ((z >= 58.5 && z <= 108.0) || (z >= -92.0 && z <= -58.5))) {
+      return true;
+    }
+
+    // 6. Mas'a central column corridor barriers & Safa/Marwah rock mounts
     if (x >= masaX - 15.0 && x <= masaX + 15.0) {
       if (Math.abs(x - masaX) > 1.85 && Math.abs(x - masaX) < 3.45 && Math.abs(z) < 58.2) {
         return true;
@@ -123,7 +229,7 @@ function createObstacleChecker(ctx) {
       if (Math.hypot(x - masaX, z + 71.8) < 5.05) return true;
     }
 
-    // 5. All registered static AABBs (walls, barriers, expansion piers, Barber shop, etc.)
+    // 7. All registered static AABBs (walls, barriers, expansion piers, Barber shop, etc.)
     for (let i = 0; i < aabbs.length; i++) {
       const a = aabbs[i];
       if (x >= a.minX - pad && x <= a.maxX + pad && z >= a.minZ - pad && z <= a.maxZ + pad) {
@@ -131,7 +237,7 @@ function createObstacleChecker(ctx) {
       }
     }
 
-    // 6. All registered static OBBs (curbs, gate jambs, Zamzam colmans, wall bays)
+    // 8. All registered static OBBs (curbs, gate jambs, Zamzam colmans, Mushaf stands, wall bays)
     for (let i = 0; i < obbs.length; i++) {
       const o = obbs[i];
       const dx = x - o.cx;
@@ -143,7 +249,7 @@ function createObstacleChecker(ctx) {
       }
     }
 
-    // 7. All registered circles (pillars, minarets, umbrellas, lamps, Hatim posts)
+    // 9. All registered circles (pillars, minarets, umbrellas, lamps, Hatim posts)
     for (let i = 0; i < circles.length; i++) {
       const c = circles[i];
       const dx = x - c.x;
@@ -153,6 +259,76 @@ function createObstacleChecker(ctx) {
     }
 
     return false;
+  };
+}
+
+/**
+ * Obstacle checker tailored to interior 2nd-floor decks (columns, balustrades, minarets, stair portals),
+ * strictly ignoring ground-floor perimeter walls, Mushaf stands, and roofs.
+ */
+function createSecondFloorObstacleChecker(ctx) {
+  const { pillarPositions, expColCoords, centralColStations, minaretPlacements } = ctx.layout;
+  const masaX = HARAM_DIMENSIONS.masaX;
+
+  return function isSecondFloorBlocked(x, z, deckKind, pad = 0.44) {
+    // Exclude stair/escalator arrival portals so incoming 2nd-floor walkers never spawn on top of seated rows
+    for (let i = 0; i < SECOND_FLOOR_EXCLUDE_PORTALS.length; i++) {
+      const dx = x - SECOND_FLOOR_EXCLUDE_PORTALS[i][0];
+      const dz = z - SECOND_FLOOR_EXCLUDE_PORTALS[i][1];
+      if (dx * dx + dz * dz < 1.95 * 1.95) return true;
+    }
+
+    // Minarets rise through upper decks
+    for (let i = 0; i < minaretPlacements.length; i++) {
+      const m = minaretPlacements[i];
+      const half = (m.tier === 'colossal' ? 2.4 : m.tier === 'classic' ? 1.85 : 1.3) + pad;
+      if (Math.abs(x - m.x) <= half && Math.abs(z - m.z) <= half) return true;
+    }
+
+    if (deckKind === 'riwaq') {
+      // Keep clear of inner Riwaq balustrade and outer rim
+      const r = Math.hypot(x, z);
+      if (r < 44.5 || r > 55.1) return true;
+      if (x >= 57.2) return true;
+      for (let i = 0; i < pillarPositions.length; i++) {
+        const px = pillarPositions[i][0];
+        const pz = pillarPositions[i][1];
+        if (Math.abs(px) > 60 || Math.abs(pz) > 60) continue;
+        const dx = x - px;
+        const dz = z - pz;
+        const minD = 1.1 + pad;
+        if (dx * dx + dz * dz <= minD * minD) return true;
+      }
+      return false;
+    }
+
+    if (deckKind === 'expansion') {
+      // Keep central atrium void & railing clear (|x| <= 12.1) and perimeter walls clear
+      if (Math.abs(x) <= 12.1 || Math.abs(x) >= 54.2) return true;
+      if (z > -61.8 || z < -100.2) return true;
+      for (let i = 0; i < expColCoords.length; i++) {
+        const cx = expColCoords[i][0];
+        const cz = expColCoords[i][1];
+        if (Math.abs(x - cx) <= 1.1 + pad && Math.abs(z - cz) <= 1.1 + pad) return true;
+      }
+      return false;
+    }
+
+    if (deckKind === 'masa') {
+      // Mas'a 2nd Floor: exclude central mobility corridor, columns & side balcony balustrades
+      if (x < masaX - 12.0 || x > masaX + 12.0) return true;
+      if (Math.abs(z) > 59.0) return true;
+      if (Math.abs(x - masaX) < 3.45 && Math.abs(z) <= 58.2) return true;
+      for (let i = 0; i < centralColStations.length; i++) {
+        const cz = centralColStations[i];
+        if (Math.abs(z - cz) <= 0.65 + pad && (Math.abs(x - (masaX - 2.65)) <= 0.65 + pad || Math.abs(x - (masaX + 2.65)) <= 0.65 + pad)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    return true;
   };
 }
 
@@ -205,24 +381,25 @@ class OccupancyGrid {
 
 /**
  * Generates the complete Masjid al-Haram Grand Congregation layout covering:
- *   - Zone 0: Mataf (Concentric circular rows around Kaaba on all 4 sides, 1.2m x 0.65m)
- *   - Zone 1: Riwaqs, King Fahd West Wing, King Abdulaziz South Wing, North 3rd Expansion
- *   - Zone 2: Al-Mas'a (Safa & Marwah) parallel rows following exact ramp/rock slope
- *   - Zone 3: Outer Plazas (South, West, East, North marble plazas inside balustrades)
- *
- * All worshippers face LookAt Kaaba Center (0, 0), are strictly barefoot inside the Haram,
- * feature predominantly white Ihram in Mataf & Mas'a, diverse attire in Riwaqs & Plazas,
- * varied heights/builds, and staggered reaction delay (0.05s..0.25s front-to-back).
+ *   - Zone 0: Mataf (Concentric circular rows around Kaaba on all 4 sides, strictly inside-out)
+ *   - Zone 1: Ground Floor + 2nd Floor Interior Halls (Riwaqs, King Fahd West Wing, King Abdulaziz South Wing, 3rd Expansion)
+ *   - Zone 2: Al-Mas'a Ground & 2nd Floor parallel rows
+ *   - Zone 3: Ground Outer Plazas (filling strictly AFTER 100% of interior floors, Mataf & Mas'a are full)
+ *   - ZERO rooftop or dome slots (rooftopCount = 0).
  *
  * @typedef {{
  *   count: number,
  *   zoneCounts: [number, number, number, number],
+ *   rooftopCount: number,
  *   x: Float32Array,
  *   y: Float32Array,
  *   z: Float32Array,
  *   yaw: Float32Array,
  *   zone: Uint8Array,
+ *   isSecondFloor: Uint8Array,
  *   orderParam: Float32Array,
+ *   departParam: Float32Array,
+ *   cohort: Uint8Array,
  *   reactionDelay: Float32Array,
  *   heightScale: Float32Array,
  *   widthScale: Float32Array,
@@ -246,22 +423,24 @@ class OccupancyGrid {
  */
 export function generateCongregationGrid(ctx) {
   const isSpotBlocked = createObstacleChecker(ctx);
+  const isSecondFloorBlocked = createSecondFloorObstacleChecker(ctx);
   const { getHaramGroundHeightAt, isInsideHaramInterior } = ctx.terrain;
   const masaX = HARAM_DIMENSIONS.masaX;
   const occ = new OccupancyGrid(0.54);
+  const occ2F = new OccupancyGrid(0.56);
 
-  /** @type {Array<{x:number,y:number,z:number,yaw:number,zone:number,dist:number,salt:number,isImam?:boolean,isFemaleSlot?:boolean}>} */
+  /** @type {Array<{x:number,y:number,z:number,yaw:number,zone:number,isSecondFloor:boolean,ringFrac:number,dist:number,salt:number,isImam?:boolean,isFemaleSlot?:boolean}>} */
   const rawSlots = [];
   const zoneCounts = [0, 0, 0, 0];
+  const rooftopCount = 0;
 
-  const tryAddSlot = (x, z, zone, salt, forceY = null, minSep = 0.56) => {
+  const tryAddSlot = (x, z, zone, salt, forceY = null, minSep = 0.56, ringFrac = 0) => {
     const genderZone = classifyHaramGenderZone(x, z, zone);
     if (genderZone === 'buffer') return false;
     if (isSpotBlocked(x, z, 0.42)) return false;
     if (!occ.canPlace(x, z, minSep)) return false;
 
     const y = forceY !== null ? forceY : getHaramGroundHeightAt(x, z);
-    // LookAt Kaaba Center (0, 0): local +Z rotates to (-x, -z)
     const yaw = Math.atan2(-x, -z);
     const dist = Math.hypot(x, z);
 
@@ -272,6 +451,8 @@ export function generateCongregationGrid(ctx) {
       z,
       yaw,
       zone,
+      isSecondFloor: false,
+      ringFrac,
       dist,
       salt,
       isFemaleSlot: genderZone === 'female',
@@ -280,24 +461,33 @@ export function generateCongregationGrid(ctx) {
     return true;
   };
 
-  // ── 0. DEDICATED IMAM (Leading Prayer in front of South Mihrab facing Kaaba) ─
-  {
-    const imamX = 0;
-    const imamZ = 39.2;
-    const imamY = getHaramGroundHeightAt(imamX, imamZ);
-    occ.insert(imamX, imamZ);
+  const tryAddSecondFloorSlot = (x, z, zone, deckKind, floorY, salt, minSep = 0.60) => {
+    const genderZone = classifyHaramGenderZone(x, z, zone);
+    if (genderZone === 'buffer') return false;
+    if (isSecondFloorBlocked(x, z, deckKind, 0.44)) return false;
+    if (!occ2F.canPlace(x, z, minSep)) return false;
+
+    const yaw = Math.atan2(-x, -z);
+    const dist = Math.hypot(x, z);
+
+    occ2F.insert(x, z);
     rawSlots.push({
-      x: imamX,
-      y: imamY,
-      z: imamZ,
-      yaw: Math.PI, // Facing -Z straight toward the Kaaba
-      zone: 0,
-      dist: 0, // Reaction delay = 0.00s
-      salt: 777777,
-      isImam: true,
+      x,
+      y: floorY,
+      z,
+      yaw,
+      zone,
+      isSecondFloor: true,
+      ringFrac: 0,
+      dist,
+      salt,
+      isFemaleSlot: genderZone === 'female',
     });
-    zoneCounts[0]++;
-  }
+    zoneCounts[zone]++;
+    return true;
+  };
+
+  // (Dedicated Imam of Masjid al-Haram is managed directly by MakkahImamController behind Maqam Ibrahim)
 
   // ── 1. ZONE 0: MATAF CONCENTRIC CIRCULAR ROWS (1.2m row x 0.65m person) ─────
   // Inner rings hug Kaaba + Hijr Ismail cleanly, then transition smoothly to pure circles around (0,0)
@@ -305,17 +495,18 @@ export function generateCongregationGrid(ctx) {
     const ROW_SPACING = 1.20;
     const PERSON_SPACING_INNER = 0.65;
     const MAX_MATAF_R = 41.65;
+    const MAX_RINGS = 34;
 
-    for (let ring = 0; ring < 34; ring++) {
+    for (let ring = 0; ring < MAX_RINGS; ring++) {
       const d = 1.45 + ring * ROW_SPACING;
       const relax = smoothstep(0, 12.0, d);
-      // Sample around theta cleanly
       const approxR = lerp(7.2, 6.2, relax) + d;
       if (approxR > MAX_MATAF_R + 1.5) break;
 
       const personStep = approxR > 29.0 ? 0.72 : PERSON_SPACING_INNER;
       const countEstimate = Math.max(24, Math.floor((TWO_PI * approxR) / personStep));
       const angOffset = (ring % 2) * (Math.PI / countEstimate);
+      const ringFrac = ring / (MAX_RINGS - 1);
 
       for (let k = 0; k < countEstimate; k++) {
         const theta = (k / countEstimate) * TWO_PI + angOffset;
@@ -325,13 +516,12 @@ export function generateCongregationGrid(ctx) {
 
         const x = Math.cos(theta) * r;
         const z = Math.sin(theta) * r;
-        tryAddSlot(x, z, 0, ring * 997 + k * 31, null, 0.56);
+        tryAddSlot(x, z, 0, ring * 997 + k * 31, null, 0.56, ringFrac);
       }
     }
   }
 
-  // ── 2. ZONE 2: AL-MAS'A (SAFA & MARWAH CORRIDOR) PARALLEL ROWS ─────────────
-  // Straight North-South rows facing Kaaba center (-X direction), slope-accurate Y
+  // ── 2. ZONE 2: AL-MAS'A (GROUND FLOOR + 2ND FLOOR INTERIOR) PARALLEL ROWS ───
   {
     const ROW_X = 1.22;
     const COL_Z = 0.68;
@@ -341,32 +531,40 @@ export function generateCongregationGrid(ctx) {
         const iz = Math.round(z * 10);
         if (!isInsideHaramInterior(x, z)) continue;
         const gy = getMasaGroundHeightAt(x, z);
-        tryAddSlot(x, z, 2, 200000 + ix * 131 + iz * 17, gy, 0.58);
+        tryAddSlot(x, z, 2, 200000 + ix * 131 + iz * 17, gy, 0.58, 0);
+      }
+    }
+
+    // Al-Mas'a 2nd Floor Interior (y = 7.36, open balconies inside Mas'a roof)
+    const MASA_2F_Y = 7.36;
+    for (let x = 61.4; x <= 85.4; x += 1.28) {
+      const ix = Math.round(x * 10);
+      for (let z = -58.6; z <= 58.6; z += 0.74) {
+        const iz = Math.round(z * 10);
+        tryAddSecondFloorSlot(x, z, 2, 'masa', MASA_2F_Y, 220000 + ix * 137 + iz * 19, 0.60);
       }
     }
   }
 
-  // ── 3. ZONE 1: RIWAQS, KING FAHD WEST WING, KING ABDULAZIZ SOUTH WING, 3RD EXPANSION ─
-  // Parallel straight rows divided cleanly by direction, all facing LookAt Kaaba Center!
+  // ── 3. ZONE 1: GROUND FLOOR & 2ND FLOOR INTERIOR PRAYER HALLS ───────────────
   {
     const ROW_STEP = 1.25;
     const COL_STEP = 0.78;
 
-    // 3A. North 3rd Expansion + North Riwaq (East-West horizontal rows, -Z <= -43.2)
+    // 3A. North 3rd Expansion + North Riwaq Ground Floor
     for (let z = -43.4; z >= -153.8; z -= ROW_STEP) {
       const iz = Math.round(-z * 10);
       for (let x = -90.5; x <= 57.5; x += COL_STEP) {
         const ix = Math.round(x * 10);
         const r = Math.hypot(x, z);
         if (r < 43.1) continue;
-        // Keep clean diagonal seam outside North Expansion inner hall
         if (z > -60.0 && Math.abs(x) > -z) continue;
         if (!isInsideHaramInterior(x, z)) continue;
         tryAddSlot(x, z, 1, 310000 + iz * 193 + ix * 23, null, 0.62);
       }
     }
 
-    // 3B. South Riwaq & King Abdulaziz South Wing (East-West horizontal rows, Z >= 43.2)
+    // 3B. South Riwaq & King Abdulaziz South Wing Ground Floor
     for (let z = 43.4; z <= 83.2; z += ROW_STEP) {
       const iz = Math.round(z * 10);
       for (let x = -71.5; x <= 59.0; x += COL_STEP) {
@@ -374,13 +572,13 @@ export function generateCongregationGrid(ctx) {
         const r = Math.hypot(x, z);
         if (r < 43.1) continue;
         if (z < 58.0 && Math.abs(x) > z) continue;
-        if (x >= 59.5) continue; // Mas'a territory
+        if (x >= 59.5) continue;
         if (!isInsideHaramInterior(x, z)) continue;
         tryAddSlot(x, z, 1, 320000 + iz * 179 + ix * 29, null, 0.62);
       }
     }
 
-    // 3C. West Riwaq & King Fahd West Wing (North-South parallel rows, X <= -43.2)
+    // 3C. West Riwaq & King Fahd West Wing Ground Floor
     for (let x = -43.4; x >= -85.2; x -= ROW_STEP) {
       const ix = Math.round(-x * 10);
       for (let z = -58.5; z <= 67.0; z += COL_STEP) {
@@ -393,7 +591,7 @@ export function generateCongregationGrid(ctx) {
       }
     }
 
-    // 3D. East Riwaq (between Mataf edge r=43.2 and Mas'a x=59.5)
+    // 3D. East Riwaq Ground Floor
     for (let x = 43.4; x <= 58.8; x += ROW_STEP) {
       const ix = Math.round(x * 10);
       for (let z = -58.5; z <= 58.5; z += COL_STEP) {
@@ -405,56 +603,148 @@ export function generateCongregationGrid(ctx) {
         tryAddSlot(x, z, 1, 340000 + ix * 151 + iz * 37, null, 0.62);
       }
     }
+
+    // 3E. Riwaq 2nd-Floor Interior Mezzanine Ring (y = 6.18, r = 44.6..55.0, inside ceilings)
+    const RIWAQ_2F_Y = 6.18;
+    for (let z = -44.6; z >= -54.8; z -= 1.32) {
+      const iz = Math.round(-z * 10);
+      for (let x = -54.5; x <= 54.5; x += 0.84) {
+        const ix = Math.round(x * 10);
+        if (Math.abs(x) > -z) continue;
+        tryAddSecondFloorSlot(x, z, 1, 'riwaq', RIWAQ_2F_Y, 350000 + iz * 173 + ix * 41, 0.64);
+      }
+    }
+    for (let z = 44.6; z <= 54.8; z += 1.32) {
+      const iz = Math.round(z * 10);
+      for (let x = -54.5; x <= 54.5; x += 0.84) {
+        const ix = Math.round(x * 10);
+        if (Math.abs(x) > z) continue;
+        tryAddSecondFloorSlot(x, z, 1, 'riwaq', RIWAQ_2F_Y, 360000 + iz * 169 + ix * 43, 0.64);
+      }
+    }
+    for (let x = -44.6; x >= -54.8; x -= 1.32) {
+      const ix = Math.round(-x * 10);
+      for (let z = -54.5; z <= 54.5; z += 0.84) {
+        const iz = Math.round(z * 10);
+        if (Math.abs(z) > -x) continue;
+        tryAddSecondFloorSlot(x, z, 1, 'riwaq', RIWAQ_2F_Y, 370000 + ix * 163 + iz * 47, 0.64);
+      }
+    }
+    for (let x = 44.6; x <= 54.8; x += 1.32) {
+      const ix = Math.round(x * 10);
+      for (let z = -54.5; z <= 54.5; z += 0.84) {
+        const iz = Math.round(z * 10);
+        if (Math.abs(z) > x) continue;
+        tryAddSecondFloorSlot(x, z, 1, 'riwaq', RIWAQ_2F_Y, 380000 + ix * 157 + iz * 53, 0.64);
+      }
+    }
+
+    // 3F. 3rd Expansion 2nd-Floor Mezzanine Decks (y = 7.645, West [-54..-12.2] & East [12.2..54])
+    const EXP_2F_Y = 7.645;
+    for (let z = -62.2; z >= -99.8; z -= 1.32) {
+      const iz = Math.round(-z * 10);
+      for (let x = -53.8; x <= 53.8; x += 0.84) {
+        const ix = Math.round(x * 10);
+        if (Math.abs(x) < 12.2) continue;
+        tryAddSecondFloorSlot(x, z, 1, 'expansion', EXP_2F_Y, 390000 + iz * 191 + ix * 59, 0.64);
+      }
+    }
   }
 
-  // ── 4. ZONE 3: OUTER PLAZAS (SURROUNDING COURTYARDS ON MARBLE PLINTH) ─────────
-  // Clean organized Qibla-facing rows filling South, West, East & North Plazas
+  // ── 4. ZONE 3: GROUND OUTER PLAZAS & COURTYARDS (STRICTLY POST-INTERIOR OVERFLOW) ─
   {
     const PLAZA_ROW = 1.65;
     const PLAZA_COL = 1.15;
+    const getZone3Y = (x, z) => {
+      const gh = getHaramGroundHeightAt(x, z);
+      if (x >= -87.1 && x <= -60.9 && z >= -59.2 && z <= -0.8) {
+        return Math.max(0.082, gh);
+      }
+      return gh;
+    };
 
-    // 4A. South Outer Plaza (z = 85.0 .. 127.5, x = -110.5 .. 122.0)
-    for (let z = 85.2; z <= 127.5; z += PLAZA_ROW) {
+    // 4A. South Outer Plaza
+    for (let z = 85.2; z <= 127.8; z += PLAZA_ROW) {
       const iz = Math.round(z * 10);
-      for (let x = -110.5; x <= 122.0; x += PLAZA_COL) {
+      for (let x = -111.5; x <= 123.0; x += PLAZA_COL) {
         const ix = Math.round(x * 10);
         if (isInsideHaramInterior(x, z)) continue;
-        tryAddSlot(x, z, 3, 410000 + iz * 211 + ix * 41, 0.0, 0.85);
+        tryAddSlot(x, z, 3, 410000 + iz * 211 + ix * 41, getZone3Y(x, z), 0.85);
       }
     }
 
-    // 4B. West Outer Plaza (x = -87.0 .. -111.0, z = -180.5 .. 84.5)
-    for (let x = -87.0; x >= -111.0; x -= PLAZA_ROW) {
+    // 4B. West Outer Plaza
+    for (let x = -87.0; x >= -111.5; x -= PLAZA_ROW) {
       const ix = Math.round(-x * 10);
-      for (let z = -180.5; z <= 84.5; z += PLAZA_COL) {
+      for (let z = -181.5; z <= 84.5; z += PLAZA_COL) {
         const iz = Math.round(z * 10);
         if (isInsideHaramInterior(x, z)) continue;
-        tryAddSlot(x, z, 3, 420000 + ix * 197 + iz * 43, 0.0, 0.85);
+        tryAddSlot(x, z, 3, 420000 + ix * 197 + iz * 43, getZone3Y(x, z), 0.85);
       }
     }
 
-    // 4C. East Outer Plaza (x = 88.5 .. 122.5, z = -180.5 .. 84.5)
-    for (let x = 88.5; x <= 122.5; x += PLAZA_ROW) {
+    // 4C. East Outer Plaza
+    for (let x = 88.2; x <= 123.2; x += PLAZA_ROW) {
       const ix = Math.round(x * 10);
-      for (let z = -180.5; z <= 84.5; z += PLAZA_COL) {
+      for (let z = -181.5; z <= 84.5; z += PLAZA_COL) {
         const iz = Math.round(z * 10);
         if (isInsideHaramInterior(x, z)) continue;
-        tryAddSlot(x, z, 3, 430000 + ix * 181 + iz * 47, 0.0, 0.85);
+        tryAddSlot(x, z, 3, 430000 + ix * 181 + iz * 47, getZone3Y(x, z), 0.85);
       }
     }
 
-    // 4D. North Forecourt & Outer Plaza (z = -104 .. -181.5, x = -85.5 .. 86.5)
-    for (let z = -104.0; z >= -181.5; z -= PLAZA_ROW) {
+    // 4D. North Forecourt & Outer Plaza
+    for (let z = -104.0; z >= -181.8; z -= PLAZA_ROW) {
       const iz = Math.round(-z * 10);
-      for (let x = -85.5; x <= 86.5; x += PLAZA_COL) {
+      for (let x = -93.5; x <= 88.0; x += PLAZA_COL) {
         const ix = Math.round(x * 10);
         if (isInsideHaramInterior(x, z)) continue;
-        tryAddSlot(x, z, 3, 440000 + iz * 173 + ix * 53, 0.0, 0.85);
+        tryAddSlot(x, z, 3, 440000 + iz * 173 + ix * 53, getZone3Y(x, z), 0.85);
+      }
+    }
+
+    // 4E. SW Stepped Exterior Courtyard
+    for (let z = 83.55; z >= 48.2; z -= PLAZA_ROW) {
+      const iz = Math.round(z * 10);
+      for (let x = -86.6; x <= -47.2; x += PLAZA_COL) {
+        const ix = Math.round(x * 10);
+        if (isInsideHaramInterior(x, z)) continue;
+        tryAddSlot(x, z, 3, 450000 + iz * 163 + ix * 59, getZone3Y(x, z), 0.85);
+      }
+    }
+
+    // 4F. NW Open Courtyard
+    for (let x = -85.35; x <= -18.5; x += PLAZA_ROW) {
+      const ix = Math.round(-x * 10);
+      for (let z = -102.5; z <= -1.2; z += PLAZA_COL) {
+        const iz = Math.round(z * 10);
+        if (isInsideHaramInterior(x, z)) continue;
+        tryAddSlot(x, z, 3, 460000 + ix * 157 + iz * 61, getZone3Y(x, z), 0.85);
+      }
+    }
+
+    // 4G. SE Stepped Exterior Courtyard
+    for (let z = 83.55; z >= 74.0; z -= PLAZA_ROW) {
+      const iz = Math.round(z * 10);
+      for (let x = 38.0; x <= 88.0; x += PLAZA_COL) {
+        const ix = Math.round(x * 10);
+        if (isInsideHaramInterior(x, z)) continue;
+        tryAddSlot(x, z, 3, 470000 + iz * 149 + ix * 67, getZone3Y(x, z), 0.85);
+      }
+    }
+
+    // 4H. NE Corner Courtyard
+    for (let z = -102.35; z <= -59.5; z += PLAZA_ROW) {
+      const iz = Math.round(-z * 10);
+      for (let x = 53.8; x <= 88.0; x += PLAZA_COL) {
+        const ix = Math.round(x * 10);
+        if (isInsideHaramInterior(x, z)) continue;
+        tryAddSlot(x, z, 3, 480000 + iz * 139 + ix * 71, getZone3Y(x, z), 0.85);
       }
     }
   }
 
-  // ── 5. PACK INTO CACHE-FRIENDLY TYPED ARRAYS & ASSIGN VISUAL DIVERSITY ─────
+  // ── 5. PACK INTO CACHE-FRIENDLY TYPED ARRAYS & ASSIGN STRICT INSIDE-OUT ORDER ─
   const N = rawSlots.length;
   let maxDist = 1;
   for (let i = 0; i < N; i++) {
@@ -466,7 +756,10 @@ export function generateCongregationGrid(ctx) {
   const zArr = new Float32Array(N);
   const yawArr = new Float32Array(N);
   const zoneArr = new Uint8Array(N);
+  const isSecondFloorArr = new Uint8Array(N);
   const orderParamArr = new Float32Array(N);
+  const departParamArr = new Float32Array(N);
+  const cohortArr = new Uint8Array(N);
   const reactionDelayArr = new Float32Array(N);
   const heightScaleArr = new Float32Array(N);
   const widthScaleArr = new Float32Array(N);
@@ -491,15 +784,101 @@ export function generateCongregationGrid(ctx) {
     zArr[i] = s.z;
     yawArr[i] = s.yaw;
     zoneArr[i] = s.zone;
+    isSecondFloorArr[i] = s.isSecondFloor ? 1 : 0;
 
     const rNoise = hash2(s.salt, 11);
     const rHeight = hash2(s.salt, 23);
     const rWidth = hash2(s.salt, 37);
 
-    // Normalized order [0..1] radiating outward from Kaaba (with small organic jitter)
-    // Used for both progressive Adhan arrival (0->1) and outer-to-inner despawn (1->0)
+    // NON-SEQUENTIAL ORGANIC FILLING WITH STRICTLY EMPTY GATE-TO-PLAZA CORRIDORS UNTIL ADHAN:
+    //   0.00         : Imam
+    //   [0.01..0.65] : Organic pockets BEFORE Adhan across Interior (1F/2F), Mataf (including outer edges!),
+    //                  Mas'a, AND visible seated clusters in the Outer Plazas away from gate corridors.
+    //   [0.68..0.99] : AFTER Adhan — ALL outer-plaza gate corridors ([0.70..0.97]) + remaining gaps across all zones.
     const normDist = clamp(s.dist / maxDist, 0, 1);
-    orderParamArr[i] = s.isImam ? 0.0 : clamp(normDist * 0.9 + rNoise * 0.1, 0.005, 1.0);
+    const inGateCorridor = s.zone === 3 && isInHaramOuterGateCorridor(s.x, s.z);
+    const clusterNoise = hash2(Math.floor(s.x / 10.0) + 503, Math.floor(s.z / 10.0) + 503);
+    const pocketRoll = hash2(Math.floor(s.x / 12.0) + 881, Math.floor(s.z / 12.0) + 881);
+    const slotRoll = hash2(s.salt, 277);
+
+    if (s.isImam) {
+      orderParamArr[i] = 0.0;
+    } else if (inGateCorridor) {
+      // Strictly EMPTY from the gate threshold to the far end of the outer plaza until Adhan!
+      orderParamArr[i] = clamp(0.70 + rNoise * 0.27, 0.70, 0.97);
+    } else if (s.zone === 3) {
+      // Visible seated pockets in the outer plazas away from gates BEFORE Adhan, remaining gaps AFTER Adhan
+      const isPreAdhanPlazaPocket = pocketRoll < 0.56 || slotRoll < 0.22;
+      if (isPreAdhanPlazaPocket) {
+        const mix = clusterNoise * 0.55 + rNoise * 0.45;
+        orderParamArr[i] = clamp(0.06 + mix * 0.58, 0.06, 0.64);
+      } else {
+        orderParamArr[i] = clamp(0.68 + rNoise * 0.30, 0.68, 0.98);
+      }
+    } else if (s.zone === 0) {
+      // Mataf fills organically across both inner rings AND outer edges before & after Adhan
+      const isPreAdhanMataf = pocketRoll < 0.62 || slotRoll < 0.32;
+      if (isPreAdhanMataf) {
+        const mix = clusterNoise * 0.48 + rNoise * 0.52;
+        orderParamArr[i] = clamp(0.03 + mix * 0.61, 0.03, 0.64);
+      } else {
+        orderParamArr[i] = clamp(0.68 + rNoise * 0.28, 0.68, 0.96);
+      }
+    } else if (s.zone === 2) {
+      // Mas'a pockets fill organically alongside interior & plazas
+      const isPreAdhanMasa = pocketRoll < 0.50 || slotRoll < 0.25;
+      if (isPreAdhanMasa) {
+        orderParamArr[i] = clamp(0.08 + (clusterNoise * 0.5 + rNoise * 0.5) * 0.56, 0.08, 0.64);
+      } else {
+        orderParamArr[i] = clamp(0.68 + rNoise * 0.28, 0.68, 0.96);
+      }
+    } else {
+      // Interior 1F & 2F fill organically (not strictly front-to-back) with gaps reserved for post-Adhan
+      const isPostAdhanGap = slotRoll < 0.26;
+      if (isPostAdhanGap) {
+        orderParamArr[i] = clamp(0.68 + rNoise * 0.29, 0.68, 0.97);
+      } else {
+        const mix = clusterNoise * 0.52 + rNoise * 0.48;
+        orderParamArr[i] = clamp(0.01 + mix * 0.63, 0.01, 0.64);
+      }
+    }
+
+    const isPostAdhanRitualZone = !s.isImam && (s.zone === 0 || s.zone === 2);
+    // Cohort (0..5): drives pre-prayer posture/Sunnah stagger & post-prayer Sunnah group (cohorts 3..5)
+    const cohort = s.isImam
+      ? 0
+      : isPostAdhanRitualZone
+        ? Math.floor(rNoise * 3) % 3
+        : Math.floor(hash2(s.salt, 313) * 6);
+    cohortArr[i] = cohort;
+
+    // Disjoint post-Tasleem departure ordering across the full 20-minute dispersal window:
+    //   [0.01..0.14]: FIRST emptied — ALL outer-plaza gate corridors clear immediately to become exit paths!
+    //   [0.14..0.28]: Next early departers (cohorts 0..1 + Mataf/Mas'a first wave)
+    //   [0.46..0.76]: Worshippers performing Sunnah Ba'diyyah/Adhkar or joining Janazah (Imam at 0.62)
+    //   [0.76..0.99]: Final gradual dispersal across all gates & far outer plaza perimeters
+    if (s.isImam) {
+      departParamArr[i] = 0.62;
+    } else if (inGateCorridor) {
+      // Gate-to-plaza corridors are ALWAYS emptied FIRST after Tasleem to open clear exit paths
+      departParamArr[i] = clamp(0.01 + rNoise * 0.13, 0.01, 0.14);
+    } else if (isPostAdhanRitualZone) {
+      departParamArr[i] = clamp(0.14 + (1.0 - normDist) * 0.09 + rNoise * 0.05, 0.14, 0.28);
+    } else if (cohort <= 1) {
+      if (s.zone === 3 && s.dist > 145.0) {
+        departParamArr[i] = clamp(0.80 + rNoise * 0.19, 0.80, 0.99);
+      } else {
+        departParamArr[i] = clamp(0.14 + normDist * 0.09 + rNoise * 0.05, 0.14, 0.28);
+      }
+    } else if (cohort === 2) {
+      departParamArr[i] = clamp(0.46 + rNoise * 0.10, 0.46, 0.56);
+    } else if (cohort === 3) {
+      departParamArr[i] = clamp(0.56 + rNoise * 0.10, 0.56, 0.66);
+    } else if (cohort === 4) {
+      departParamArr[i] = clamp(0.66 + rNoise * 0.10, 0.66, 0.76);
+    } else {
+      departParamArr[i] = clamp(0.76 + rNoise * 0.23, 0.76, 0.99);
+    }
 
     // Reaction delay: Imam = 0.00s, front Mataf rows = 0.05s -> outer plazas = 0.25s
     reactionDelayArr[i] = s.isImam
@@ -680,12 +1059,16 @@ export function generateCongregationGrid(ctx) {
   return {
     count: N,
     zoneCounts,
+    rooftopCount,
     x: xArr,
     y: yArr,
     z: zArr,
     yaw: yawArr,
     zone: zoneArr,
+    isSecondFloor: isSecondFloorArr,
     orderParam: orderParamArr,
+    departParam: departParamArr,
+    cohort: cohortArr,
     reactionDelay: reactionDelayArr,
     heightScale: heightScaleArr,
     widthScale: widthScaleArr,

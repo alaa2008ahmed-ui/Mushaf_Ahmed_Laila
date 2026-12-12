@@ -1,6 +1,45 @@
-import { isInsideNabawiFootprint, NABAWI_DIMENSIONS } from '../models3D/masjidNabawi/masjidNabawi3DData';
+import {
+  isInsideNabawiFootprint,
+  NABAWI_DIMENSIONS,
+  NABAWI_GATES,
+} from '../models3D/masjidNabawi/masjidNabawi3DData';
 import { BAQI_BOUNDS } from '../models3D/masjidNabawi/scene/typesAndContext';
 import { resolveCulturalVisitorAttire } from '../models3D/shared/characters/unifiedCharacterAttire';
+
+// Outward plaza corridors extending from every Nabawi gate to the outer perimeter fence.
+// These stay COMPLETELY EMPTY until Adhan (orderParam >= 0.70) and empty FIRST after Tasleem (departParam <= 0.14).
+const NABAWI_OUTER_GATE_CORRIDORS = NABAWI_GATES.map((g) => {
+  const gx = g.position[0];
+  const gz = g.position[2];
+  const dx = gx - g.interiorWalkPoint[0];
+  const dz = gz - g.interiorWalkPoint[2];
+  const len = Math.hypot(dx, dz) || 1;
+  const isGrand =
+    g.id === 'bab-al-malik-fahd' ||
+    g.id === 'bab-al-salam' ||
+    g.id === 'bab-al-nisa' ||
+    g.id === 'bab-al-baqi';
+  return {
+    gx,
+    gz,
+    nx: dx / len,
+    nz: dz / len,
+    halfW: isGrand ? 7.2 : 6.0,
+  };
+});
+
+function isInNabawiOuterGateCorridor(x, z) {
+  for (let i = 0; i < NABAWI_OUTER_GATE_CORRIDORS.length; i++) {
+    const c = NABAWI_OUTER_GATE_CORRIDORS[i];
+    const rx = x - c.gx;
+    const rz = z - c.gz;
+    const proj = rx * c.nx + rz * c.nz;
+    if (proj < -3.0) continue;
+    const perp = Math.abs(rx * -c.nz + rz * c.nx);
+    if (perp <= c.halfW) return true;
+  }
+  return false;
+}
 
 const SKIN_TONES = [0xf5d6ba, 0xe8bc96, 0xd49b72, 0xb87b52, 0x8c5636, 0x623a24, 0xf2c8a2, 0xc4875e];
 const HAIR_TONES = [0x141416, 0x221b18, 0x332720, 0x453528, 0xd8dce0];
@@ -354,10 +393,13 @@ export function generateNabawiCongregationGrid(ctx) {
   const yawArr = new Float32Array(N);
   const zoneArr = new Uint8Array(N);
   const orderParamArr = new Float32Array(N);
+  const departParamArr = new Float32Array(N);
+  const cohortArr = new Uint8Array(N);
   const reactionDelayArr = new Float32Array(N);
   const heightScaleArr = new Float32Array(N);
   const widthScaleArr = new Float32Array(N);
   const isFemaleArr = new Uint8Array(N);
+  const isImamArr = new Uint8Array(N);
   const isIhramArr = new Uint8Array(N);
   const outfitKindArr = new Uint8Array(N);
   const headgearKindArr = new Uint8Array(N);
@@ -382,10 +424,80 @@ export function generateNabawiCongregationGrid(ctx) {
     const rNoise = hash2(s.salt, 11);
     const rHeight = hash2(s.salt, 23);
     const rWidth = hash2(s.salt, 37);
+    const clusterNoise = hash2(Math.floor(s.x / 8.0) + 701, Math.floor(s.z / 8.0) + 701);
+    const finalMinuteRoll = hash2(s.salt, 277);
 
-    // Order [0..1] front-to-back from Rawdah/Interior out to the Northern/Outer Umbrella Plazas
+    // NON-SEQUENTIAL ORGANIC FILLING WITH STRICTLY EMPTY GATE-TO-PLAZA CORRIDORS UNTIL ADHAN:
+    //   0.00         : Imam
+    //   [0.01..0.64] : Organic pockets BEFORE Adhan across Interior/Rawdah, Courtyards (including edges),
+    //                  AND visible seated clusters in the Outer Plazas away from gate corridors.
+    //   [0.68..0.98] : AFTER Adhan — ALL outer-plaza gate corridors ([0.70..0.97]) + remaining gaps across all zones.
     const normDist = clamp(s.dist / maxDist, 0, 1);
-    orderParamArr[i] = s.isImam ? 0.0 : clamp(normDist * 0.9 + rNoise * 0.1, 0.005, 1.0);
+    const inGateCorridor = s.zone === 2 && isInNabawiOuterGateCorridor(s.x, s.z);
+    const pocketRoll = hash2(Math.floor(s.x / 12.0) + 881, Math.floor(s.z / 12.0) + 881);
+
+    if (s.isImam) {
+      orderParamArr[i] = 0.0;
+    } else if (inGateCorridor) {
+      // Strictly EMPTY from the gate threshold to the outer perimeter fence until Adhan!
+      orderParamArr[i] = clamp(0.70 + rNoise * 0.27, 0.70, 0.97);
+    } else if (s.zone === 2) {
+      // Visible seated pockets in the outer plazas away from gates BEFORE Adhan, remaining gaps AFTER Adhan
+      const isPreAdhanPlazaPocket = pocketRoll < 0.56 || finalMinuteRoll < 0.22;
+      if (isPreAdhanPlazaPocket) {
+        const scatterMix = clusterNoise * 0.55 + rNoise * 0.45;
+        orderParamArr[i] = clamp(0.06 + scatterMix * 0.58, 0.06, 0.64);
+      } else {
+        orderParamArr[i] = clamp(0.68 + rNoise * 0.30, 0.68, 0.98);
+      }
+    } else {
+      // Interior halls, Rawdah, and courtyard edges fill organically with ~26% gaps reserved for post-Adhan
+      const isPostAdhanGap = finalMinuteRoll < 0.26;
+      if (isPostAdhanGap) {
+        orderParamArr[i] = clamp(0.68 + rNoise * 0.29, 0.68, 0.97);
+      } else {
+        const scatterMix = clusterNoise * 0.54 + rNoise * 0.46;
+        orderParamArr[i] = clamp(0.01 + scatterMix * 0.63, 0.01, 0.64);
+      }
+    }
+
+    const inCoreFront = !s.isImam && s.zone === 0 && s.z >= 52.0 && Math.abs(s.x - 19.6) <= 8.0;
+    const cohort = s.isImam
+      ? 0
+      : inCoreFront
+        ? Math.floor(rNoise * 3) % 3
+        : Math.floor(hash2(s.salt, 313) * 6);
+    cohortArr[i] = cohort;
+
+    if (s.isImam) {
+      isImamArr[i] = 1;
+      departParamArr[i] = 0.62; // Stays to lead Janazah (+5m), departs afterward
+    } else if (inGateCorridor) {
+      // Gate-to-plaza corridors are ALWAYS emptied FIRST after Tasleem to open clear exit paths
+      departParamArr[i] = clamp(0.01 + rNoise * 0.13, 0.01, 0.14);
+    } else if (inCoreFront) {
+      // Front Rawdah core stays for Janazah & Sunnah/Adhkar
+      departParamArr[i] = clamp(0.46 + rNoise * 0.24, 0.46, 0.70);
+    } else if (cohort <= 2) {
+      if (s.zone === 2 && s.dist > 215.0) {
+        departParamArr[i] = clamp(0.76 + rNoise * 0.23, 0.76, 0.99);
+      } else if (cohort === 1) {
+        // Early departers leave during the first 5 minutes after Tasleem (right after corridors open)
+        departParamArr[i] = clamp(0.14 + normDist * 0.08 + rNoise * 0.06, 0.14, 0.28);
+      } else {
+        departParamArr[i] = clamp(0.46 + rNoise * 0.26, 0.46, 0.72);
+      }
+    } else if (cohort === 3) {
+      departParamArr[i] = clamp(0.48 + rNoise * 0.14, 0.48, 0.62);
+    } else if (cohort === 4) {
+      departParamArr[i] = clamp(0.58 + rNoise * 0.18, 0.58, 0.76);
+    } else {
+      // Split cohort 5 between early departers (after corridors open) and final dispersal
+      departParamArr[i] =
+        rNoise < 0.42
+          ? clamp(0.14 + (rNoise / 0.42) * 0.14, 0.14, 0.28)
+          : clamp(0.76 + ((rNoise - 0.42) / 0.58) * 0.23, 0.76, 0.99);
+    }
 
     // Front-to-back natural acoustic/reaction ripple (0.05s front Rawdah -> 0.25s outer plazas)
     reactionDelayArr[i] = s.isImam
@@ -539,10 +651,13 @@ export function generateNabawiCongregationGrid(ctx) {
     yaw: yawArr,
     zone: zoneArr,
     orderParam: orderParamArr,
+    departParam: departParamArr,
+    cohort: cohortArr,
     reactionDelay: reactionDelayArr,
     heightScale: heightScaleArr,
     widthScale: widthScaleArr,
     isFemale: isFemaleArr,
+    isImam: isImamArr,
     isIhram: isIhramArr,
     outfitKind: outfitKindArr,
     headgearKind: headgearKindArr,

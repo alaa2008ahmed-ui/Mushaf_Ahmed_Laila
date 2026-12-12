@@ -52,6 +52,7 @@ interface CommunitySpotlightGuideProps {
   onClose: () => void;
   isEn?: boolean;
   onStepChange?: (index: number) => void;
+  zIndexClass?: string;
 }
 
 export const getGuideSeen = (_key: string): boolean => {
@@ -87,6 +88,8 @@ export const resetCommunityGuides = (): void => {
       'prayer_times_page_spotlight_v2',
       'monthly_prayer_times_spotlight',
       'prayer_settings_modal_spotlight',
+      'prayer_notification_settings_spotlight',
+      'app_notification_settings_spotlight',
       'daily_wird_progress_tour',
       'daily_wird_settings_tour',
       'listen_quran_page_spotlight',
@@ -174,13 +177,45 @@ const renderStepIcon = (iconName: string | undefined, color: string, iconSize: n
   }
 };
 
+const getGuideSafeInsets = (screenWidth: number, screenHeight: number) => {
+  const isLandscapeLayout = screenWidth > screenHeight && screenHeight <= 540;
+  let cssTop = 0;
+  let cssBottom = 0;
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    try {
+      const styles = getComputedStyle(document.documentElement);
+      const parseCssPx = (val: string) => {
+        const parsed = parseFloat(val);
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
+      cssTop = Math.max(
+        parseCssPx(styles.getPropertyValue('--native-safe-top')),
+        parseCssPx(styles.getPropertyValue('--app-safe-top'))
+      );
+      cssBottom = Math.max(
+        parseCssPx(styles.getPropertyValue('--native-safe-bottom')),
+        parseCssPx(styles.getPropertyValue('--app-safe-bottom')),
+        parseCssPx(styles.getPropertyValue('--app-bottom-clearance'))
+      );
+    } catch {}
+  }
+  const isCompactPortraitMobile = !isLandscapeLayout && screenWidth <= 768;
+  const safeTop = Math.max(12, cssTop + 8);
+  const safeBottom = Math.max(
+    isCompactPortraitMobile ? 76 : 16,
+    cssBottom + (isLandscapeLayout ? 12 : 24)
+  );
+  return { safeTop, safeBottom, isLandscapeLayout };
+};
+
 export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = ({
   guideKey,
   steps,
   isOpen,
   onClose,
   isEn = false,
-  onStepChange
+  onStepChange,
+  zIndexClass = 'z-[100001]'
 }) => {
   const showPageGuides = useShowPageGuides();
   const { language, formatNumber } = useLanguage();
@@ -224,7 +259,7 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
 
   // Helper to find scrollable parent container
   const findScrollParent = useCallback((el: HTMLElement): HTMLElement | null => {
-    const namedContainer = el.closest('#main-menu-scroll-container, #calc-scroll-container, #memorization-scroll-container, #wird-scroll-container, #chat-messages-container, #direct-chat-messages-container, #prayer-settings-scroll-container, #listen-scroll-container, main, #app-scroll-container') as HTMLElement | null;
+    const namedContainer = el.closest('#main-menu-scroll-container, #calc-scroll-container, #memorization-scroll-container, #wird-scroll-container, #chat-messages-container, #direct-chat-messages-container, #prayer-settings-scroll-container, #notification-settings-scroll-container, #listen-scroll-container, main, #app-scroll-container') as HTMLElement | null;
     if (namedContainer) return namedContainer;
 
     let p = el.parentElement;
@@ -318,6 +353,10 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
   // Smoothly scroll the container or window to bring the target element into view
   const scrollToTarget = useCallback((chosen: HTMLElement, stepIdx?: number) => {
     try {
+      const { safeTop, safeBottom } = getGuideSafeInsets(
+        typeof window !== 'undefined' ? window.innerWidth : 380,
+        typeof window !== 'undefined' ? window.innerHeight : 700
+      );
       const scrollParent = findScrollParent(chosen);
       if (scrollParent) {
         const effectiveIndex = stepIdx !== undefined ? stepIdx : currentStepIndex;
@@ -332,6 +371,12 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
         const elRect = chosen.getBoundingClientRect();
         const currentScroll = scrollParent.scrollTop;
         const relativeTop = elRect.top - containerRect.top;
+        const viewportH = typeof window !== 'undefined' ? window.innerHeight : containerRect.bottom;
+        const safeViewportBottom = viewportH - safeBottom;
+        const containerBottomOverlap = Math.max(0, containerRect.bottom - safeViewportBottom);
+        const containerTopOverlap = Math.max(0, safeTop - containerRect.top);
+        const safeBottomMarginInContainer = containerBottomOverlap + 18;
+        const safeTopMarginInContainer = Math.max(20, containerTopOverlap + 14);
 
         // Determine if target should be positioned in upper or lower half of container
         // To leave maximum space for the explanation card without overlapping
@@ -339,16 +384,19 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
         
         let desiredRelativeTop: number;
         if (isNearEnd) {
-          // Leave space above for card
-          desiredRelativeTop = Math.max(60, containerRect.height - elRect.height - 25);
+          // Leave space above for card while keeping target strictly above the phone bottom navigation bar
+          desiredRelativeTop = Math.max(
+            safeTopMarginInContainer,
+            containerRect.height - elRect.height - safeBottomMarginInContainer
+          );
         } else {
           // Leave space below for card: place target near top of container
-          if (step.id === 'reg_avatar') {
+          if (step?.id === 'reg_avatar') {
             const headerEl = scrollParent.querySelector('.app-top-bar, header') as HTMLElement | null;
             const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 56;
-            desiredRelativeTop = headerHeight + 14;
+            desiredRelativeTop = Math.max(safeTopMarginInContainer, headerHeight + 14);
           } else {
-            desiredRelativeTop = 20;
+            desiredRelativeTop = safeTopMarginInContainer;
           }
         }
 
@@ -364,14 +412,14 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
       } else {
         const viewportH = window.innerHeight;
         const elRect = chosen.getBoundingClientRect();
-        if (elRect.top < 70 || elRect.bottom > viewportH - 70) {
+        if (elRect.top < Math.max(70, safeTop + 12) || elRect.bottom > viewportH - safeBottom - 16) {
           try {
             chosen.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
           } catch (e) {}
         }
       }
     } catch (e) {}
-  }, [findScrollParent, currentStepIndex, steps.length]);
+  }, [findScrollParent, currentStepIndex, steps.length, step?.id]);
 
   useEffect(() => {
     if (!isOpen || !step) return;
@@ -495,35 +543,46 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
 
   const screenHeight = viewportSize.h;
   const screenWidth = viewportSize.w;
-  const isLandscapeLayout = screenWidth > screenHeight && screenHeight <= 540;
+  const { safeTop, safeBottom, isLandscapeLayout } = getGuideSafeInsets(screenWidth, screenHeight);
+  const usableTop = safeTop;
+  const usableBottom = Math.max(usableTop + 160, screenHeight - safeBottom);
+  const usableHeight = Math.max(160, usableBottom - usableTop);
+
   const edgeMargin = 12;
   const cardWidth = Math.max(220, screenWidth - edgeMargin * 2);
   const margin = isLandscapeLayout ? 10 : 12;
   const fallbackCardHeight = isLandscapeLayout ? 175 : 220;
   const cardHeight = cardRef.current?.offsetHeight || measuredCardHeight || fallbackCardHeight;
-  const maxCardHeight = Math.max(150, screenHeight - 24);
+  const maxCardHeight = Math.max(150, usableHeight);
 
   let beakLeft = Math.round(cardWidth / 2 - 6);
 
   if (targetRect) {
     const targetCenterX = targetRect.left + targetRect.width / 2;
-    const spaceBelow = screenHeight - targetRect.bottom;
-    const spaceAbove = targetRect.top;
+    const spaceBelow = Math.max(0, usableBottom - targetRect.bottom);
+    const spaceAbove = Math.max(0, targetRect.top - usableTop);
     const isTargetVeryLarge = targetRect.height > screenHeight * (isLandscapeLayout ? 0.65 : 0.45);
 
     const computedLeft = edgeMargin;
     beakLeft = Math.max(18, Math.min(cardWidth - 24, Math.round(targetCenterX - computedLeft - 6)));
 
-    const minCardMaxHeight = Math.min(maxCardHeight, Math.max(190, Math.min(380, screenHeight - 40)));
+    const minCardMaxHeight = Math.min(maxCardHeight, Math.max(190, Math.min(380, usableHeight)));
 
-    // Smart placement: center the card when target is very large, center is requested, or space is cramped
+    // Smart placement: center the card when target is very large, center is requested, or safe space above/below is cramped
     const neededTooltipSpace = Math.max(190, cardHeight + margin);
     const spaceThreshold = 175;
-    const minSubHeight = 150;
+    const minSubHeight = 145;
 
     if (step.preferredPlacement === 'center' || isTargetVeryLarge) {
       pointerPlacement = 'center';
-      const centeredTop = Math.max(12, Math.round((screenHeight - Math.min(cardHeight, minCardMaxHeight)) / 2));
+      const clampedCenterHeight = Math.min(cardHeight, minCardMaxHeight);
+      const centeredTop = Math.max(
+        usableTop,
+        Math.min(
+          usableBottom - clampedCenterHeight,
+          Math.round(usableTop + (usableHeight - clampedCenterHeight) / 2)
+        )
+      );
       cardPositionStyle = {
         top: centeredTop,
         left: computedLeft,
@@ -531,45 +590,59 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
         maxHeight: minCardMaxHeight
       };
     } else if (step.preferredPlacement === 'top' && spaceAbove >= spaceThreshold) {
-      // Requested top and has ample room above — anchor by bottom so card never overlaps target
+      // Requested top and has ample room above — anchor by bottom so card never overlaps target or bottom nav bar
       pointerPlacement = 'bottom';
+      const anchorBottom = Math.max(safeBottom, screenHeight - targetRect.top + margin);
+      const availableAbove = Math.max(minSubHeight, (screenHeight - anchorBottom) - usableTop);
       cardPositionStyle = {
-        bottom: Math.max(12, screenHeight - targetRect.top + margin),
+        bottom: anchorBottom,
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(minSubHeight, targetRect.top - margin - 16)
+        maxHeight: availableAbove
       };
-    } else if (spaceBelow >= neededTooltipSpace || (spaceBelow >= spaceThreshold && spaceBelow >= spaceAbove) || targetRect.top <= 160) {
-      // Target is near top of screen or has ample room below: place cleanly below target
+    } else if (spaceBelow >= neededTooltipSpace || (spaceBelow >= spaceThreshold && spaceBelow >= spaceAbove)) {
+      // Ample safe space below target (strictly above phone bottom bar)
       pointerPlacement = 'top';
+      const cardTop = Math.max(usableTop, targetRect.bottom + margin);
+      const availableBelow = Math.max(minSubHeight, usableBottom - cardTop);
       cardPositionStyle = {
-        top: Math.max(12, targetRect.bottom + margin),
+        top: cardTop,
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(minSubHeight, screenHeight - targetRect.bottom - margin - 12)
+        maxHeight: availableBelow
       };
     } else if (spaceAbove >= spaceThreshold) {
-      // Ample space above: anchor bottom edge cleanly above targetRect.top
+      // Ample space above: anchor bottom edge cleanly above targetRect.top and strictly above bottom bar
       pointerPlacement = 'bottom';
+      const anchorBottom = Math.max(safeBottom, screenHeight - targetRect.top + margin);
+      const availableAbove = Math.max(minSubHeight, (screenHeight - anchorBottom) - usableTop);
       cardPositionStyle = {
-        bottom: Math.max(12, screenHeight - targetRect.top + margin),
+        bottom: anchorBottom,
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(minSubHeight, targetRect.top - margin - 16)
+        maxHeight: availableAbove
       };
-    } else if (spaceBelow >= 140) {
-      // Tight space fallback preferring below without shifting up over target
+    } else if (spaceBelow >= 160 && usableBottom - (targetRect.bottom + margin) >= 150) {
+      // Moderate space below without colliding with bottom bar
       pointerPlacement = 'top';
+      const cardTop = Math.max(usableTop, targetRect.bottom + margin);
       cardPositionStyle = {
-        top: Math.max(12, targetRect.bottom + margin),
+        top: cardTop,
         left: computedLeft,
         width: cardWidth,
-        maxHeight: Math.max(136, screenHeight - targetRect.bottom - margin - 12)
+        maxHeight: Math.max(145, usableBottom - cardTop)
       };
     } else {
-      // Safe fallback: center on screen
+      // Safe fallback: center inside safe vertical bounds
       pointerPlacement = 'center';
-      const centeredTop = Math.max(12, Math.round((screenHeight - Math.min(cardHeight, minCardMaxHeight)) / 2));
+      const clampedCenterHeight = Math.min(cardHeight, minCardMaxHeight);
+      const centeredTop = Math.max(
+        usableTop,
+        Math.min(
+          usableBottom - clampedCenterHeight,
+          Math.round(usableTop + (usableHeight - clampedCenterHeight) / 2)
+        )
+      );
       cardPositionStyle = {
         top: centeredTop,
         left: computedLeft,
@@ -578,9 +651,16 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
       };
     }
   } else {
-    // Center of screen when no specific target is supplied
+    // Center inside safe vertical bounds when no specific target is supplied
     pointerPlacement = 'center';
-    const centeredTop = Math.max(12, Math.round((screenHeight - Math.min(cardHeight, maxCardHeight)) / 2));
+    const clampedCenterHeight = Math.min(cardHeight, maxCardHeight);
+    const centeredTop = Math.max(
+      usableTop,
+      Math.min(
+        usableBottom - clampedCenterHeight,
+        Math.round(usableTop + (usableHeight - clampedCenterHeight) / 2)
+      )
+    );
     cardPositionStyle = {
       top: centeredTop,
       left: edgeMargin,
@@ -651,7 +731,7 @@ export const CommunitySpotlightGuide: React.FC<CommunitySpotlightGuideProps> = (
   const guideContent = (
     <div 
       id="community-spotlight-guide-root"
-      className="community-spotlight-guide fixed inset-0 z-[100001] pointer-events-none select-none font-sans"
+      className={`community-spotlight-guide fixed inset-0 ${zIndexClass} pointer-events-none select-none font-sans`}
       dir={effectiveIsEn ? 'ltr' : 'rtl'}
       onClick={(e) => e.stopPropagation()}
     >

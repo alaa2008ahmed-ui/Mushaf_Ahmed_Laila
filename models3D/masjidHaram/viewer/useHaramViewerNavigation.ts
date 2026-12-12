@@ -82,7 +82,6 @@ export const useHaramViewerNavigation = ({
   const [roofCutaway, setRoofCutaway] = useState<number>(0);
   const [showLabels, setShowLabels] = useState<boolean>(true);
   const [showSurroundingLandmarks, setShowSurroundingLandmarks] = useState<boolean>(!startsInTour);
-  const [congregationalPrayer, setCongregationalPrayer] = useState<boolean>(false);
   const [gateFilter, setGateFilter] = useState<'all' | HaramGateDirection>('all');
   const [selectedGate, setSelectedGate] = useState<HaramGateInfo | null>(null);
   const [selectedLandmark, setSelectedLandmark] = useState<HaramLandmarkInfo | null>(() => {
@@ -139,7 +138,6 @@ export const useHaramViewerNavigation = ({
   const dockExpandedRef = useRef<boolean>(dockExpanded);
   const showLabelsRef = useRef<boolean>(showLabels);
   const showSurroundingLandmarksRef = useRef<boolean>(showSurroundingLandmarks);
-  const congregationalPrayerRef = useRef<boolean>(congregationalPrayer);
   const roofCutawayRef = useRef<number>(roofCutaway);
   const selectedGateRef = useRef<HaramGateInfo | null>(selectedGate);
   const selectedLandmarkRef = useRef<HaramLandmarkInfo | null>(selectedLandmark);
@@ -228,6 +226,22 @@ export const useHaramViewerNavigation = ({
     pos: new THREE.Vector3(-152, 108, 174),
     target: new THREE.Vector3(0, 8, 8),
   });
+  const tourFadeRef = useRef<{
+    phase: 'none' | 'fade-out' | 'hold' | 'fade-in';
+    opacity: number;
+    holdElapsed: number;
+    targetIdx: number;
+    autoPlay: boolean | undefined;
+    pendingCommit: boolean;
+  }>({
+    phase: 'none',
+    opacity: 0,
+    holdElapsed: 0,
+    targetIdx: -1,
+    autoPlay: undefined,
+    pendingCommit: false,
+  });
+  const commitTourStopSwapRef = useRef<(idx: number, autoPlay?: boolean) => void>(() => {});
   const tourFollowTrackRef = useRef<{
     active: boolean;
     key: string;
@@ -272,7 +286,6 @@ export const useHaramViewerNavigation = ({
       dockExpandedRef,
       showLabelsRef,
       showSurroundingLandmarksRef,
-      congregationalPrayerRef,
       roofCutawayRef,
       selectedGateRef,
       selectedLandmarkRef,
@@ -312,6 +325,8 @@ export const useHaramViewerNavigation = ({
       triggerSafeCloseRef,
       insideKaabaRef,
       kaabaFadeRef,
+      tourFadeRef,
+      commitTourStopSwapRef,
       interiorCamStateRef,
       camAnimRef,
       tourFollowTrackRef,
@@ -467,14 +482,6 @@ export const useHaramViewerNavigation = ({
       setSelectedLandmark(null);
     }
   }, [showSurroundingLandmarks, tourOnly, dockTab, insideKaaba]);
-
-  useEffect(() => {
-    congregationalPrayerRef.current = congregationalPrayer;
-    sceneHandlesRef.current?.setPrayerSyncMode(
-      congregationalPrayer ? 'congregational' : 'individual'
-    );
-    bumpActivityRef.current?.();
-  }, [congregationalPrayer]);
 
   useEffect(() => {
     dockTabRef.current = dockTab;
@@ -721,9 +728,29 @@ export const useHaramViewerNavigation = ({
     [flyToView, stopGateRouteTour]
   );
 
+  const isLiveCongregationActive = Boolean(
+    !tourOnly &&
+      makkahLivePrayerSnap?.active &&
+      (makkahLivePrayerSnap?.autoLiveEnabled || makkahLivePrayerSnap?.isPreview)
+  );
+
+  useEffect(() => {
+    if (isLiveCongregationActive && gateRouteOriginRef.current) {
+      stopGateRouteTour(true);
+    }
+  }, [isLiveCongregationActive, stopGateRouteTour]);
+
   const handleStartGateRouteFromLandmark = useCallback(
     (gate: HaramGateInfo, origin: TourExteriorLandmarkOrigin) => {
       const handles = sceneHandlesRef.current;
+      const liveSnap = handles?.makkahLivePrayer?.getSnapshot();
+      if (
+        !tourOnly &&
+        liveSnap?.active &&
+        (liveSnap.autoLiveEnabled || liveSnap.isPreview)
+      ) {
+        return;
+      }
       const waypoints = buildExteriorLandmarkToGateWaypoints(origin.landmarkId, gate);
       gateRouteOriginRef.current = origin;
       gateRoutePlayingRef.current = true;
@@ -755,7 +782,7 @@ export const useHaramViewerNavigation = ({
         gateRouteDurationRef.current = Math.max(8, Math.min(22, len / 12));
       }
     },
-    []
+    [tourOnly]
   );
 
   const handleEnterFromSelectedGate = useCallback(() => {
@@ -809,30 +836,33 @@ export const useHaramViewerNavigation = ({
     bumpActivityRef.current?.();
   }, []);
 
-  const handleTourStop = useCallback((idx: number, autoPlay = true) => {
+  const commitTourStopSwap = useCallback((idx: number, autoPlay?: boolean) => {
     const clamped = Math.max(0, Math.min(UMRAH_3D_TOUR_STOPS.length - 1, idx));
     setActiveTourIdx(clamped);
     activeTourIdxRef.current = clamped;
     tourProgressRef.current = 0;
     setTourProgress(0);
+    if (progressBarFillRef.current) {
+      const pct = (clamped / UMRAH_3D_TOUR_STOPS.length) * 100;
+      progressBarFillRef.current.style.width = `${Math.min(100, Math.max(1, pct))}%`;
+    }
     setTahallulStage(0);
     setLiveLapBadge(null);
     showTahallulCardRef.current = false;
     setShowTahallulCard(false);
     tourBannerActiveRef.current = false;
     tourBannerKeyRef.current = '';
-    if (fadeOverlayRef.current) {
-      fadeOverlayRef.current.style.opacity = '0';
-      fadeOverlayRef.current.style.display = 'none';
-    }
     camAnimRef.current.active = false;
     tourCamDetachedRef.current = false;
     tourFollowCamRef.current = true;
-    if (autoPlay) {
+    if (autoPlay === true) {
       setTourPlaying(true);
       tourPlayingRef.current = true;
       setTourDockVisible(false);
       tourDockVisibleRef.current = false;
+    } else if (autoPlay === false) {
+      setTourPlaying(false);
+      tourPlayingRef.current = false;
     }
     if (modeRef.current !== 'orbit') {
       setMode('orbit');
@@ -858,15 +888,51 @@ export const useHaramViewerNavigation = ({
     }
   }, [tourOnly]);
 
+  useEffect(() => {
+    commitTourStopSwapRef.current = commitTourStopSwap;
+  }, [commitTourStopSwap]);
+
+  const handleTourStop = useCallback((idx: number, autoPlay = true) => {
+    const clamped = Math.max(0, Math.min(UMRAH_3D_TOUR_STOPS.length - 1, idx));
+    bumpActivityRef.current?.();
+    const curOpacity =
+      tourFadeRef.current.phase === 'none' ? 0 : tourFadeRef.current.opacity;
+    tourFadeRef.current = {
+      phase: 'fade-out',
+      opacity: curOpacity,
+      holdElapsed: 0,
+      targetIdx: clamped,
+      autoPlay,
+      pendingCommit: true,
+    };
+  }, []);
+
   const handleSkipTourStage = useCallback(() => {
-    if (activeTourIdxRef.current >= UMRAH_3D_TOUR_STOPS.length - 1) return;
+    const tf = tourFadeRef.current;
+    const baseIdx =
+      tf.phase === 'fade-out' && tf.pendingCommit && tf.targetIdx >= 0
+        ? tf.targetIdx
+        : activeTourIdxRef.current;
+    if (baseIdx >= UMRAH_3D_TOUR_STOPS.length - 1) return;
     setTourDockVisible(false);
     tourDockVisibleRef.current = false;
-    handleTourStop(activeTourIdxRef.current + 1, true);
+    handleTourStop(baseIdx + 1, true);
   }, [handleTourStop]);
 
   const handleSelectTourExteriorLandmark = useCallback(
     (origin: TourExteriorLandmarkOrigin) => {
+      tourFadeRef.current = {
+        phase: 'none',
+        opacity: 0,
+        holdElapsed: 0,
+        targetIdx: -1,
+        autoPlay: undefined,
+        pendingCommit: false,
+      };
+      if (fadeOverlayRef.current) {
+        fadeOverlayRef.current.style.opacity = '0';
+        fadeOverlayRef.current.style.display = 'none';
+      }
       setSelectedTourOrigin(origin);
       selectedTourOriginRef.current = origin;
       setTourPhase('active');
@@ -876,9 +942,9 @@ export const useHaramViewerNavigation = ({
       setRoofCutaway(0);
       setShowLabels(true);
       showLabelsRef.current = true;
-      handleTourStop(0, true);
+      commitTourStopSwap(0, true);
     },
-    [handleTourStop]
+    [commitTourStopSwap]
   );
 
   const updateJoystickFromEvent = useCallback((clientX: number, clientY: number) => {
@@ -914,6 +980,20 @@ export const useHaramViewerNavigation = ({
     bumpActivityRef.current?.();
   }, []);
 
+  const handleToggleMakkahAudioMute = useCallback(() => {
+    const h = sceneHandlesRef.current?.makkahLivePrayer;
+    if (!h) return;
+    h.toggleAudioMute();
+    bumpActivityRef.current?.();
+  }, []);
+
+  const handleUnlockMakkahAudio = useCallback(() => {
+    const h = sceneHandlesRef.current?.makkahLivePrayer;
+    if (!h) return;
+    h.unlockAudio();
+    bumpActivityRef.current?.();
+  }, []);
+
   const filteredGates = useMemo(() => {
     return HARAM_GATES.filter((g) => {
       if (gateFilter !== 'all' && g.direction !== gateFilter) return false;
@@ -937,7 +1017,6 @@ export const useHaramViewerNavigation = ({
       roofCutaway,
       showLabels,
       showSurroundingLandmarks,
-      congregationalPrayer,
       gateFilter,
       filteredGates,
       selectedGate,
@@ -977,7 +1056,6 @@ export const useHaramViewerNavigation = ({
       setRoofCutaway,
       setShowLabels,
       setShowSurroundingLandmarks,
-      setCongregationalPrayer,
       setGateFilter,
       setSelectedGate,
       setSelectedLandmark,
@@ -1009,6 +1087,8 @@ export const useHaramViewerNavigation = ({
       updateJoystickFromEvent,
       resetJoystick,
       handleToggleMakkahLiveAuto,
+      handleToggleMakkahAudioMute,
+      handleUnlockMakkahAudio,
     },
   };
 };

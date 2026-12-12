@@ -115,7 +115,7 @@ const FEMALE_DARK_HIJAB_TONES = [0x16171e, 0x1a1c24, 0x1d1e26, 0x14151a];
 const FEMALE_COLORED_HIJAB_TONES = [
   0x1d232b, 0xebe6dc, 0xcfc4b4, 0x8c8175, 0x556270, 0x4f5d52, 0x6b565c, 0x3b4958,
 ];
-const FEMALE_IHRAM_TONES = [0xf6f5f0, 0xefeadd, 0xe8e3d8];
+const FEMALE_IHRAM_TONES = [0xfbfbfa, 0xfaf9f5, 0xf6f5f0];
 
 const TAQIYAH_TONES = [0xf8fafc, 0xf0eadc, 0xdde3ea, 0xe6dfd0, 0x2e3440];
 const SNEAKER_TONES = [0xe5e7eb, 0x334155, 0x1e293b, 0x64748b];
@@ -136,19 +136,19 @@ function pickCulturalSingle(
   const isIndoor = input.isIndoorOrRitualNoShoes;
 
   const ihramThreshold =
-    input.zone === 'mataf_masa_ritual'
+    input.zone === 'mataf_masa_ritual' || input.zone === 'hajj_ihram_ritual'
       ? 1.0
-      : input.zone === 'hajj_ihram_ritual'
-        ? input.ihramRate ?? 0.96
-        : input.zone === 'nabawi_dominant'
-          ? input.ihramRate ?? 0.035
-          : input.zone === 'hajj_post_tahallul'
-            ? input.ihramRate ?? 0.14
-            : input.ihramRate ?? 0.3;
+      : input.zone === 'nabawi_dominant'
+        ? input.ihramRate ?? 0.035
+        : input.zone === 'hajj_post_tahallul'
+          ? input.ihramRate ?? 0.14
+          : input.ihramRate ?? 0.3;
 
   const ihramRoll = (h0 % 1000) / 1000;
   const forceRitualIhram =
-    input.zone === 'mataf_masa_ritual' || ihramRoll < ihramThreshold;
+    input.zone === 'mataf_masa_ritual' ||
+    input.zone === 'hajj_ihram_ritual' ||
+    ihramRoll < ihramThreshold;
 
   // Facial hair for adult males (realistic beard diversity)
   let facialHair: MaleFacialHairStyle = 'none';
@@ -168,8 +168,13 @@ function pickCulturalSingle(
     let garmentHex: number;
     let headgearHex: number;
 
-    if (forceRitualIhram && input.zone !== 'nabawi_dominant') {
-      // Women in Ihram / Tawaf / Sa'i / Mashair wear modest loose white/cream or black Abaya/Jilbab + Hijab
+    if (input.zone === 'hajj_ihram_ritual') {
+      femaleStyle = 'female_ihram';
+      culturalGroup = 'female_ihram';
+      garmentHex = pick(FEMALE_IHRAM_TONES, h2);
+      headgearHex = 0xfaf9f5;
+    } else if (forceRitualIhram && input.zone !== 'nabawi_dominant') {
+      // Women in Tawaf / Sa'i wear modest loose white/cream or black Abaya/Jilbab + Hijab
       if (styleRoll < 32) {
         femaleStyle = !isChild && h2 % 100 < 24 ? 'female_ihram_niqab' : 'female_ihram';
         culturalGroup = 'female_ihram';

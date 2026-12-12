@@ -5,20 +5,20 @@ export type ExtraShareDesignId =
   | 'kiswa_calligraphy'
   | 'andalusian_zellige'
   | 'ottoman_iznik'
-  | 'ramadan_crescent_dome'
   | 'damascene_abjad'
+  | 'emerald_velvet_night'
+  | 'ruby_garnet_night'
   | 'mamluk_marble'
   | 'aqsa_golden_sand'
-  | 'madinah_courtyard'
-  | 'isfahan_turquoise_silk'
-  | 'desert_sunrise_oasis';
+  | 'isfahan_turquoise_silk';
 
 export const DARK_EXTRA_SHARE_DESIGN_IDS: ExtraShareDesignId[] = [
   'kiswa_calligraphy',
   'andalusian_zellige',
   'ottoman_iznik',
-  'ramadan_crescent_dome',
   'damascene_abjad',
+  'emerald_velvet_night',
+  'ruby_garnet_night',
 ];
 
 export interface ExtraShareDesignMeta extends Omit<ShareDesignMeta, 'id'> {
@@ -27,7 +27,7 @@ export interface ExtraShareDesignMeta extends Omit<ShareDesignMeta, 'id'> {
 }
 
 export const EXTRA_SHARE_CARD_DESIGNS: ExtraShareDesignMeta[] = [
-  // --- 5 LIGHT PROMINENT DESIGNS ---
+  // --- 3 DISTINCT LIGHT DESIGNS (TOTAL 10 WITH 7 BASE LIGHT) ---
   {
     id: 'isfahan_turquoise_silk',
     nameAr: 'القاشاني الفيروزي والعاجي',
@@ -35,15 +35,6 @@ export const EXTRA_SHARE_CARD_DESIGNS: ExtraShareDesignMeta[] = [
     descAr: 'خزف عاجي فاخر مزخرف بعقود فيروزية وزعفرانية بارزة من الجانبين',
     descEn: 'Porcelain ivory illuminated by bold polychrome turquoise & saffron spandrels',
     previewColors: ['#F8FAFC', '#0284C7', '#D97706'],
-    isDark: false,
-  },
-  {
-    id: 'madinah_courtyard',
-    nameAr: 'أروقة المدينة وظلال الحرم',
-    nameEn: 'Madinah Arches & Shade',
-    descAr: 'رخام الحرم العاجي المظلل بأقواس خضراء زمردية وأعمدة برونزية',
-    descEn: 'Luminous Madinah courtyard travertine framed by emerald shade arches',
-    previewColors: ['#F2FAF5', '#047857', '#B45309'],
     isDark: false,
   },
   {
@@ -64,26 +55,8 @@ export const EXTRA_SHARE_CARD_DESIGNS: ExtraShareDesignMeta[] = [
     previewColors: ['#F6EFE2', '#B45309', '#7C2D12'],
     isDark: false,
   },
-  {
-    id: 'desert_sunrise_oasis',
-    nameAr: 'واحة الفجر ونسيج السدو',
-    nameEn: 'Oasis Sunrise & Sadu',
-    descAr: 'شروق صحراوي دافئ بكثبان رملية وسعف النخيل ونقش السدو التراثي',
-    descEn: 'Warm apricot dawn dunes, date-palm fronds & woven Bedouin Sadu border',
-    previewColors: ['#FFF2E2', '#EA580C', '#9A3412'],
-    isDark: false,
-  },
 
-  // --- 5 DARK PROMINENT DESIGNS ---
-  {
-    id: 'ramadan_crescent_dome',
-    nameAr: 'سماء التهجد وقباب المآذن',
-    nameEn: 'Midnight Domes & Crescent',
-    descAr: 'سماء ليلية مرصعة بالنجوم وهلال مضيء فوق قباب ومآذن ذهبية',
-    descEn: 'Starry celestial night with glowing crescent and mosque dome silhouettes',
-    previewColors: ['#09122C', '#14B8A6', '#FCD34D'],
-    isDark: true,
-  },
+  // --- 6 DISTINCT DARK DESIGNS (TOTAL 10 WITH 3 BASE DARK + 1 QURAN NIGHT) ---
   {
     id: 'ottoman_iznik',
     nameAr: 'خزف إزنيق الملكي',
@@ -99,7 +72,25 @@ export const EXTRA_SHARE_CARD_DESIGNS: ExtraShareDesignMeta[] = [
     nameEn: 'Alhambra Zellige Mosaic',
     descAr: 'بلاط الزليج المغربي البارز مع عقد أندلسي حدوي وخشب أرز مذهب',
     descEn: 'Bold Nasrid zellige star mosaic with carved horseshoe archway',
-    previewColors: ['#071E3D', '#0F766E', '#FBBF24'],
+    previewColors: ['#062E2E', '#0F766E', '#FBBF24'],
+    isDark: true,
+  },
+  {
+    id: 'emerald_velvet_night',
+    nameAr: 'الزمرد الليلي والذهب',
+    nameEn: 'Emerald Velvet & Gold Night',
+    descAr: 'مخمل زمردي ليلي داكن بإطار ذهبي مشع ونجوم ثمانية مضيئة',
+    descEn: 'Deep midnight forest emerald velvet illuminated with 24k gold medallions',
+    previewColors: ['#032419', '#10B981', '#FDE68A'],
+    isDark: true,
+  },
+  {
+    id: 'ruby_garnet_night',
+    nameAr: 'الليلة الياقوتية والعنابي',
+    nameEn: 'Royal Ruby Garnet Night',
+    descAr: 'ياقوت عنابي ليلي فاخر مزخرف بعقد أندلسي مذهب وورود قرمزية',
+    descEn: 'Deep royal crimson garnet night framed with rose-gold filigree arches',
+    previewColors: ['#350717', '#E11D48', '#FDE68A'],
     isDark: true,
   },
   {
@@ -208,30 +199,56 @@ export function getExtraDesignTypographyTheme(
         subtitleColor: '#A5F3FC',
       };
 
-    case 'ramadan_crescent_dome':
+    case 'emerald_velvet_night':
       return {
         bismillahColor: '#FDE68A',
-        bismillahShadow: 'rgba(251, 191, 36, 0.45)',
-        badgeBgStops: ['#0C1C3E', '#14305E', '#0A1733'],
-        badgeBorder: '#FBBF24',
-        badgeInnerLine: 'rgba(45, 212, 191, 0.45)',
-        badgeStarColor: '#5EEAD4',
-        badgeTextColor: '#FEF3C7',
-        titleColor: '#FCD34D',
-        titleShadow: 'rgba(245, 158, 11, 0.35)',
+        bismillahShadow: 'rgba(16, 185, 129, 0.38)',
+        badgeBgStops: ['#053222', '#0A4B34', '#032419'],
+        badgeBorder: '#F59E0B',
+        badgeInnerLine: 'rgba(110, 231, 183, 0.5)',
+        badgeStarColor: '#FCD34D',
+        badgeTextColor: '#ECFDF5',
+        titleColor: '#6EE7B7',
+        titleShadow: 'rgba(16, 185, 129, 0.3)',
         bodyColor: '#F8FAFC',
-        highlightColor: '#5EEAD4',
-        highlightShadow: 'rgba(45, 212, 191, 0.3)',
-        bulletColor: '#FDE68A',
-        bodyShadow: 'rgba(3, 8, 24, 0.8)',
-        sourceDividerColor: 'rgba(251, 191, 36, 0.58)',
-        sourceColor: '#99F6E4',
-        footerLineColor: '#F59E0B',
+        highlightColor: '#FDE047',
+        highlightShadow: 'rgba(245, 158, 11, 0.3)',
+        bulletColor: '#A7F3D0',
+        bodyShadow: 'rgba(2, 20, 14, 0.8)',
+        sourceDividerColor: 'rgba(245, 158, 11, 0.6)',
+        sourceColor: '#FDE68A',
+        footerLineColor: '#10B981',
         footerStarFill: '#FCD34D',
-        footerStarStroke: '#14B8A6',
-        brandColor: '#99F6E4',
-        brandShadow: 'rgba(0, 0, 0, 0.85)',
-        subtitleColor: '#CBD5E1',
+        footerStarStroke: '#065F46',
+        brandColor: '#A7F3D0',
+        brandShadow: 'rgba(0, 0, 0, 0.8)',
+        subtitleColor: '#D1FAE5',
+      };
+
+    case 'ruby_garnet_night':
+      return {
+        bismillahColor: '#FDE68A',
+        bismillahShadow: 'rgba(225, 29, 72, 0.42)',
+        badgeBgStops: ['#3F091C', '#5C0D29', '#2B0512'],
+        badgeBorder: '#FBBF24',
+        badgeInnerLine: 'rgba(253, 164, 175, 0.5)',
+        badgeStarColor: '#FCD34D',
+        badgeTextColor: '#FFF1F2',
+        titleColor: '#FDA4AF',
+        titleShadow: 'rgba(225, 29, 72, 0.35)',
+        bodyColor: '#FFFDFD',
+        highlightColor: '#FDE68A',
+        highlightShadow: 'rgba(251, 191, 36, 0.32)',
+        bulletColor: '#FECDD3',
+        bodyShadow: 'rgba(24, 3, 10, 0.82)',
+        sourceDividerColor: 'rgba(251, 191, 36, 0.6)',
+        sourceColor: '#FDE68A',
+        footerLineColor: '#E11D48',
+        footerStarFill: '#FCD34D',
+        footerStarStroke: '#881337',
+        brandColor: '#FECDD3',
+        brandShadow: 'rgba(0, 0, 0, 0.82)',
+        subtitleColor: '#FDE68A',
       };
 
     case 'damascene_abjad':
@@ -312,33 +329,8 @@ export function getExtraDesignTypographyTheme(
         subtitleColor: '#3F6212',
       };
 
-    case 'madinah_courtyard':
-      return {
-        bismillahColor: '#065F46',
-        bismillahShadow: 'rgba(180, 83, 9, 0.22)',
-        badgeBgStops: ['#ECFDF5', '#FFFFFF', '#DDF7EB'],
-        badgeBorder: '#047857',
-        badgeInnerLine: 'rgba(180, 83, 9, 0.4)',
-        badgeStarColor: '#D97706',
-        badgeTextColor: '#064E3B',
-        titleColor: '#047857',
-        titleShadow: 'rgba(4, 120, 87, 0.18)',
-        bodyColor: '#06281E',
-        highlightColor: '#047857',
-        highlightShadow: 'rgba(4, 120, 87, 0.16)',
-        bulletColor: '#065F46',
-        bodyShadow: 'rgba(255, 255, 255, 0.45)',
-        sourceDividerColor: 'rgba(4, 120, 87, 0.48)',
-        sourceColor: '#92400E',
-        footerLineColor: '#047857',
-        footerStarFill: '#D97706',
-        footerStarStroke: '#064E3B',
-        brandColor: '#92400E',
-        brandShadow: 'rgba(180, 83, 9, 0.18)',
-        subtitleColor: '#047857',
-      };
-
     case 'isfahan_turquoise_silk':
+    default:
       return {
         bismillahColor: '#0C4A6E',
         bismillahShadow: 'rgba(2, 132, 199, 0.24)',
@@ -362,33 +354,6 @@ export function getExtraDesignTypographyTheme(
         brandColor: '#0C4A6E',
         brandShadow: 'rgba(56, 189, 248, 0.22)',
         subtitleColor: '#B45309',
-      };
-
-    case 'desert_sunrise_oasis':
-    default:
-      return {
-        bismillahColor: '#9A3412',
-        bismillahShadow: 'rgba(234, 88, 12, 0.25)',
-        badgeBgStops: ['#FFF7ED', '#FFFFFF', '#FFEDD5'],
-        badgeBorder: '#C2410C',
-        badgeInnerLine: 'rgba(124, 45, 18, 0.36)',
-        badgeStarColor: '#EA580C',
-        badgeTextColor: '#7C2D12',
-        titleColor: '#9A3412',
-        titleShadow: 'rgba(234, 88, 12, 0.2)',
-        bodyColor: '#3B1206',
-        highlightColor: '#C2410C',
-        highlightShadow: 'rgba(194, 65, 12, 0.16)',
-        bulletColor: '#6C220C',
-        bodyShadow: 'rgba(255, 255, 255, 0.45)',
-        sourceDividerColor: 'rgba(194, 65, 12, 0.52)',
-        sourceColor: '#7C2D12',
-        footerLineColor: '#C2410C',
-        footerStarFill: '#F59E0B',
-        footerStarStroke: '#7C2D12',
-        brandColor: '#7C2D12',
-        brandShadow: 'rgba(255, 247, 237, 0.65)',
-        subtitleColor: '#9A3412',
       };
   }
 }
@@ -864,104 +829,98 @@ export function drawOttomanIznikLowerMotif(
 }
 
 // ============================================================================
-// 14. RAMADAN CRESCENT & DOMES (سماء التهجد وقباب المآذن) - DARK PROMINENT
+// 14. EMERALD VELVET NIGHT (الزمرد الليلي والذهب) - DARK PROMINENT
 // ============================================================================
 
-export function drawRamadanDomeBackdropAndFrame(
+export function drawEmeraldVelvetBackdropAndFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   outerMargin: number,
   innerMargin: number
 ) {
-  const sky = ctx.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, '#050B20');
-  sky.addColorStop(0.45, '#0B1E44');
-  sky.addColorStop(0.8, '#0D384F');
-  sky.addColorStop(1, '#092435');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-
-  const aurora = ctx.createRadialGradient(width / 2, height * 0.25, 30, width / 2, height * 0.25, width * 0.72);
-  aurora.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
-  aurora.addColorStop(0.5, 'rgba(20, 184, 166, 0.12)');
-  aurora.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = aurora;
+  const velvet = ctx.createRadialGradient(
+    width / 2,
+    height * 0.42,
+    50,
+    width / 2,
+    height * 0.42,
+    height * 0.72
+  );
+  velvet.addColorStop(0, '#07422D');
+  velvet.addColorStop(0.5, '#03291B');
+  velvet.addColorStop(1, '#02170F');
+  ctx.fillStyle = velvet;
   ctx.fillRect(0, 0, width, height);
 
   ctx.save();
-  for (let i = 0; i < 48; i++) {
-    const sx = ((i * 197 + 41) % (width - 100)) + 50;
-    const sy = ((i * 313 + 73) % (height - 260)) + 60;
-    const sr = i % 5 === 0 ? 7 : i % 3 === 0 ? 4 : 2.2;
-    if (i % 4 === 0) {
-      drawIslamicStar(ctx, sx, sy, sr * 1.4, sr * 0.45, 4, i % 8 === 0 ? '#FDE68A' : '#99F6E4');
-    } else {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(253, 230, 138, 0.65)' : 'rgba(153, 246, 228, 0.55)';
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
+  const step = 128;
+  for (let y = 64; y < height; y += step) {
+    for (let x = 64; x < width; x += step) {
+      drawIslamicStar(
+        ctx,
+        x,
+        y,
+        42,
+        21,
+        8,
+        'rgba(16, 185, 129, 0.08)',
+        'rgba(253, 230, 138, 0.11)',
+        1.2
+      );
     }
   }
   ctx.restore();
 
-  ctx.save();
-  const horizonY = height - outerMargin - 20;
-  ctx.fillStyle = 'rgba(4, 14, 34, 0.82)';
-  ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
-  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 4;
+  drawRoundRectPath(
+    ctx,
+    outerMargin,
+    outerMargin,
+    width - outerMargin * 2,
+    height - outerMargin * 2,
+    34
+  );
+  ctx.stroke();
 
-  // Low central mosque dome silhouette kept cleanly below the footer safe zone (<= 84px above horizon)
-  ctx.beginPath();
-  ctx.moveTo(width * 0.30, horizonY);
-  ctx.bezierCurveTo(width * 0.34, horizonY - 52, width * 0.44, horizonY - 74, width * 0.5, horizonY - 84);
-  ctx.bezierCurveTo(width * 0.56, horizonY - 74, width * 0.66, horizonY - 52, width * 0.70, horizonY);
-  ctx.closePath();
+  ctx.strokeStyle = '#34D399';
+  ctx.lineWidth = 1.8;
+  drawRoundRectPath(
+    ctx,
+    outerMargin + 10,
+    outerMargin + 10,
+    width - (outerMargin + 10) * 2,
+    height - (outerMargin + 10) * 2,
+    27
+  );
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(2, 26, 17, 0.68)';
+  ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
+  ctx.lineWidth = 2.2;
+  drawRoundRectPath(
+    ctx,
+    innerMargin,
+    innerMargin,
+    width - innerMargin * 2,
+    height - innerMargin * 2,
+    24
+  );
   ctx.fill();
   ctx.stroke();
 
-  // Subtle low flanking side domes
   [
-    [width * 0.21, width * 0.32],
-    [width * 0.68, width * 0.79],
-  ].forEach(([x0, x1]) => {
-    const mid = (x0 + x1) * 0.5;
-    ctx.beginPath();
-    ctx.moveTo(x0, horizonY);
-    ctx.quadraticCurveTo(mid, horizonY - 46, x1, horizonY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    [innerMargin + 26, innerMargin + 26],
+    [width - innerMargin - 26, innerMargin + 26],
+    [innerMargin + 26, height - innerMargin - 26],
+    [width - innerMargin - 26, height - innerMargin - 26],
+  ].forEach(([cx, cy]) => {
+    drawIslamicStar(ctx, cx, cy, 18, 9, 8, '#059669', '#FDE68A', 1.8);
   });
-
-  [outerMargin + 56, width - outerMargin - 56].forEach((mx) => {
-    ctx.fillStyle = 'rgba(6, 20, 44, 0.92)';
-    ctx.fillRect(mx - 12, horizonY - 195, 24, 195);
-    ctx.strokeRect(mx - 12, horizonY - 195, 24, 195);
-    ctx.fillRect(mx - 19, horizonY - 148, 38, 10);
-    ctx.beginPath();
-    ctx.moveTo(mx - 12, horizonY - 195);
-    ctx.lineTo(mx, horizonY - 240);
-    ctx.lineTo(mx + 12, horizonY - 195);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    drawIslamicStar(ctx, mx, horizonY - 252, 8, 4, 6, '#FCD34D');
-  });
-  ctx.restore();
-
-  ctx.strokeStyle = '#F59E0B';
-  ctx.lineWidth = 3.5;
-  drawRoundRectPath(ctx, outerMargin, outerMargin, width - outerMargin * 2, height - outerMargin * 2, 34);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(94, 234, 212, 0.45)';
-  ctx.lineWidth = 1.6;
-  drawRoundRectPath(ctx, innerMargin, innerMargin, width - innerMargin * 2, height - innerMargin * 2, 26);
-  ctx.stroke();
 }
 
-export function drawRamadanDomeUpperMotif(
+export function drawEmeraldVelvetUpperMotif(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
@@ -969,11 +928,11 @@ export function drawRamadanDomeUpperMotif(
 ) {
   ctx.save();
   const isSpacious = availableHeight >= 110;
-  const r = isSpacious ? 36 : 22;
-  const span = isSpacious ? 240 : 170;
+  const r = isSpacious ? 34 : 21;
+  const span = isSpacious ? 245 : 175;
 
-  ctx.strokeStyle = '#FBBF24';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#FCD34D';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(cx - span, cy);
   ctx.lineTo(cx - r * 1.9, cy);
@@ -981,21 +940,14 @@ export function drawRamadanDomeUpperMotif(
   ctx.lineTo(cx + span, cy);
   ctx.stroke();
 
-  ctx.fillStyle = '#FDE047';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#0B1E44';
-  ctx.beginPath();
-  ctx.arc(cx + r * 0.38, cy - r * 0.18, r * 0.85, 0, Math.PI * 2);
-  ctx.fill();
-
-  drawIslamicStar(ctx, cx + r * 0.48, cy - r * 0.14, r * 0.38, r * 0.17, 8, '#5EEAD4', '#FEF3C7', 1.2);
+  drawDiamondShape(ctx, cx - r * 1.55, cy, 10, 7, '#10B981', '#FDE68A', 1.4);
+  drawDiamondShape(ctx, cx + r * 1.55, cy, 10, 7, '#10B981', '#FDE68A', 1.4);
+  drawIslamicStar(ctx, cx, cy, r, r * 0.55, 12, '#047857', '#FDE68A', 2.2);
+  drawIslamicStar(ctx, cx, cy, r * 0.52, r * 0.25, 8, '#F59E0B', '#FFFBEB', 1.4);
   ctx.restore();
 }
 
-export function drawRamadanDomeLowerMotif(
+export function drawEmeraldVelvetLowerMotif(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
@@ -1003,21 +955,177 @@ export function drawRamadanDomeLowerMotif(
 ) {
   ctx.save();
   const isLarge = availableHeight >= 110;
-  const span = isLarge ? 250 : 170;
-  const r = isLarge ? 30 : 19;
+  const r = isLarge ? 36 : 22;
+  const span = isLarge ? 250 : 175;
 
-  ctx.strokeStyle = '#5EEAD4';
+  ctx.strokeStyle = '#34D399';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(cx - span, cy);
-  ctx.lineTo(cx - r * 2.2, cy);
-  ctx.moveTo(cx + r * 2.2, cy);
+  ctx.lineTo(cx - r - 14, cy);
+  ctx.moveTo(cx + r + 14, cy);
   ctx.lineTo(cx + span, cy);
   ctx.stroke();
 
-  drawIslamicStar(ctx, cx - r * 1.5, cy, r * 0.45, r * 0.2, 8, '#5EEAD4', '#FDE68A', 1.2);
-  drawIslamicStar(ctx, cx + r * 1.5, cy, r * 0.45, r * 0.2, 8, '#5EEAD4', '#FDE68A', 1.2);
-  drawIslamicStar(ctx, cx, cy, r, r * 0.48, 8, '#FBBF24', '#FFFBEB', 1.8);
+  drawIslamicStar(ctx, cx, cy, r, r * 0.54, 10, '#065F46', '#FCD34D', 2);
+  drawIslamicStar(ctx, cx, cy, r * 0.48, r * 0.24, 8, '#10B981', '#FFFBEB', 1.4);
+  ctx.restore();
+}
+
+// ============================================================================
+// 14B. ROYAL RUBY GARNET NIGHT (الليلة الياقوتية والعنابي) - DARK PROMINENT
+// ============================================================================
+
+export function drawRubyGarnetNightBackdropAndFrame(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  outerMargin: number,
+  innerMargin: number
+) {
+  const ruby = ctx.createRadialGradient(
+    width / 2,
+    height * 0.44,
+    45,
+    width / 2,
+    height * 0.44,
+    height * 0.72
+  );
+  ruby.addColorStop(0, '#5A0D27');
+  ruby.addColorStop(0.55, '#380718');
+  ruby.addColorStop(1, '#1F030C');
+  ctx.fillStyle = ruby;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  const step = 112;
+  for (let y = 56; y < height; y += step) {
+    for (let x = 56; x < width; x += step) {
+      drawDiamondShape(
+        ctx,
+        x,
+        y,
+        24,
+        24,
+        'rgba(225, 29, 72, 0.08)',
+        'rgba(253, 230, 138, 0.1)',
+        1.2
+      );
+    }
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = '#FBBF24';
+  ctx.lineWidth = 3.8;
+  drawRoundRectPath(
+    ctx,
+    outerMargin,
+    outerMargin,
+    width - outerMargin * 2,
+    height - outerMargin * 2,
+    34
+  );
+  ctx.stroke();
+
+  ctx.strokeStyle = '#FB7185';
+  ctx.lineWidth = 1.8;
+  drawRoundRectPath(
+    ctx,
+    outerMargin + 10,
+    outerMargin + 10,
+    width - (outerMargin + 10) * 2,
+    height - (outerMargin + 10) * 2,
+    27
+  );
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(34, 4, 14, 0.68)';
+  ctx.strokeStyle = 'rgba(253, 230, 138, 0.56)';
+  ctx.lineWidth = 2.2;
+  drawRoundRectPath(
+    ctx,
+    innerMargin,
+    innerMargin,
+    width - innerMargin * 2,
+    height - innerMargin * 2,
+    24
+  );
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.save();
+  ctx.strokeStyle = '#FCD34D';
+  ctx.lineWidth = 2.8;
+  drawScallopedHorseshoeArch(
+    ctx,
+    width / 2,
+    innerMargin + 10,
+    (width - innerMargin * 2) * 0.68,
+    66,
+    9
+  );
+  ctx.stroke();
+  ctx.restore();
+
+  [
+    [innerMargin + 26, innerMargin + 26],
+    [width - innerMargin - 26, innerMargin + 26],
+    [innerMargin + 26, height - innerMargin - 26],
+    [width - innerMargin - 26, height - innerMargin - 26],
+  ].forEach(([cx, cy]) => {
+    drawIslamicStar(ctx, cx, cy, 18, 9, 8, '#BE123C', '#FDE68A', 1.8);
+  });
+}
+
+export function drawRubyGarnetNightUpperMotif(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  availableHeight: number
+) {
+  ctx.save();
+  const isSpacious = availableHeight >= 110;
+  const r = isSpacious ? 32 : 20;
+  const span = isSpacious ? 240 : 170;
+
+  ctx.strokeStyle = '#FDA4AF';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - span, cy + 4);
+  ctx.quadraticCurveTo(cx - span * 0.55, cy - 22, cx - r * 1.4, cy + 4);
+  ctx.moveTo(cx + span, cy + 4);
+  ctx.quadraticCurveTo(cx + span * 0.55, cy - 22, cx + r * 1.4, cy + 4);
+  ctx.stroke();
+
+  drawIslamicStar(ctx, cx, cy, r, r * 0.54, 12, '#9F1239', '#FDE68A', 2.2);
+  drawIslamicStar(ctx, cx, cy, r * 0.5, r * 0.24, 8, '#FBBF24', '#FFF1F2', 1.4);
+  ctx.restore();
+}
+
+export function drawRubyGarnetNightLowerMotif(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  availableHeight: number
+) {
+  ctx.save();
+  const isLarge = availableHeight >= 110;
+  const r = isLarge ? 36 : 22;
+  const span = isLarge ? 250 : 175;
+
+  ctx.strokeStyle = '#FBBF24';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - span, cy);
+  ctx.lineTo(cx - r - 14, cy);
+  ctx.moveTo(cx + r + 14, cy);
+  ctx.lineTo(cx + span, cy);
+  ctx.stroke();
+
+  drawDiamondShape(ctx, cx - r * 1.5, cy, 9, 6, '#FB7185', '#FDE68A', 1.2);
+  drawDiamondShape(ctx, cx + r * 1.5, cy, 9, 6, '#FB7185', '#FDE68A', 1.2);
+  drawIslamicStar(ctx, cx, cy, r, r * 0.55, 8, '#881337', '#FCD34D', 2);
+  drawIslamicStar(ctx, cx, cy, r * 0.48, r * 0.24, 8, '#E11D48', '#FFF1F2', 1.4);
   ctx.restore();
 }
 
@@ -1407,124 +1515,7 @@ export function drawAqsaStoneLowerMotif(
   ctx.restore();
 }
 
-// ============================================================================
-// 18. MADINAH COURTYARD (أروقة المدينة وظلال الحرم) - LIGHT PROMINENT
-// ============================================================================
 
-export function drawMadinahCourtyardBackdropAndFrame(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  outerMargin: number,
-  innerMargin: number
-) {
-  const floor = ctx.createLinearGradient(0, 0, 0, height);
-  floor.addColorStop(0, '#ECFDF5');
-  floor.addColorStop(0.4, '#FFFFFF');
-  floor.addColorStop(1, '#E6F5EC');
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.save();
-  ctx.strokeStyle = 'rgba(4, 120, 87, 0.14)';
-  ctx.lineWidth = 2.2;
-  for (let i = 1; i <= 7; i++) {
-    const angle = (i / 8) * (Math.PI * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(angle) * 320, Math.sin(angle) * 320);
-    ctx.moveTo(width, 0);
-    ctx.lineTo(width - Math.cos(angle) * 320, Math.sin(angle) * 320);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  ctx.strokeStyle = '#047857';
-  ctx.lineWidth = 6;
-  drawRoundRectPath(ctx, outerMargin, outerMargin, width - outerMargin * 2, height - outerMargin * 2, 34);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#D97706';
-  ctx.lineWidth = 2.2;
-  drawRoundRectPath(
-    ctx,
-    outerMargin + 10,
-    outerMargin + 10,
-    width - (outerMargin + 10) * 2,
-    height - (outerMargin + 10) * 2,
-    26
-  );
-  ctx.stroke();
-
-  [innerMargin, height - innerMargin - 30].forEach((ry) => {
-    ctx.fillStyle = 'rgba(4, 120, 87, 0.12)';
-    drawRoundRectPath(ctx, innerMargin, ry, width - innerMargin * 2, 30, 15);
-    ctx.fill();
-    ctx.strokeStyle = '#059669';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-  });
-
-  [innerMargin + 10, width - innerMargin - 10].forEach((sx) => {
-    for (let y = height * 0.25; y <= height * 0.75; y += height * 0.25) {
-      drawIslamicStar(ctx, sx, y, 16, 8, 8, '#047857', '#F59E0B', 1.8);
-    }
-  });
-}
-
-export function drawMadinahCourtyardUpperMotif(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  availableHeight: number
-) {
-  ctx.save();
-  const isSpacious = availableHeight >= 110;
-  const w = isSpacious ? 240 : 170;
-  const r = isSpacious ? 30 : 19;
-
-  ctx.strokeStyle = '#D97706';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(cx - w, cy + 6);
-  ctx.quadraticCurveTo(cx - w * 0.5, cy - 28, cx, cy - r * 1.15);
-  ctx.quadraticCurveTo(cx + w * 0.5, cy - 28, cx + w, cy + 6);
-  ctx.stroke();
-
-  drawIslamicStar(ctx, cx, cy + 2, r, r * 0.5, 8, '#047857', '#FDE68A', 2);
-  ctx.restore();
-}
-
-export function drawMadinahCourtyardLowerMotif(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  availableHeight: number
-) {
-  ctx.save();
-  const isLarge = availableHeight >= 110;
-  const r = isLarge ? 36 : 22;
-  const span = isLarge ? 250 : 175;
-
-  ctx.strokeStyle = '#047857';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(cx - span, cy);
-  ctx.lineTo(cx - r - 12, cy);
-  ctx.moveTo(cx + r + 12, cy);
-  ctx.lineTo(cx + span, cy);
-  ctx.stroke();
-
-  ctx.fillStyle = '#065F46';
-  ctx.strokeStyle = '#D97706';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  drawIslamicStar(ctx, cx, cy, r * 0.72, r * 0.36, 12, '#F59E0B', '#ECFDF5', 1.4);
-  ctx.restore();
-}
 
 // ============================================================================
 // 19. HAFT-RANGI TURQUOISE & IVORY (القاشاني الفيروزي والعاجي) - LIGHT
@@ -1645,161 +1636,7 @@ export function drawIsfahanLowerMotif(
 }
 
 // ============================================================================
-// 20. DESERT SUNRISE OASIS & SADU (واحة الفجر ونسيج السدو) - LIGHT PROMINENT
-// ============================================================================
-
-export function drawDesertOasisBackdropAndFrame(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  outerMargin: number,
-  innerMargin: number
-) {
-  const sky = ctx.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, '#FFF8F0');
-  sky.addColorStop(0.55, '#FDE8CE');
-  sky.addColorStop(1, '#F8CFA2');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-
-  const sun = ctx.createRadialGradient(width / 2, height * 0.24, 30, width / 2, height * 0.24, width * 0.65);
-  sun.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-  sun.addColorStop(0.35, 'rgba(251, 146, 60, 0.22)');
-  sun.addColorStop(1, 'rgba(251, 146, 60, 0)');
-  ctx.fillStyle = sun;
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(234, 88, 12, 0.16)';
-  ctx.beginPath();
-  ctx.moveTo(0, height);
-  ctx.lineTo(0, height - 190);
-  ctx.quadraticCurveTo(width * 0.28, height - 260, width * 0.56, height - 175);
-  ctx.quadraticCurveTo(width * 0.82, height - 110, width, height - 210);
-  ctx.lineTo(width, height);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = 'rgba(154, 52, 18, 0.14)';
-  ctx.beginPath();
-  ctx.moveTo(0, height);
-  ctx.lineTo(0, height - 110);
-  ctx.quadraticCurveTo(width * 0.35, height - 165, width * 0.72, height - 95);
-  ctx.quadraticCurveTo(width * 0.9, height - 70, width, height - 125);
-  ctx.lineTo(width, height);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  const saduLeft = outerMargin + 16;
-  const saduRight = width - outerMargin - 16;
-  ctx.strokeStyle = '#9A3412';
-  ctx.lineWidth = 3.2;
-  drawRoundRectPath(ctx, outerMargin, outerMargin, width - outerMargin * 2, height - outerMargin * 2, 34);
-  ctx.stroke();
-
-  for (let y = innerMargin + 40; y < height - innerMargin - 30; y += 44) {
-    drawDiamondShape(ctx, saduLeft, y, 10, 14, '#C2410C', '#FFF7ED', 1.4);
-    drawDiamondShape(ctx, saduRight, y, 10, 14, '#C2410C', '#FFF7ED', 1.4);
-  }
-
-  [
-    [innerMargin + 10, innerMargin + 10, 1],
-    [width - innerMargin - 10, innerMargin + 10, -1],
-  ].forEach(([px, py, sx]) => {
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.scale(sx, 1);
-    ctx.strokeStyle = 'rgba(124, 45, 18, 0.55)';
-    ctx.lineWidth = 2.4;
-    for (let i = 0; i < 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(45 + i * 16, 10 + i * 14, 72 + i * 22, 48 + i * 18);
-      ctx.stroke();
-    }
-    ctx.restore();
-  });
-
-  ctx.fillStyle = 'rgba(255, 250, 244, 0.62)';
-  drawRoundRectPath(
-    ctx,
-    innerMargin + 14,
-    innerMargin + 12,
-    width - (innerMargin + 14) * 2,
-    height - (innerMargin + 12) * 2,
-    24
-  );
-  ctx.fill();
-  ctx.strokeStyle = '#EA580C';
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-}
-
-export function drawDesertOasisUpperMotif(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  availableHeight: number
-) {
-  ctx.save();
-  const isSpacious = availableHeight >= 110;
-  const span = isSpacious ? 245 : 175;
-  const r = isSpacious ? 30 : 19;
-
-  ctx.strokeStyle = '#C2410C';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(cx - span, cy + 4);
-  ctx.lineTo(cx - r * 2, cy + 4);
-  ctx.moveTo(cx + r * 2, cy + 4);
-  ctx.lineTo(cx + span, cy + 4);
-  ctx.stroke();
-
-  const sunGrad = ctx.createRadialGradient(cx, cy + 4, 2, cx, cy + 4, r);
-  sunGrad.addColorStop(0, '#FFFBEB');
-  sunGrad.addColorStop(0.5, '#F97316');
-  sunGrad.addColorStop(1, '#9A3412');
-  ctx.fillStyle = sunGrad;
-  ctx.beginPath();
-  ctx.arc(cx, cy + 4, r, Math.PI, 0);
-  ctx.closePath();
-  ctx.fill();
-
-  drawDiamondShape(ctx, cx - r * 1.45, cy + 4, 11, 8, '#EA580C', '#7C2D12', 1.4);
-  drawDiamondShape(ctx, cx + r * 1.45, cy + 4, 11, 8, '#EA580C', '#7C2D12', 1.4);
-  ctx.restore();
-}
-
-export function drawDesertOasisLowerMotif(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  availableHeight: number
-) {
-  ctx.save();
-  const isLarge = availableHeight >= 110;
-  const span = isLarge ? 250 : 175;
-  const r = isLarge ? 32 : 20;
-
-  ctx.strokeStyle = '#9A3412';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx - span, cy);
-  ctx.lineTo(cx - r * 1.8, cy);
-  ctx.moveTo(cx + r * 1.8, cy);
-  ctx.lineTo(cx + span, cy);
-  ctx.stroke();
-
-  drawDiamondShape(ctx, cx - r * 1.2, cy, r * 0.45, r * 0.35, '#F59E0B', '#7C2D12', 1.4);
-  drawDiamondShape(ctx, cx + r * 1.2, cy, r * 0.45, r * 0.35, '#F59E0B', '#7C2D12', 1.4);
-  drawDiamondShape(ctx, cx, cy, r * 0.9, r * 0.72, '#C2410C', '#FFF7ED', 2);
-  drawIslamicStar(ctx, cx, cy, r * 0.36, r * 0.18, 8, '#FFFBEB', '#7C2D12', 1.2);
-  ctx.restore();
-}
-
-// ============================================================================
-// DISPATCH HELPERS FOR ALL 10 EXTRA DESIGNS
+// DISPATCH HELPERS FOR EXTRA ISLAMIC DESIGNS
 // ============================================================================
 
 export function drawExtraDesignBackdropAndFrame(
@@ -1820,8 +1657,11 @@ export function drawExtraDesignBackdropAndFrame(
     case 'ottoman_iznik':
       drawOttomanIznikBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
       return true;
-    case 'ramadan_crescent_dome':
-      drawRamadanDomeBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
+    case 'emerald_velvet_night':
+      drawEmeraldVelvetBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
+      return true;
+    case 'ruby_garnet_night':
+      drawRubyGarnetNightBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
       return true;
     case 'damascene_abjad':
       drawDamasceneBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
@@ -1832,14 +1672,8 @@ export function drawExtraDesignBackdropAndFrame(
     case 'aqsa_golden_sand':
       drawAqsaStoneBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
       return true;
-    case 'madinah_courtyard':
-      drawMadinahCourtyardBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
-      return true;
     case 'isfahan_turquoise_silk':
       drawIsfahanBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
-      return true;
-    case 'desert_sunrise_oasis':
-      drawDesertOasisBackdropAndFrame(ctx, width, height, outerMargin, innerMargin);
       return true;
     default:
       return false;
@@ -1863,8 +1697,11 @@ export function drawExtraDesignUpperMotif(
     case 'ottoman_iznik':
       drawOttomanIznikUpperMotif(ctx, cx, cy, availableHeight);
       return true;
-    case 'ramadan_crescent_dome':
-      drawRamadanDomeUpperMotif(ctx, cx, cy, availableHeight);
+    case 'emerald_velvet_night':
+      drawEmeraldVelvetUpperMotif(ctx, cx, cy, availableHeight);
+      return true;
+    case 'ruby_garnet_night':
+      drawRubyGarnetNightUpperMotif(ctx, cx, cy, availableHeight);
       return true;
     case 'damascene_abjad':
       drawDamasceneUpperMotif(ctx, cx, cy, availableHeight);
@@ -1875,14 +1712,8 @@ export function drawExtraDesignUpperMotif(
     case 'aqsa_golden_sand':
       drawAqsaStoneUpperMotif(ctx, cx, cy, availableHeight);
       return true;
-    case 'madinah_courtyard':
-      drawMadinahCourtyardUpperMotif(ctx, cx, cy, availableHeight);
-      return true;
     case 'isfahan_turquoise_silk':
       drawIsfahanUpperMotif(ctx, cx, cy, availableHeight);
-      return true;
-    case 'desert_sunrise_oasis':
-      drawDesertOasisUpperMotif(ctx, cx, cy, availableHeight);
       return true;
     default:
       return false;
@@ -1906,8 +1737,11 @@ export function drawExtraDesignLowerMotif(
     case 'ottoman_iznik':
       drawOttomanIznikLowerMotif(ctx, cx, cy, availableHeight);
       return true;
-    case 'ramadan_crescent_dome':
-      drawRamadanDomeLowerMotif(ctx, cx, cy, availableHeight);
+    case 'emerald_velvet_night':
+      drawEmeraldVelvetLowerMotif(ctx, cx, cy, availableHeight);
+      return true;
+    case 'ruby_garnet_night':
+      drawRubyGarnetNightLowerMotif(ctx, cx, cy, availableHeight);
       return true;
     case 'damascene_abjad':
       drawDamasceneLowerMotif(ctx, cx, cy, availableHeight);
@@ -1918,14 +1752,8 @@ export function drawExtraDesignLowerMotif(
     case 'aqsa_golden_sand':
       drawAqsaStoneLowerMotif(ctx, cx, cy, availableHeight);
       return true;
-    case 'madinah_courtyard':
-      drawMadinahCourtyardLowerMotif(ctx, cx, cy, availableHeight);
-      return true;
     case 'isfahan_turquoise_silk':
       drawIsfahanLowerMotif(ctx, cx, cy, availableHeight);
-      return true;
-    case 'desert_sunrise_oasis':
-      drawDesertOasisLowerMotif(ctx, cx, cy, availableHeight);
       return true;
     default:
       return false;

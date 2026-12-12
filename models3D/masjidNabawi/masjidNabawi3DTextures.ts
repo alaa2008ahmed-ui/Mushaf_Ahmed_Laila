@@ -4199,18 +4199,18 @@ export function createDatePalmFrondTexture(anisotropy = 8): THREE.CanvasTexture 
         lGrad.addColorStop(1, '#589c44');
         ctx.fillStyle = lGrad;
         ctx.beginPath();
-        ctx.moveTo(w * 0.5, y + 4);
+        ctx.moveTo(w * 0.5, y + 5.5);
         ctx.quadraticCurveTo(
           w * 0.5 + dir * span * 0.55,
           y - 12,
           w * 0.5 + dir * span,
-          y - 22
+          y - 21
         );
         ctx.quadraticCurveTo(
           w * 0.5 + dir * span * 0.5,
-          y - 4,
+          y - 3,
           w * 0.5,
-          y - 6
+          y - 7.5
         );
         ctx.closePath();
         ctx.fill();

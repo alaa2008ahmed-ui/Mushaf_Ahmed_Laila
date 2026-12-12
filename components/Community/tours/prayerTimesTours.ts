@@ -461,3 +461,142 @@ export const CALENDAR_PAGE_STEPS: SpotlightStep[] = [
     gradient: 'from-emerald-500 to-teal-600'
   }
 ];
+
+// 16. خطوات إرشاد صفحة إعدادات الصلاة / إشعارات الهاتف (جميع الأقسام بالقائمة)
+export const PRAYER_NOTIFICATION_SETTINGS_STEPS: SpotlightStep[] = [
+  {
+    id: 'prayer_notif_volume',
+    targetSelector: '#prayer-alert-volume-card',
+    titleAr: 'مستوى صوت الأذان',
+    titleEn: 'Adhan Volume Level',
+    descAr: 'تحكم في نسبة علو صوت الأذان وتنبيهات الصلاة من ٠٪ إلى ١٠٠٪ عبر شريط التمرير، مع إمكانية تشغيل معاينة فورية للتأكد من مناسبة مستوى الصوت.',
+    descEn: 'Adjust the volume level of the adhan and prayer alerts from 0% to 100% using the slider, and preview the audio level directly.',
+    badgeAr: 'مستوى الصوت',
+    badgeEn: 'Volume Level',
+    iconName: 'volume',
+    accentColor: '#0ea5e9',
+    gradient: 'from-sky-500 to-blue-600'
+  },
+  {
+    id: 'prayer_notif_persistent',
+    targetSelector: '#prayer-persistent-notification-section',
+    titleAr: 'الإشعار المستمر لمواقيت الصلاة',
+    titleEn: 'Ongoing Prayer Notification',
+    descAr: 'يعرض لك الصلاة القادمة والوقت المتبقي لها باستمرار في شريط إشعارات الهاتف دون فتح التطبيق، كما يتيح على أندرويد استثناء التطبيق من توفير البطارية لضمان دقة التنبيهات في الخلفية.',
+    descEn: 'Keeps the upcoming prayer and countdown pinned in your phone notification bar without opening the app, and checks battery optimization on Android so background alerts fire on time.',
+    badgeAr: 'الإشعار المستمر',
+    badgeEn: 'Ongoing Alert',
+    iconName: 'bell',
+    accentColor: '#10b981',
+    gradient: 'from-emerald-500 to-teal-600'
+  },
+  {
+    id: 'prayer_notif_tone',
+    targetSelector: '#settings-notification-tone-section',
+    titleAr: 'نغمة إشعارات الأذكار والتنبيهات',
+    titleEn: 'Notification Tone (Athkar & Reminders)',
+    descAr: 'اختر نغمة التنبيه الصوتية الخاصة بإشعارات الأذكار والتسبيح وأوقات الليل والتذكيرات الدورية، أو اضغط لاستيراد ملف صوتي مخصص من ذاكرة هاتفك.',
+    descEn: 'Select the alert chime for daily Athkar, Tasbeeh, night alerts, and periodic reminders, or choose a custom audio file from your phone.',
+    badgeAr: 'نغمة التنبيهات',
+    badgeEn: 'Alert Tone',
+    iconName: 'volume',
+    accentColor: '#f59e0b',
+    gradient: 'from-amber-500 to-orange-600'
+  },
+  {
+    id: 'prayer_notif_widgets_lang',
+    targetSelector: '#prayer-widgets-lang-section',
+    titleAr: 'التطبيقات المصغرة (الودجت)',
+    titleEn: 'Home Screen Widgets Language',
+    descAr: 'ثبّت لغة التطبيقات المصغرة لمواقيت الصلاة على شاشة هاتفك بالعربية أو الإنجليزية بشكل دائم، أو اترك الخيارين غير محددين لتتبع لغة التطبيق تلقائياً.',
+    descEn: 'Lock your home screen prayer widgets permanently to Arabic or English, or leave both unchecked to follow the app language automatically.',
+    badgeAr: 'لغة الودجت',
+    badgeEn: 'Widgets Language',
+    iconName: 'widgets',
+    accentColor: '#8b5cf6',
+    gradient: 'from-violet-500 to-purple-600'
+  },
+  {
+    id: 'prayer_notif_phone_lang',
+    targetSelector: '#prayer-notif-language-section',
+    titleAr: 'لغة إشعارات الهاتف',
+    titleEn: 'Phone Notifications Language',
+    descAr: 'اختر تثبيت لغة نصوص إشعارات الهاتف بالعربية أو الإنجليزية بشكل مستقل، أو اتركهما بدون تحديد لتتطابق لغة الإشعارات تلقائياً مع لغة التطبيق الحالية.',
+    descEn: 'Lock phone notification texts to Arabic or English independently, or leave both unchecked so notifications follow the active app language.',
+    badgeAr: 'لغة الإشعارات',
+    badgeEn: 'Notifications Language',
+    iconName: 'lang',
+    accentColor: '#3b82f6',
+    gradient: 'from-blue-500 to-indigo-600'
+  },
+  {
+    id: 'prayer_notif_night_times',
+    targetSelector: '#prayer-night-times-section',
+    titleAr: 'أوقات الليل',
+    titleEn: 'Night Times Notifications',
+    descAr: 'فعّل أو عطّل تنبيهات الهاتف عند دخول أول الليل ومنتصف الليل والثلث الأخير المبارك لإعانتك على قيام الليل وصلاة الوتر والاستغفار بالأسحار.',
+    descEn: 'Enable or disable phone reminders at the First Third of the Night, Midnight, and the blessed Last Third of the Night for Qiyam and Witr.',
+    badgeAr: 'أوقات الليل',
+    badgeEn: 'Night Times',
+    iconName: 'moon',
+    accentColor: '#6366f1',
+    gradient: 'from-indigo-500 to-blue-600'
+  },
+  {
+    id: 'prayer_notif_athkar_tasbeeh',
+    targetSelector: '#prayer-athkar-tasbeeh-section',
+    titleAr: 'الأذكار والتسبيح',
+    titleEn: 'Athkar & Tasbeeh Reminders',
+    descAr: 'فعّل التذكيرات اليومية لأذكار الصباح والمساء ووقت الدعاء والتسبيح وسورة الكهف يوم الجمعة، واضغط على الوقت الظاهر بجانب أي خيار مفعّل لضبط ساعته بدقة.',
+    descEn: 'Toggle daily reminders for Morning & Evening Athkar, Dua Time, Tasbeeh, and Friday Surah Al-Kahf. Tap the time badge next to any active option to set its exact time.',
+    badgeAr: 'الأذكار والتسبيح',
+    badgeEn: 'Athkar & Tasbeeh',
+    iconName: 'bell',
+    accentColor: '#059669',
+    gradient: 'from-emerald-600 to-teal-700'
+  },
+  {
+    id: 'prayer_notif_random_athkar',
+    targetSelector: '#prayer-random-athkar-section',
+    titleAr: 'أذكار عشوائية',
+    titleEn: 'Random Athkar',
+    descAr: 'فعّل هذا الخيار ليصلك ذكر متنوع تلقائياً خلال يومك؛ وعند التفعيل يمكنك تحديد عدد المرات يومياً بأزرار (+ / -) وضبط وقت البدء ووقت الانتهاء.',
+    descEn: 'Enable to receive varied Dhikr reminders automatically throughout the day; when turned on, configure the daily frequency (+ / -) along with Start and End times.',
+    badgeAr: 'أذكار عشوائية',
+    badgeEn: 'Random Athkar',
+    iconName: 'sparkles',
+    accentColor: '#ec4899',
+    gradient: 'from-pink-500 to-rose-600'
+  },
+  {
+    id: 'prayer_notif_pause_audio',
+    targetSelector: '#prayer-pause-audio-section',
+    titleAr: 'إيقاف التنبيهات الصوتية للصلاة',
+    titleEn: 'Pause Prayer Audio Alerts',
+    descAr: 'أوقف التنبيهات الصوتية للصلوات مؤقتاً لمدة محددة (اليوم، غداً، يومين أو أكثر، أسبوع أو شهر) عند السفر أو الأعذار، مع ظهور زر لإعادة تفعيل الصوت في أي لحظة.',
+    descEn: 'Temporarily mute prayer audio alerts for a chosen period (Today, Tomorrow, Days, Weeks, or 1 Month) during travel or excuses, with a quick button to unmute anytime.',
+    badgeAr: 'كتم مؤقت',
+    badgeEn: 'Pause Audio',
+    iconName: 'clock',
+    accentColor: '#ef4444',
+    gradient: 'from-red-500 to-rose-600'
+  }
+];
+
+// 17. خطوات إرشاد إشعارات التطبيق
+export const APP_NOTIFICATION_SETTINGS_STEPS: SpotlightStep[] = [
+  {
+    id: 'app_notif_list_overview',
+    targetSelector: '#app-notif-settings-list',
+    titleAr: 'إشعارات التنبيه داخل التطبيق',
+    titleEn: 'In-App Notification Alerts',
+    descAr: 'فعّل أو عطّل التنبيهات والرسائل التوضيحية التي تظهر داخل التطبيق عند الانتقال بين الأحزاب والأرباع وبداية الأجزاء ومواضع السجدات وتغيير الثيمات والتحميلات والإشارات المرجعية.',
+    descEn: 'Enable or disable in-app toast alerts shown when reaching Hizbs & Quarters, Juz beginnings, Sajdah places, theme changes, downloads, bookmarks, and general actions.',
+    badgeAr: 'إشعارات التطبيق',
+    badgeEn: 'App Alerts',
+    iconName: 'bell',
+    accentColor: '#10b981',
+    gradient: 'from-emerald-500 to-teal-600'
+  }
+];
+

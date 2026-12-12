@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HARAM_DIMENSIONS } from '../masjidHaram3DData';
+import { HARAM_DIMENSIONS, HARAM_GATES } from '../masjidHaram3DData';
 import {
   applyWorldPlanarUvs,
   createHaramChandelierGeos,
@@ -12,13 +12,12 @@ import { getMasaFloorSlabY } from './typesAndPaths';
 import type { HaramSceneContext } from './materialsAndContext';
 import { buildMaqamIbrahimModel } from './maqamIbrahimBuilder';
 import { StaticMergeAccumulator } from '../../shared/performance/threePerformanceOptimizer';
-import { createHaramEscalatorSignTexture } from '../masjidHaram3DTextures';
 
 export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const {
     root,
     track,
-    maxAniso,
+    maxAniso: _maxAniso,
     isSoftwareGl: _isSoftwareGl,
     dummy: _dummy,
     textures: { kiswahPlainTex, kiswahSitaraTex, kaabaRoofTex },
@@ -62,7 +61,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     createPointedArchTrimGeometry,
     buildArchedSaudiWall,
     roof: { lowerRoofMeshes, upperRoofMeshes, roofMeshes },
-    layout: { colmanRacks, drinkingFountains, isNearGateAngle },
+    layout: { colmanRacks, drinkingFountains, mushafStands, isNearGateAngle },
   } = ctx;
 
   // =========================================================================
@@ -351,400 +350,6 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   lampPoleInst.computeBoundingSphere();
   lampHeadInst.computeBoundingSphere();
   exteriorGroup.add(lampPoleInst, lampHeadInst);
-
-  // Authentic Masjid al-Haram Marble Escalator & Ablution Entrance Pavilions (ivory/light-beige marble + vaulted barrel roof + arched dark reflective glass + open descending escalators + green directional signage)
-  const escGlassMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x16232b,
-      roughness: 0.14,
-      metalness: 0.72,
-      envMapIntensity: 0.9,
-    })
-  );
-  const escPitMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x0d1318,
-      roughness: 0.88,
-      metalness: 0.08,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    })
-  );
-  const escHandrailMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x1b1e22,
-      roughness: 0.42,
-      metalness: 0.18,
-    })
-  );
-  const escTreadSideMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x2f363d,
-      roughness: 0.45,
-      metalness: 0.55,
-    })
-  );
-  const escSignTex = track(createHaramEscalatorSignTexture(maxAniso));
-  const escSignMat = track(
-    new THREE.MeshStandardMaterial({
-      map: escSignTex,
-      emissive: new THREE.Color(0x0b4a33),
-      emissiveIntensity: 0.38,
-      roughness: 0.28,
-      metalness: 0.05,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    })
-  );
-
-  // Shared geometries reused across all courtyard escalator pavilions
-  const escPlinthRearGeo = track(new THREE.BoxGeometry(10.4, 0.36, 1.35));
-  const escPlinthSideGeo = track(new THREE.BoxGeometry(3.05, 0.36, 5.65));
-  const escGraniteSkirtRearGeo = track(new THREE.BoxGeometry(10.65, 0.18, 1.48));
-  const escGraniteSkirtSideGeo = track(new THREE.BoxGeometry(3.22, 0.18, 5.82));
-  const escEntryStepLowGeo = track(new THREE.BoxGeometry(4.45, 0.12, 0.52));
-  const escEntryStepMidGeo = track(new THREE.BoxGeometry(4.45, 0.24, 0.42));
-  const escEntryLandingGeo = track(new THREE.BoxGeometry(4.35, 0.34, 0.72));
-
-  const escRearWallGeo = track(new THREE.BoxGeometry(9.5, 3.38, 0.52));
-  const escSideWallGeo = track(new THREE.BoxGeometry(0.52, 3.38, 6.0));
-  const escFrontCheekGeo = track(new THREE.BoxGeometry(2.68, 3.38, 0.56));
-  const escFrontLintelGeo = track(new THREE.BoxGeometry(4.38, 0.74, 0.58));
-  const escPortalArchRingGeo = track(new THREE.TorusGeometry(1.98, 0.16, 8, 22, Math.PI));
-  const escPortalGoldRingGeo = track(new THREE.TorusGeometry(1.83, 0.045, 6, 22, Math.PI));
-  const escDoorJambGeo = track(new THREE.BoxGeometry(0.28, 2.75, 0.68));
-
-  const escRearDadoGeo = track(new THREE.BoxGeometry(9.62, 0.72, 0.62));
-  const escSideDadoGeo = track(new THREE.BoxGeometry(0.62, 0.72, 6.12));
-  const escFrontDadoGeo = track(new THREE.BoxGeometry(2.74, 0.72, 0.66));
-  const escPilasterGeo = track(new THREE.BoxGeometry(0.58, 3.48, 0.58));
-  const escPilasterCapGeo = track(new THREE.BoxGeometry(0.68, 0.16, 0.68));
-
-  const escCorniceLowerGeo = track(new THREE.BoxGeometry(10.25, 0.2, 6.68));
-  const escCorniceUpperGeo = track(new THREE.BoxGeometry(10.65, 0.22, 7.04));
-  const escCorniceGoldBandGeo = track(new THREE.BoxGeometry(10.42, 0.06, 6.84));
-  const escFlatDeckGeo = track(new THREE.BoxGeometry(9.8, 0.18, 6.2));
-
-  // Roof parapet balustrade
-  const escParapetPierGeo = track(new THREE.BoxGeometry(0.42, 0.62, 0.42));
-  const escParapetRailLongGeo = track(new THREE.BoxGeometry(10.1, 0.11, 0.28));
-  const escParapetRailShortGeo = track(new THREE.BoxGeometry(0.28, 0.11, 6.5));
-  const escParapetBaseLongGeo = track(new THREE.BoxGeometry(10.0, 0.14, 0.26));
-  const escParapetBaseShortGeo = track(new THREE.BoxGeometry(0.26, 0.14, 6.4));
-  const escBalusterGeo = track(new THREE.CylinderGeometry(0.045, 0.055, 0.4, 6));
-
-  // Vaulted barrel-arched ivory/light-beige marble roof (curved along Z, spanning X)
-  const escVaultCurbGeo = track(new THREE.BoxGeometry(8.95, 0.24, 5.45));
-  const escVaultShellGeo = track(
-    new THREE.CylinderGeometry(2.62, 2.62, 8.75, 22, 1, false, 0, Math.PI)
-  );
-  const escVaultRibGeo = track(new THREE.TorusGeometry(2.66, 0.105, 8, 22, Math.PI));
-  const escVaultLunetteGeo = track(new THREE.CircleGeometry(2.5, 20, 0, Math.PI));
-  const escVaultLunetteFrameGeo = track(new THREE.TorusGeometry(2.54, 0.11, 6, 20, Math.PI));
-  const escVaultRidgeGeo = track(new THREE.BoxGeometry(8.92, 0.14, 0.34));
-  const escVaultRidgeGoldGeo = track(new THREE.BoxGeometry(8.96, 0.05, 0.12));
-
-  // Arched dark reflective glass side & rear windows
-  const escWinRectGeo = track(new THREE.BoxGeometry(1.78, 1.56, 0.1));
-  const escWinArchGeo = track(new THREE.CircleGeometry(0.89, 14, 0, Math.PI));
-  const escWinFrameRectGeo = track(new THREE.BoxGeometry(2.04, 1.72, 0.08));
-  const escWinFrameArchGeo = track(new THREE.TorusGeometry(0.95, 0.11, 6, 14, Math.PI));
-  const escWinMullionVGeo = track(new THREE.BoxGeometry(0.06, 2.38, 0.13));
-  const escWinMullionHGeo = track(new THREE.BoxGeometry(1.8, 0.06, 0.13));
-  const escWinSillGeo = track(new THREE.BoxGeometry(2.16, 0.12, 0.28));
-
-  // Open interior descending escalator assembly
-  const escPitFloorGeo = track(new THREE.PlaneGeometry(4.3, 4.95));
-  const escInnerBackWallGeo = track(new THREE.BoxGeometry(4.4, 3.1, 0.14));
-  const escInnerSideWallGeo = track(new THREE.BoxGeometry(0.14, 3.1, 4.9));
-  const escCeilingLightGeo = track(new THREE.BoxGeometry(3.4, 0.08, 0.42));
-  const escStepGeo = track(new THREE.BoxGeometry(1.36, 0.08, 0.38));
-  const escSkirtGeo = track(new THREE.BoxGeometry(0.12, 0.42, 4.15));
-  const escBalustradeGlassGeo = track(new THREE.BoxGeometry(0.06, 0.68, 4.15));
-  const escHandrailGeo = track(new THREE.BoxGeometry(0.13, 0.09, 4.3));
-  const escSignFrameGeo = track(new THREE.BoxGeometry(4.02, 0.86, 0.12));
-  const escSignGoldGeo = track(new THREE.BoxGeometry(3.94, 0.78, 0.14));
-  const escSignFaceGeo = track(new THREE.PlaneGeometry(3.84, 0.68));
-
-  const addArchedGlassWindow = (
-    parent: THREE.Group,
-    wx: number,
-    wy: number,
-    wz: number,
-    rotY: number
-  ) => {
-    const wg = new THREE.Group();
-    wg.position.set(wx, wy, wz);
-    wg.rotation.y = rotY;
-    const frameRect = new THREE.Mesh(escWinFrameRectGeo, whiteMarbleMat);
-    frameRect.position.set(0, -0.04, 0.01);
-    const frameArch = new THREE.Mesh(escWinFrameArchGeo, whiteMarbleMat);
-    frameArch.position.set(0, 0.76, 0.02);
-    const glassRect = new THREE.Mesh(escWinRectGeo, escGlassMat);
-    glassRect.position.set(0, -0.02, 0.05);
-    const glassArch = new THREE.Mesh(escWinArchGeo, escGlassMat);
-    glassArch.position.set(0, 0.76, 0.105);
-    const mullV = new THREE.Mesh(escWinMullionVGeo, bronzeMat);
-    mullV.position.set(0, 0.38, 0.07);
-    const mullH = new THREE.Mesh(escWinMullionHGeo, bronzeMat);
-    mullH.position.set(0, 0.74, 0.07);
-    const sill = new THREE.Mesh(escWinSillGeo, whiteMarbleMat);
-    sill.position.set(0, -0.88, 0.08);
-    wg.add(frameRect, frameArch, glassRect, glassArch, mullV, mullH, sill);
-    parent.add(wg);
-  };
-
-  const addEscalatorPavilion = (px: number, pz: number, rotY = 0) => {
-    const pav = new THREE.Group();
-    pav.position.set(px, 0, pz);
-    pav.rotation.y = rotY;
-
-    // 1. Stepped granite & ivory-white marble pierced U-shaped plinth (leaving +Z escalator entry open)
-    const skirtRear = new THREE.Mesh(escGraniteSkirtRearGeo, darkGranitePlinthMat);
-    skirtRear.position.set(0, 0.09, -2.76);
-    const plinthRear = new THREE.Mesh(escPlinthRearGeo, whiteMarbleMat);
-    plinthRear.position.set(0, 0.18, -2.72);
-    pav.add(skirtRear, plinthRear);
-
-    [-3.65, 3.65].forEach((sx) => {
-      const skirtS = new THREE.Mesh(escGraniteSkirtSideGeo, darkGranitePlinthMat);
-      skirtS.position.set(sx, 0.09, 0.62);
-      const plinthS = new THREE.Mesh(escPlinthSideGeo, whiteMarbleMat);
-      plinthS.position.set(sx, 0.18, 0.58);
-      pav.add(skirtS, plinthS);
-    });
-
-    // Low wide front entry threshold steps into the escalator vestibule
-    const stepLow = new THREE.Mesh(escEntryStepLowGeo, whiteMarbleMat);
-    stepLow.position.set(0, 0.06, 3.68);
-    const stepMid = new THREE.Mesh(escEntryStepMidGeo, whiteMarbleMat);
-    stepMid.position.set(0, 0.12, 3.24);
-    const landing = new THREE.Mesh(escEntryLandingGeo, plazaMat);
-    landing.position.set(0, 0.17, 2.68);
-    pav.add(stepLow, stepMid, landing);
-
-    // 2. Light-beige & ivory marble walls with warm granite dado base & sculpted pilasters
-    const rearWall = new THREE.Mesh(escRearWallGeo, coolerBeigeMat);
-    rearWall.position.set(0, 2.04, -2.74);
-    const rearDado = new THREE.Mesh(escRearDadoGeo, warmGraniteMat);
-    rearDado.position.set(0, 0.72, -2.74);
-    pav.add(rearWall, rearDado);
-
-    [-4.5, 4.5].forEach((sx) => {
-      const sWall = new THREE.Mesh(escSideWallGeo, coolerBeigeMat);
-      sWall.position.set(sx, 2.04, 0);
-      const sDado = new THREE.Mesh(escSideDadoGeo, warmGraniteMat);
-      sDado.position.set(sx, 0.72, 0);
-      pav.add(sWall, sDado);
-    });
-
-    [-3.42, 3.42].forEach((fx) => {
-      const fCheek = new THREE.Mesh(escFrontCheekGeo, coolerBeigeMat);
-      fCheek.position.set(fx, 2.04, 2.74);
-      const fDado = new THREE.Mesh(escFrontDadoGeo, warmGraniteMat);
-      fDado.position.set(fx, 0.72, 2.74);
-      pav.add(fCheek, fDado);
-    });
-
-    // Front portal header & arched opening frame
-    const fLintel = new THREE.Mesh(escFrontLintelGeo, whiteMarbleMat);
-    fLintel.position.set(0, 3.36, 2.76);
-    const portalRing = new THREE.Mesh(escPortalArchRingGeo, whiteMarbleMat);
-    portalRing.position.set(0, 1.48, 3.04);
-    portalRing.scale.set(1, 0.78, 1);
-    const portalGold = new THREE.Mesh(escPortalGoldRingGeo, goldMat);
-    portalGold.position.set(0, 1.48, 3.07);
-    portalGold.scale.set(1, 0.78, 1);
-    pav.add(fLintel, portalRing, portalGold);
-
-    [-2.08, 2.08].forEach((jx) => {
-      const jamb = new THREE.Mesh(escDoorJambGeo, whiteMarbleMat);
-      jamb.position.set(jx, 1.72, 2.78);
-      pav.add(jamb);
-    });
-
-    // Corner & intermediate ivory-white marble pilasters
-    const pilasterPts: Array<[number, number]> = [
-      [-4.68, -2.88], [4.68, -2.88], [-4.68, 2.88], [4.68, 2.88],
-      [-1.58, -2.88], [1.58, -2.88],
-      [-4.68, 0], [4.68, 0],
-    ];
-    pilasterPts.forEach(([lx, lz]) => {
-      const pil = new THREE.Mesh(escPilasterGeo, whiteMarbleMat);
-      pil.position.set(lx, 2.06, lz);
-      const cap = new THREE.Mesh(escPilasterCapGeo, whiteMarbleMat);
-      cap.position.set(lx, 3.68, lz);
-      pav.add(pil, cap);
-    });
-
-    // 3. Arched dark reflective glass facades (3 rear, 2 east, 2 west, 2 front side cheeks)
-    [-3.12, 0, 3.12].forEach((rx) => {
-      addArchedGlassWindow(pav, rx, 2.02, -3.01, Math.PI);
-    });
-    [-1.48, 1.48].forEach((sz) => {
-      addArchedGlassWindow(pav, 4.77, 2.02, sz, Math.PI / 2);
-      addArchedGlassWindow(pav, -4.77, 2.02, sz, -Math.PI / 2);
-    });
-    [-3.42, 3.42].forEach((fx) => {
-      const sideGlass = new THREE.Mesh(escWinRectGeo, escGlassMat);
-      sideGlass.scale.set(0.68, 0.92, 1);
-      sideGlass.position.set(fx, 2.02, 3.04);
-      const sideFrame = new THREE.Mesh(escWinFrameRectGeo, whiteMarbleMat);
-      sideFrame.scale.set(0.7, 0.94, 1);
-      sideFrame.position.set(fx, 2.02, 3.01);
-      const sideSill = new THREE.Mesh(escWinSillGeo, whiteMarbleMat);
-      sideSill.scale.set(0.72, 1, 1);
-      sideSill.position.set(fx, 1.24, 3.08);
-      pav.add(sideFrame, sideGlass, sideSill);
-    });
-
-    // 4. Stepped ivory marble cornice & upper parapet balustrade (ZERO yellow roof)
-    const cLower = new THREE.Mesh(escCorniceLowerGeo, coolerBeigeMat);
-    cLower.position.set(0, 3.82, 0);
-    const cGold = new THREE.Mesh(escCorniceGoldBandGeo, goldMat);
-    cGold.position.set(0, 3.94, 0);
-    const cUpper = new THREE.Mesh(escCorniceUpperGeo, whiteMarbleMat);
-    cUpper.position.set(0, 4.06, 0);
-    const flatDeck = new THREE.Mesh(escFlatDeckGeo, roofWhiteMarbleMat);
-    flatDeck.position.set(0, 4.18, 0);
-    pav.add(cLower, cGold, cUpper, flatDeck);
-
-    // Parapet rails & piers
-    [-3.18, 3.18].forEach((pzOff) => {
-      const pBase = new THREE.Mesh(escParapetBaseLongGeo, whiteMarbleMat);
-      pBase.position.set(0, 4.24, pzOff);
-      const pRail = new THREE.Mesh(escParapetRailLongGeo, whiteMarbleMat);
-      pRail.position.set(0, 4.74, pzOff);
-      pav.add(pBase, pRail);
-      for (let bx = -4.2; bx <= 4.21; bx += 0.7) {
-        if (Math.abs(bx) < 0.25 || Math.abs(Math.abs(bx) - 2.5) < 0.25) continue;
-        const bal = new THREE.Mesh(escBalusterGeo, whiteMarbleMat);
-        bal.position.set(bx, 4.5, pzOff);
-        pav.add(bal);
-      }
-    });
-    [-4.96, 4.96].forEach((pxOff) => {
-      const pBase = new THREE.Mesh(escParapetBaseShortGeo, whiteMarbleMat);
-      pBase.position.set(pxOff, 4.24, 0);
-      const pRail = new THREE.Mesh(escParapetRailShortGeo, whiteMarbleMat);
-      pRail.position.set(pxOff, 4.74, 0);
-      pav.add(pBase, pRail);
-      for (let bz = -2.4; bz <= 2.41; bz += 0.6) {
-        if (Math.abs(bz) < 0.2) continue;
-        const bal = new THREE.Mesh(escBalusterGeo, whiteMarbleMat);
-        bal.position.set(pxOff, 4.5, bz);
-        pav.add(bal);
-      }
-    });
-    [
-      [-4.96, -3.18], [0, -3.18], [4.96, -3.18],
-      [-2.5, -3.18], [2.5, -3.18],
-      [-4.96, 3.18], [0, 3.18], [4.96, 3.18],
-      [-2.5, 3.18], [2.5, 3.18],
-      [-4.96, 0], [4.96, 0],
-    ].forEach(([rx, rz]) => {
-      const pier = new THREE.Mesh(escParapetPierGeo, whiteMarbleMat);
-      pier.position.set(rx, 4.48, rz);
-      pav.add(pier);
-    });
-
-    // 5. Vaulted barrel-arched ivory & light-beige marble roof with transverse marble ribs & arched dark glass lunettes
-    const vaultCurb = new THREE.Mesh(escVaultCurbGeo, coolerBeigeMat);
-    vaultCurb.position.set(0, 4.36, 0);
-    const vaultShell = new THREE.Mesh(escVaultShellGeo, whiteMarbleMat);
-    vaultShell.rotation.z = Math.PI / 2;
-    vaultShell.scale.set(0.58, 1, 1); // local X rotates to world Y -> rise = 2.62 * 0.58 = 1.52m (apex y = 5.98m)
-    vaultShell.position.set(0, 4.46, 0);
-    const vaultRidge = new THREE.Mesh(escVaultRidgeGeo, whiteMarbleMat);
-    vaultRidge.position.set(0, 5.99, 0);
-    const vaultRidgeGold = new THREE.Mesh(escVaultRidgeGoldGeo, goldMat);
-    vaultRidgeGold.position.set(0, 6.08, 0);
-    pav.add(vaultCurb, vaultShell, vaultRidge, vaultRidgeGold);
-
-    [-4.34, -2.17, 0, 2.17, 4.34].forEach((rx) => {
-      const rib = new THREE.Mesh(escVaultRibGeo, coolerBeigeMat);
-      rib.rotation.y = Math.PI / 2;
-      rib.scale.set(1, 0.58, 1);
-      rib.position.set(rx, 4.46, 0);
-      pav.add(rib);
-    });
-
-    [-1, 1].forEach((dir) => {
-      const lun = new THREE.Mesh(escVaultLunetteGeo, escGlassMat);
-      lun.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      lun.scale.set(1, 0.56, 1);
-      lun.position.set(dir * 4.4, 4.46, 0);
-      const lunFrame = new THREE.Mesh(escVaultLunetteFrameGeo, whiteMarbleMat);
-      lunFrame.rotation.y = Math.PI / 2;
-      lunFrame.scale.set(1, 0.57, 1);
-      lunFrame.position.set(dir * 4.41, 4.46, 0);
-      pav.add(lun, lunFrame);
-    });
-
-    // 6. Open descending escalator interior throat (above y = 0 plaza slab so zero clipping)
-    const pitFloor = new THREE.Mesh(escPitFloorGeo, escPitMat);
-    pitFloor.rotation.x = -Math.PI / 2;
-    pitFloor.position.set(0, 0.035, 0.02);
-    const innerBack = new THREE.Mesh(escInnerBackWallGeo, escPitMat);
-    innerBack.position.set(0, 1.62, -2.38);
-    const innerL = new THREE.Mesh(escInnerSideWallGeo, escTreadSideMat);
-    innerL.position.set(-2.02, 1.62, 0.05);
-    const innerR = new THREE.Mesh(escInnerSideWallGeo, escTreadSideMat);
-    innerR.position.set(2.02, 1.62, 0.05);
-    const ceilLightFront = new THREE.Mesh(escCeilingLightGeo, lampGlowMat);
-    ceilLightFront.position.set(0, 3.05, 1.65);
-    const ceilLightBack = new THREE.Mesh(escCeilingLightGeo, lampGlowMat);
-    ceilLightBack.position.set(0, 3.05, -0.35);
-    pav.add(pitFloor, innerBack, innerL, innerR, ceilLightFront, ceilLightBack);
-
-    // Twin banks of 9 descending brushed-metal escalator steps sloping down into the dark stairwell
-    [-0.92, 0.92].forEach((laneX) => {
-      for (let s = 0; s < 9; s++) {
-        const t = s / 8;
-        const step = new THREE.Mesh(escStepGeo, s % 2 === 0 ? chromeMat : escTreadSideMat);
-        step.position.set(laneX, THREE.MathUtils.lerp(0.32, 0.05, t), THREE.MathUtils.lerp(2.12, -1.68, t));
-        pav.add(step);
-      }
-    });
-
-    // 3 inclined dark-glass escalator balustrades with continuous charcoal rubber handrails
-    [-1.68, 0, 1.68].forEach((bx) => {
-      const skirt = new THREE.Mesh(escSkirtGeo, escTreadSideMat);
-      skirt.position.set(bx, 0.28, 0.25);
-      skirt.rotation.x = 0.09;
-      const bGlass = new THREE.Mesh(escBalustradeGlassGeo, escGlassMat);
-      bGlass.position.set(bx, 0.78, 0.25);
-      bGlass.rotation.x = 0.09;
-      const rail = new THREE.Mesh(escHandrailGeo, escHandrailMat);
-      rail.position.set(bx, 1.13, 0.27);
-      rail.rotation.x = 0.09;
-      pav.add(skirt, bGlass, rail);
-    });
-
-    // 7. Illuminated green Arabic directional signs ("سلالم كهربائية / دورات مياه") on front & rear friezes
-    [
-      { z: 3.12, ry: 0 },
-      { z: -3.12, ry: Math.PI },
-    ].forEach(({ z: sz, ry }) => {
-      const sg = new THREE.Group();
-      sg.position.set(0, 3.4, sz);
-      sg.rotation.y = ry;
-      const sFrame = new THREE.Mesh(escSignFrameGeo, whiteMarbleMat);
-      const sGold = new THREE.Mesh(escSignGoldGeo, goldMat);
-      const sFace = new THREE.Mesh(escSignFaceGeo, escSignMat);
-      sFace.position.z = 0.085;
-      sg.add(sFrame, sGold, sFace);
-      pav.add(sg);
-    });
-
-    exteriorGroup.add(pav);
-  };
-  addEscalatorPavilion(-86, 84, Math.PI / 5);
-  addEscalatorPavilion(99.5, 88, -Math.PI / 6);
-  addEscalatorPavilion(-97, -64, Math.PI / 2);
-  addEscalatorPavilion(96, -94, -Math.PI / 2);
 
   // =========================================================================
   // 2. KAABA COMPOSITE HERO MODEL (CENTER [0,0,0] — HIGH REALISM REDESIGN)
@@ -1199,19 +804,57 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
   const outerCylCoords: Array<[number, number, number]> = [];
   const outerOctCoords: Array<[number, number, number]> = [];
 
+  const gateCorridorSpecs = HARAM_GATES.filter(
+    (g) => g.direction !== 'expansion' && g.id !== 'gate-13' && g.id !== 'gate-25'
+  ).map((g) => {
+    const gx = g.position[0];
+    const gz = g.position[2];
+    const ix = g.interiorWalkPoint[0];
+    const iz = g.interiorWalkPoint[2];
+    const dx = ix - gx;
+    const dz = iz - gz;
+    const len = Math.hypot(dx, dz) || 1;
+    const isRoyal = g.id === 'gate-1' || g.id === 'gate-79' || g.id === 'gate-100';
+    return {
+      gx,
+      gz,
+      ux: dx / len,
+      uz: dz / len,
+      maxAlong: Math.min(len, 42),
+      clearHalfW: isRoyal ? 5.6 : g.isMajor ? 4.6 : 3.6,
+    };
+  });
+
+  const isInsideAnyGateCorridor = (px: number, pz: number, extraPad = 0) => {
+    for (let i = 0; i < gateCorridorSpecs.length; i++) {
+      const g = gateCorridorSpecs[i];
+      const rx = px - g.gx;
+      const rz = pz - g.gz;
+      const along = rx * g.ux + rz * g.uz;
+      if (along < -2.0 || along > g.maxAlong) continue;
+      const lat = Math.abs(-rx * g.uz + rz * g.ux);
+      if (lat < g.clearHalfW + extraPad) return true;
+    }
+    return false;
+  };
+
   const isAxisClearForColumn = (px: number, pz: number, rIdx: number) => {
-    // Keep inner colonnade ring (rIdx === 0) continuous right behind the 48 arcade piers so upper tier is always supported
-    if (rIdx === 0) return true;
-    // Main South King Abdulaziz Ceremonial Nave (x = -10 ± 4.2)
-    if (pz > 46 && Math.abs(px + 10) < 4.2) return false;
-    // Bab Ajyad South aisle (x = 26 ± 3.2)
-    if (pz > 46 && Math.abs(px - 26) < 3.2) return false;
+    // Check all Riwaq rings (including rIdx === 0) so no pillar stands in the center of any gate opening
+    if (isInsideAnyGateCorridor(px, pz, rIdx === 0 ? -0.35 : 0.45)) return false;
+    // Main South King Abdulaziz Ceremonial Nave (x = -10 ± 5.2)
+    if (pz > 40 && Math.abs(px + 10) < 5.2) return false;
+    // Bab Ajyad South aisle (x = 26 ± 4.0)
+    if (pz > 40 && Math.abs(px - 26) < 4.0) return false;
     // Bab Ismail SE aisle & Safa marble walkway
-    if (pz > 44 && px > 42 && Math.abs(px - 48.5) < 3.4) return false;
-    // King Fahd West Ceremonial Nave (z = 24 ± 4.2)
-    if (px < -46 && Math.abs(pz - 24) < 4.2) return false;
+    if (pz > 40 && px > 41 && Math.abs(px - 48.5) < 4.2) return false;
+    // King Fahd West Ceremonial Nave (z = 24 ± 5.2)
+    if (px < -40 && Math.abs(pz - 24) < 5.2) return false;
     // Bab Ibrahim SW aisle
-    if (pz > 48 && px < -44 && Math.abs(px + 60) < 3.4) return false;
+    if (pz > 42 && px < -44 && Math.abs(px + 60) < 4.2) return false;
+    // Bab Al-Fath North Grand Axis (x = 0 ± 4.8)
+    if (pz < -40 && Math.abs(px) < 4.8) return false;
+    // Bab Al-Salam East Axis (z = 0 ± 4.2)
+    if (px > 40 && Math.abs(pz) < 4.2) return false;
     return true;
   };
 
@@ -2063,12 +1706,13 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
     const tryAddSaudiCol = (px: number, pz: number, colIdx: number, rowIdx: number) => {
       const k = `${Math.round(px * 2)}:${Math.round(pz * 2)}`;
       if (seenColKey.has(k)) return;
-      // Exclude ceremonial gate naves & Safa marble walkway
-      if (pz > 40 && Math.abs(px + 10) < 4.8) return; // Gate 1 South nave
-      if (pz > 42 && Math.abs(px - 26) < 3.6) return; // Gate 5 aisle
-      if (pz > 42 && px > 41 && Math.abs(px - 48.5) < 4.2) return; // Gate 8 aisle
-      if (px < -40 && Math.abs(pz - 24) < 4.8) return; // Gate 79 King Fahd nave
-      if (pz > 46 && px < -44 && Math.abs(px + 60) < 4.0) return; // Gate 88 SW aisle
+      // Exclude ceremonial gate naves, widened interior gate entry zones & Safa marble walkway
+      if (isInsideAnyGateCorridor(px, pz, 0.5)) return;
+      if (pz > 40 && Math.abs(px + 10) < 5.4) return; // Gate 1 South nave
+      if (pz > 40 && Math.abs(px - 26) < 4.2) return; // Gate 5 aisle
+      if (pz > 40 && px > 41 && Math.abs(px - 48.5) < 4.6) return; // Gate 8 aisle
+      if (px < -40 && Math.abs(pz - 24) < 5.4) return; // Gate 79 King Fahd nave
+      if (pz > 42 && px < -44 && Math.abs(px + 60) < 4.6) return; // Gate 88 SW aisle
       if (px > 34 && pz > 38 && pz < 62 && px < 59.5) return; // Safa marble corridor
 
       seenColKey.add(k);
@@ -2245,6 +1889,7 @@ export function buildArchitectureCore(ctx: HaramSceneContext): void {
       _dummy.updateMatrix();
       mushafWoodInst.setMatrixAt(idx, _dummy.matrix);
       mushafPageInst.setMatrixAt(idx, _dummy.matrix);
+      mushafStands.push({ x: mx, z: mz, rotY: ry });
     });
     mushafWoodInst.instanceMatrix.needsUpdate = true;
     mushafPageInst.instanceMatrix.needsUpdate = true;

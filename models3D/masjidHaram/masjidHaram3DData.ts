@@ -80,16 +80,16 @@ export interface MakkahSurroundingLandmarkSpec {
 }
 
 /**
- * Exact geographical coordinates & dimensions for the 8 iconic Makkah landmarks
- * surrounding Masjid al-Haram (2 per side, separated from the marble plaza by
- * perimeter avenues outside X=[-117..129], Z=[-188..134]).
+ * Exact geographical coordinates & dimensions for the 7 real-world Makkah landmark
+ * complexes surrounding Masjid al-Haram (with the Northern Al-Shamiyah front kept open),
+ * separated from the marble plaza by perimeter avenues outside X=[-117..129], Z=[-188..134].
  */
 export const MAKKAH_SURROUNDING_LANDMARKS: MakkahSurroundingLandmarkSpec[] = [
-  // South Side (facing King Abdulaziz Gate & South Plaza, +Z)
+  // South & Southeast Side (facing King Abdulaziz Gate & Bab Ajyad, +Z)
   {
     id: 'clock-tower',
     side: 'south',
-    nameAr: 'برج الساعة الملكي',
+    nameAr: 'أبراج الساعة (وقف الملك عبدالعزيز)',
     nameEn: 'Makkah Royal Clock Tower',
     centerX: -10,
     centerZ: 186,
@@ -98,84 +98,83 @@ export const MAKKAH_SURROUNDING_LANDMARKS: MakkahSurroundingLandmarkSpec[] = [
     aabb: { minX: -94, maxX: 74, minZ: 159, maxZ: 213 },
   },
   {
-    id: 'zamzam-tower',
+    id: 'al-safwah',
     side: 'south',
-    nameAr: 'برج زمزم',
-    nameEn: 'Zamzam Tower (Abraj Al-Bait)',
-    centerX: -120,
-    centerZ: 184,
-    peakY: 148,
-    labelY: 162,
-    aabb: { minX: -142, maxX: -98, minZ: 161, maxZ: 207 },
+    nameAr: 'أبراج الصفوة',
+    nameEn: 'Al-Safwah Towers',
+    centerX: 120,
+    centerZ: 194,
+    peakY: 122,
+    labelY: 136,
+    aabb: { minX: 79, maxX: 161, minZ: 162, maxZ: 226 },
   },
-  // West Side (facing King Fahd Gate & Bab Al-Umrah, -X)
+  // West & Southwest Side (facing King Fahd Gate & Bab Al-Umrah, -X)
+  {
+    id: 'makkah-hotel',
+    side: 'west',
+    nameAr: 'فندق وأبراج شركة مكة',
+    nameEn: 'Makkah Hotel & Towers',
+    centerX: -167,
+    centerZ: 82,
+    peakY: 106,
+    labelY: 120,
+    aabb: { minX: -191, maxX: -142, minZ: 42, maxZ: 122 },
+  },
   {
     id: 'dar-al-tawhid',
     side: 'west',
-    nameAr: 'فندق دار التوحيد',
+    nameAr: 'فندق دار التوحيد إنتركونتيننتال',
     nameEn: 'Dar Al Tawhid Intercontinental',
     centerX: -160,
-    centerZ: 44,
+    centerZ: 4,
     peakY: 66,
     labelY: 79,
-    aabb: { minX: -179, maxX: -141, minZ: 9, maxZ: 79 },
+    aabb: { minX: -179, maxX: -141, minZ: -31, maxZ: 39 },
   },
   {
     id: 'jabal-omar',
     side: 'west',
     nameAr: 'أبراج جبل عمر',
     nameEn: 'Jabal Omar Towers',
-    centerX: -172,
-    centerZ: -54,
-    peakY: 122,
-    labelY: 136,
-    aabb: { minX: -200, maxX: -144, minZ: -101, maxZ: -7 },
+    centerX: -230,
+    centerZ: 24,
+    peakY: 153,
+    labelY: 168,
+    aabb: { minX: -266, maxX: -194, minZ: -56, maxZ: 104 },
   },
-  // East Side (facing Al-Mas'a, Bab Al-Safa & Bab Al-Marwah, +X)
+  // North & Northwest Side (facing 3rd Saudi Expansion, Northern Plaza & King Abdullah Gate)
   {
-    id: 'al-safwah',
-    side: 'east',
-    nameAr: 'أبراج الصفوة',
-    nameEn: 'Al-Safwah Towers',
-    centerX: 174,
-    centerZ: 54,
-    peakY: 114,
-    labelY: 128,
-    aabb: { minX: 152, maxX: 196, minZ: 18, maxZ: 90 },
-  },
-  {
-    id: 'makkah-hotel',
-    side: 'east',
-    nameAr: 'أبراج وفندق مكة',
-    nameEn: 'Makkah Hotel & Towers',
-    centerX: 176,
-    centerZ: -42,
-    peakY: 98,
-    labelY: 112,
-    aabb: { minX: 153, maxX: 199, minZ: -81, maxZ: -3 },
-  },
-  // North Side (far edge of the Northern Plaza behind King Abdullah Expansion, -Z)
-  {
-    id: 'shamiyah-towers',
+    id: 'anjum-makkah',
     side: 'north',
-    nameAr: 'أبراج الشامية',
-    nameEn: 'Al-Shamiyah Towers',
-    centerX: -62,
-    centerZ: -248,
-    peakY: 66,
-    labelY: 79,
-    aabb: { minX: -100, maxX: -24, minZ: -269, maxZ: -227 },
+    nameAr: 'فندق أنجم مكة (جبل الكعبة)',
+    nameEn: 'Anjum Hotel Makkah (Jabal Al-Kaaba)',
+    centerX: -198,
+    centerZ: -154,
+    peakY: 88,
+    labelY: 102,
+    aabb: { minX: -236, maxX: -160, minZ: -192, maxZ: -116 },
   },
   {
-    id: 'north-plaza-hotels',
+    id: 'ghazza-towers',
     side: 'north',
-    nameAr: 'فنادق الساحة الشمالية',
-    nameEn: 'North Plaza Hotels',
-    centerX: 62,
-    centerZ: -248,
-    peakY: 60,
-    labelY: 73,
-    aabb: { minX: 24, maxX: 100, minZ: -269, maxZ: -227 },
+    nameAr: 'فنادق وأبراج الغزة',
+    nameEn: 'Al-Ghazza Hotels & Towers',
+    centerX: -10,
+    centerZ: -218,
+    peakY: 102,
+    labelY: 116,
+    aabb: { minX: -50, maxX: 30, minZ: -239, maxZ: -197 },
+  },
+  {
+    id: 'makkah-library',
+    side: 'east',
+    nameAr: 'مكتبة مكة المكرمة',
+    nameEn: 'Makkah Al-Mukarramah Library',
+    centerX: 166,
+    centerZ: -12,
+    peakY: 8.5,
+    labelY: 13.5,
+    aabb: { minX: 151, maxX: 181, minZ: -21.5, maxZ: -2.5 },
   },
 ];
 
@@ -190,9 +189,9 @@ export const HARAM_LANDMARKS: HaramLandmarkInfo[] = [
     cameraOffset: [-168, 122, 186],
     targetOffset: [0, 10, 6],
     descriptionAr:
-      'منظر خارجي شامل للمسجد الحرام يظهر فيه صحن المطاف، الأروقة التاريخية، المسعى شرقاً، التوسعة السعودية الثالثة شمالاً، محاطاً بأشهر 8 معالم وأبراج في مكة المكرمة لمعرفة الاتجاهات والأبواب.',
+      'منظر خارجي شامل للمسجد الحرام يظهر فيه صحن المطاف، الأروقة التاريخية، المسعى شرقاً، التوسعة السعودية الثالثة شمالاً، محاطاً بأبراج الساعة والصفوة جنوباً، وشركة مكة ودار التوحيد وجبل عمر غرباً، وأنجم مكة في الزاوية الشمالية الغربية، وفنادق وأبراج الغزة في الجهة الشمالية خلف التوسعة والساحة الشمالية مقابلة لأبراج الساعة.',
     descriptionEn:
-      'Complete exterior view of Masjid al-Haram showing the Mataf, arched Riwaq colonnades, Al-Mas\'a to the east, the 3rd Saudi Expansion to the north, framed by Makkah\'s 8 iconic surrounding landmarks.',
+      'Complete exterior view of Masjid al-Haram showing the Mataf, arched Riwaq colonnades, Al-Mas\'a to the east, and the 3rd Saudi Expansion to the north, framed by the Clock Tower & Al-Safwah to the south, Makkah Hotel, Dar Al Tawhid & Jabal Omar to the west, Anjum Makkah in the northwest corner, and Al-Ghazza Towers on the north side behind the northern expansion directly opposite the Clock Tower.',
   },
   {
     id: 'kaaba',
@@ -408,115 +407,243 @@ export const HARAM_LANDMARKS: HaramLandmarkInfo[] = [
   },
   {
     id: 'clock-tower',
-    nameAr: 'برج الساعة الملكي',
+    nameAr: 'أبراج الساعة (وقف الملك عبدالعزيز)',
     nameEn: 'Makkah Royal Clock Tower',
-    subtitleAr: 'الجانب الجنوبي — وقف الملك عبد العزيز أمام باب الملك عبد العزيز (1)',
-    subtitleEn: 'South Side — Abraj Al-Bait facing King Abdulaziz Gate (1)',
+    subtitleAr: 'الجهة الجنوبية — أمام باب الملك عبدالعزيز (1)',
+    subtitleEn: 'South Side — Directly facing King Abdulaziz Gate (1)',
     position: [-10, 260, 186],
     cameraOffset: [-126, 152, -48],
     targetOffset: [-10, 122, 186],
     descriptionAr:
-      'برج الساعة الملكي (وقف الملك عبد العزيز) في الجانب الجنوبي مقابل ساحة وباب الملك عبد العزيز (رقم 1)؛ يتميز ببدنه الرخامي البيج المتدرج وواجهات الساعة المضيئة باللونين الأبيض والأخضر المزخرف بالذهبي والقمة الخضراء التي يعلوها الهلال الذهبي.',
+      'أبراج الساعة (وقف الملك عبدالعزيز) تقع جنوب المسجد الحرام مباشرة أمام ساحة وباب الملك عبدالعزيز (رقم 1)؛ تتميز ببدنها الرخامي المتدرج وواجهات الساعة المضيئة باللونين الأبيض والأخضر المزخرف بالذهبي والقمة التي يعلوها الهلال الذهبي.',
     descriptionEn:
-      'The Makkah Royal Clock Tower (King Abdulaziz Endowment) directly south of King Abdulaziz Gate (1), featuring its stepped light-beige marble shaft, illuminated white-and-emerald clock dials with gold accents, and soaring emerald spire crowned by the golden crescent.',
-  },
-  {
-    id: 'zamzam-tower',
-    nameAr: 'برج زمزم',
-    nameEn: 'Zamzam Tower',
-    subtitleAr: 'الجانب الجنوبي — أبراج البيت بجوار برج الساعة الملكي',
-    subtitleEn: 'South Side — Abraj Al-Bait west flank beside the Clock Tower',
-    position: [-120, 148, 184],
-    cameraOffset: [-176, 104, 34],
-    targetOffset: [-120, 72, 184],
-    descriptionAr:
-      'برج زمزم ضمن مجمع أبراج البيت في الجانب الجنوبي غرب برج الساعة الملكي مباشرة؛ يمتاز برخامه البيج الحجري ونوافذه الزجاجية المتناسقة وقممه الهرمية المتدرجة المطلة على الساحة الجنوبية.',
-    descriptionEn:
-      'Zamzam Tower of the Abraj Al-Bait complex on the southern plaza beside the Royal Clock Tower, characterized by warm stone-beige marble, aligned glass window bays, and stepped pyramidal crown roofs.',
-  },
-  {
-    id: 'dar-al-tawhid',
-    nameAr: 'فندق دار التوحيد',
-    nameEn: 'Dar Al Tawhid Intercontinental',
-    subtitleAr: 'الجانب الغربي — أمام ساحة وباب الملك فهد (79)',
-    subtitleEn: 'West Side — Directly facing King Fahd Gate (79) Plaza',
-    position: [-160, 66, 44],
-    cameraOffset: [-52, 50, 78],
-    targetOffset: [-160, 32, 44],
-    descriptionAr:
-      'فندق دار التوحيد إنتركونتيننتال في الصف الأول من الجانب الغربي مقابل ساحة وباب الملك فهد (79)؛ يتميز بواجهته الكلاسيكية الأفقية العريضة من الرخام البيج الفاتح والأقواس المعمارية المتكررة وأسقفه المائلة الخضراء المائلة للرمادي.',
-    descriptionEn:
-      'Dar Al Tawhid Intercontinental Hotel along the western front facing King Fahd Gate (79), celebrated for its wide classical horizontal light-beige marble facade, repeating arched colonnades, and sloped sage-gray roofs.',
-  },
-  {
-    id: 'jabal-omar',
-    nameAr: 'أبراج جبل عمر',
-    nameEn: 'Jabal Omar Towers',
-    subtitleAr: 'الجانب الغربي — أمام توسعة الملك فهد وباب العمرة (62)',
-    subtitleEn: 'West Side — Facing King Fahd Expansion & Bab Al-Umrah (62)',
-    position: [-172, 122, -54],
-    cameraOffset: [-26, 92, -8],
-    targetOffset: [-172, 58, -54],
-    descriptionAr:
-      'مجمع أبراج جبل عمر في الجانب الغربي مقابل توسعة الملك فهد وباب العمرة (62)؛ يجمع بين التصميم الحديث المتدرج باللون الحجري الرملي الفاتح والرمادي الدافئ مع الواجهات الزجاجية العاكسة الداكنة.',
-    descriptionEn:
-      'Jabal Omar Towers along the western side facing King Fahd Expansion and Bab Al-Umrah (62), blending light sandy limestone and warm gray architectural fins with sleek dark reflective glass curtain walls.',
+      'The Makkah Royal Clock Tower complex (King Abdulaziz Endowment) sits directly south of the Sanctuary facing King Abdulaziz Gate (1), featuring stepped cream-marble towers, illuminated clock faces, and its towering emerald spire and golden crescent.',
   },
   {
     id: 'al-safwah',
     nameAr: 'أبراج الصفوة',
     nameEn: 'Al-Safwah Towers',
-    subtitleAr: 'الجانب الشرقي — أمام ساحة الصفا وباب الصفا (13)',
-    subtitleEn: 'East Side — Facing Safa Plaza & Bab Al-Safa (13)',
-    position: [174, 114, 54],
-    cameraOffset: [28, 86, 102],
-    targetOffset: [174, 54, 54],
+    subtitleAr: 'الجهة الجنوبية الشرقية (أجياد) — أمام باب الملك عبدالعزيز (1) وباب أجياد (5)',
+    subtitleEn: 'Southeast Side (Ajyad) — Facing King Abdulaziz Gate (1) & Bab Ajyad (5)',
+    position: [120, 122, 194],
+    cameraOffset: [22, 82, 70],
+    targetOffset: [120, 56, 194],
     descriptionAr:
-      'أبراج الصفوة في الجانب الشرقي أمام ساحة الصفا وباب الصفا الرئيسي (13)؛ تتميز بواجهاتها الحجرية البيج الدافئة المصممة على الطراز الإسلامي بالأقواس والنوافذ الزجاجية المتناسقة.',
+      'مجمع أبراج الصفوة في الجهة الجنوبية الشرقية للمسجد الحرام (ناحية أجياد) شرق أبراج الساعة مباشرة، ويتألف من 5 أبراج وفنادق متلاصقة على صفّين (صف أمامي مباشر على الساحة وصف خلفي متصل به داخلياً) بواجهة موحدة من الحجر البيج الحجري والزجاج الداكن.',
     descriptionEn:
-      'Al-Safwah Towers on the eastern side facing Safa Plaza and Bab Al-Safa Main Gate (13), featuring warm beige Islamic stone facades, arched podium arcades, and coordinated glass bays.',
+      'Al-Safwah Towers complex on the southeastern Ajyad side immediately east of the Clock Tower, composed of five interconnected hotel towers across a plaza-front row and an internally linked rear row sharing a unified stone-beige limestone and dark smoked-glass architectural identity.',
+    infoSectionsAr: [
+      {
+        title: 'الصف الأمامي (المباشر لساحة الحرم)',
+        items: [
+          'فندق الصفوة البرج الأول — الصف الأمامي المباشر لساحة الحرم أمام بوابة الملك عبدالعزيز (واجهة بيج حجري وزجاج داكن).',
+          'فندق الصفوة رويال أوركيد — الصف الأمامي المتصل بالساحة بجانب بوابة الملك عبدالعزيز (واجهة بيج حجري وزجاج داكن).',
+          'فندق صفوة الغفران — الصف الأمامي المطل على ساحة الحرم مباشرة من جهة أجياد (واجهة بيج حجري وزجاج داكن).',
+        ],
+      },
+      {
+        title: 'الصف الخلفي (جهة أجياد — متصل داخلياً)',
+        items: [
+          'فندق رويال دار الإيمان — الصف الخلفي جهة أجياد خلف الأبراج الأمامية ومتصل بها داخلياً (واجهة بيج حجري وزجاج داكن).',
+          'فندق الصفوة البرج الثالث — الصف الخلفي جهة أجياد وجبل الكعبة خلف الأبراج المواجهة (واجهة بيج حجري وزجاج داكن).',
+        ],
+      },
+    ],
+    infoSectionsEn: [
+      {
+        title: 'Front Row (Directly Facing the Haram Plaza)',
+        items: [
+          'Al-Safwah Tower 1 — Front row directly facing the plaza opposite King Abdulaziz Gate (unified stone-beige & dark glass facade).',
+          'Al-Safwah Royale Orchid — Front row connected directly to the plaza beside King Abdulaziz Gate (unified stone-beige & dark glass facade).',
+          'Al-Safwah Al-Ghufran — Front row overlooking the Haram plaza from the Ajyad side (unified stone-beige & dark glass facade).',
+        ],
+      },
+      {
+        title: 'Rear Row (Ajyad Side — Internally Connected)',
+        items: [
+          'Royal Dar Al Eiman — Rear row on the Ajyad side behind the front towers and internally connected to them (unified stone-beige & dark glass facade).',
+          'Al-Safwah Tower 3 — Rear row on the Ajyad side behind the front-facing towers (unified stone-beige & dark glass facade).',
+        ],
+      },
+    ],
   },
   {
     id: 'makkah-hotel',
-    nameAr: 'أبراج وفندق مكة',
+    nameAr: 'فندق وأبراج شركة مكة',
     nameEn: 'Makkah Hotel & Towers',
-    subtitleAr: 'الجانب الشرقي — أمام ساحة المسعى وباب علي (22)',
-    subtitleEn: 'East Side — Facing Al-Mas\'a Plaza & Bab Ali (22)',
-    position: [176, 98, -42],
-    cameraOffset: [34, 76, -8],
-    targetOffset: [176, 48, -42],
+    subtitleAr: 'الجهة الجنوبية الغربية — أمام باب الملك فهد (79)',
+    subtitleEn: 'Southwest Side — Facing King Fahd Gate (79)',
+    position: [-167, 106, 82],
+    cameraOffset: [-48, 76, 114],
+    targetOffset: [-167, 50, 82],
     descriptionAr:
-      'أبراج وفندق مكة في الجانب الشرقي مقابل ساحة المسعى وباب علي (22) وباب المروة؛ يتألف المجمع من كتل معمارية متدرجة مكسوّة بالجرانيت والرخام البيج والرمادي الفاتح.',
+      'يتكون مجمع فندق وأبراج شركة مكة في الجهة الجنوبية الغربية مقابل باب الملك فهد (79) من 6 أبراج متصلة على هيئة فناء مفتوح نحو الساحة تعلو قاعدة تجارية ضخمة ومصلى كبيراً، بارتفاع يتراوح بين 26 و31 طابقاً وبتصميم إسلامي وحجازي يجمع بين واجهات الرخام البيج الفاتح والكريمي والزجاج العاكس البني الداكن والبرونزي مع بروزات الرواشين الذهبية الهادئة والأقواس الطولية والتيجان الزخرفية.',
     descriptionEn:
-      'Makkah Hotel & Towers facing the eastern Al-Mas\'a Plaza near Bab Ali (22) and Bab Al-Marwah, distinguished by its stepped architectural volumes clad in light-beige marble and soft gray granite.',
+      'Makkah Hotel & Towers facing King Fahd Gate (79) on the southwestern side comprises 6 interconnected towers arranged around a grand open courtyard above a commercial podium and large prayer hall (26–31 floors), featuring Hijazi-Islamic arched galleries, sandy-beige and cream marble cladding, reflective dark brown/bronze glass, projecting golden-bronze Rawashin bays, and ornamental crowns.',
+    infoSectionsAr: [
+      {
+        title: 'التكوين المعماري (6 أبراج متصلة)',
+        items: [
+          '6 أبراج متصلة على قاعدة تجارية مشتركة ومصلى كبير تتوسطها ساحة متدرجة بسلالم متحركة نحو الحرم.',
+          'ترتفع الأبراج من 26 إلى 31 طابقاً بتصميم إسلامي وحجازي ذي أقواس طولية وبروزات رواشين وتيجان زخرفية في القمم.',
+        ],
+      },
+      {
+        title: 'الألوان والخامات',
+        items: [
+          'تغلب ألوان البيج الرملي الفاتح والكريمي على واجهات الرخام والحجر المنسجمة مع عمارة الحرم، مع لمسات الذهبي الهادئ.',
+          'تتخلل الواجهات نوافذ زجاجية عاكسة باللون البني الداكن والبرونزي.',
+        ],
+      },
+    ],
+    infoSectionsEn: [
+      {
+        title: 'Architectural Composition (6 Connected Towers)',
+        items: [
+          'Six interconnected towers rising above a vast shared shopping podium, prayer hall, and central stepped escalator atrium.',
+          'Spans 26 to 31 floors with Hijazi-Islamic pointed arches, projecting Rawashin bays, and decorative rooftop crowns.',
+        ],
+      },
+      {
+        title: 'Palette & Finishes',
+        items: [
+          'Light sandy-beige and cream marble stone facades paired with muted quiet-gold accents harmonizing with the Haram.',
+          'Reflective dark brown and bronze curtain glazing throughout the towers and arched Musalla galleries.',
+        ],
+      },
+    ],
   },
   {
-    id: 'shamiyah-towers',
-    nameAr: 'أبراج الشامية',
-    nameEn: 'Al-Shamiyah Towers',
-    subtitleAr: 'الجانب الشمالي — أطراف الساحة الشمالية الغربية خلف التوسعة الثالثة',
-    subtitleEn: 'North Side — Far northwestern plaza behind the 3rd Expansion',
-    position: [-62, 66, -248],
-    cameraOffset: [-14, 62, -108],
-    targetOffset: [-62, 34, -248],
+    id: 'dar-al-tawhid',
+    nameAr: 'فندق دار التوحيد إنتركونتيننتال',
+    nameEn: 'Dar Al Tawhid Intercontinental',
+    subtitleAr: 'الجهة الغربية (الصف الأول) — أمام باب الملك فهد (79) وباب العمرة (62)',
+    subtitleEn: 'West Side (First Row) — Facing King Fahd Gate (79) & Bab Al-Umrah (62)',
+    position: [-160, 66, 4],
+    cameraOffset: [-48, 52, 22],
+    targetOffset: [-160, 32, 4],
     descriptionAr:
-      'أبراج الشامية على أطراف الساحة الشمالية البعيدة خلف توسعة الملك عبد الله وباب الملك عبد الله (100)؛ مصممة بألوان العمارة المكية من الحجر الرملي والرخام الفاتح وبارتفاع متوسط يحافظ على بروز مآذن الحرم.',
+      'فندق دار التوحيد إنتركونتيننتال في الصف الأول بالجهة الغربية مباشرة أمام باب الملك فهد (79) وباب العمرة (62)؛ يتميز بواجهته الكلاسيكية الأفقية العريضة من الحجر الرملي البيج الدافئ والأروقة المقوّسة والزجاج الأزرق العاكس.',
     descriptionEn:
-      'Al-Shamiyah Towers along the far northern plaza behind King Abdullah Expansion and Gate 100, styled in light Makkan sandstone and marble at a balanced height that preserves sightlines to the Haram minarets.',
+      'Dar Al Tawhid Intercontinental in the front row on the western side directly facing King Fahd Gate (79) and Bab Al-Umrah (62), celebrated for its wide classical horizontal warm-sandstone facade, pointed-arch colonnades, and sky-blue curtain glass.',
   },
   {
-    id: 'north-plaza-hotels',
-    nameAr: 'فنادق الساحة الشمالية',
-    nameEn: 'North Plaza Hotels',
-    subtitleAr: 'الجانب الشمالي — أطراف الساحة الشمالية الشرقية قرب باب المروة',
-    subtitleEn: 'North Side — Far northeastern plaza overlooking the Northern Expansion',
-    position: [62, 60, -248],
-    cameraOffset: [14, 58, -108],
-    targetOffset: [62, 30, -248],
+    id: 'jabal-omar',
+    nameAr: 'أبراج جبل عمر',
+    nameEn: 'Jabal Omar Towers',
+    subtitleAr: 'الجهة الغربية والجنوبية الغربية (الصف الثاني خلف دار التوحيد: كونراد، حياة ريجنسي، جميرا، العنوان، ماريوت)',
+    subtitleEn: 'West & SW (2nd Row behind Dar Al Tawhid: Conrad, Hyatt Regency, Jumeirah, Address, Marriott)',
+    position: [-230, 153, 24],
+    cameraOffset: [-26, 114, 118],
+    targetOffset: [-220, 68, 24],
     descriptionAr:
-      'فنادق الساحة الشمالية على الامتداد الشمالي الشرقي البعيد خلف توسعة الملك عبد الله؛ بألوان الحجر والرخام الهادئة ومسافة فاصلة واسعة تحفظ اتساع الساحة الشمالية.',
+      'أبراج جبل عمر (كونراد، حياة ريجنسي، جميرا، العنوان، ماريوت) في الصف الثاني غرب وجنوب غرب المسجد الحرام خلف فندق دار التوحيد وأمام باب الملك فهد (79) وباب العمرة (62)؛ تضم صفاً أمامياً من الأبراج المتناسقة ذات الرواشين الحجازية وسوق الخليل، ويعلو خلفها برجا فندق العنوان التوأمان المتصلان بالجسر المعلق.',
     descriptionEn:
-      'North Plaza Hotels bordering the distant northeastern edge of the grand northern plaza behind King Abdullah Expansion, designed in serene pale stone and marble preserving the open plaza expanse.',
+      'Jabal Omar Towers (Conrad, Hyatt Regency, Jumeirah, Address, Marriott) rising in the second row on the west and southwest behind Dar Al Tawhid facing King Fahd Gate (79) and Bab Al-Umrah (62), featuring front-row towers with Hijazi Rawashin above Souk Al-Khalil and the soaring twin Address towers linked by their skybridge.',
+  },
+  {
+    id: 'anjum-makkah',
+    nameAr: 'فندق أنجم مكة (جبل الكعبة)',
+    nameEn: 'Anjum Hotel Makkah (Jabal Al-Kaaba)',
+    subtitleAr: 'الجهة الشمالية الغربية — أمام ساحات وأبواب التوسعة السعودية الثالثة وباب الملك عبدالله (100)',
+    subtitleEn: 'Northwest Side — Facing 3rd Saudi Expansion Plazas & King Abdullah Gate (100)',
+    position: [-198, 88, -154],
+    cameraOffset: [-110, 68, -86],
+    targetOffset: [-198, 40, -154],
+    descriptionAr:
+      'فندق أنجم مكة على مرتفع جبل الكعبة شمال غرب المسجد الحرام، يتألف من 3 مبانٍ متدرجة متصلة على قاعدة (بوديوم) مشتركة بإجمالي 32 مستوى، ويجمع بين الطابع المكي والأندلسي بالكسوة الحجرية البيج الفاتح والأكتاف الرأسية وإطارات البرونز الداكن والزجاج الأزرق الداكن، مع قوس أندلسي علوي مفتوح وساحة بيازا ومظلات ونفق مشاة مكيف يتجه مباشرة نحو توسعة الملك عبدالله.',
+    descriptionEn:
+      'Anjum Hotel Makkah perched on Jabal Al-Kaaba northwest of the Sanctuary, comprising 3 interconnected stepped tower volumes on a shared 32-level podium blending Makkan-Andalusian heritage with modern engineering: creamy beige limestone cladding, projecting vertical pilasters, dark-bronze ribs and MEP belt, reflective blue-teal glazing, an open-sky Andalusian upper arch bridge, shaded arrival piazza canopies, and an air-conditioned pedestrian tunnel directly toward the King Abdullah Expansion.',
+    infoSectionsAr: [
+      {
+        title: 'التكوين والهيئة المعمارية (32 مستوى)',
+        items: [
+          '3 مبانٍ متدرجة متصلة على قاعدة (بوديوم) مشتركة تضم 26 طابقاً فندقيًا (>1,700 غرفة و26 مصعداً) وطابق خدمات ميكانيكية (MEP) والأرضي والميزانين والأول و3 طوابق سفلية.',
+          'أعمدة وبروزات رأسية تقسم الواجهة طوليًا، تتوجها أقواس أندلسية علوية وقوس سماوي مفتوح وتاج متدرج.',
+          'قاعدة سفلية بأقواس واسعة وساحة خارجية (بيازا) مظللة ونفق مشاة مكيف يتجه مباشرة إلى توسعة الملك عبدالله.',
+        ],
+      },
+      {
+        title: 'الألوان والخامات الخارجية',
+        items: [
+          'اللون الرئيسي: بيج فاتح / رملي كريمي يغلب على الكسوة الحجرية والأعمدة والأقواس العلوية.',
+          'التفاصيل والزجاج: إطارات وخطوط أفقية ورأسية باللون البني الداكن / البرونزي مع نوافذ زجاجية عاكسة باللون الأزرق الداكن والأخضر المزرق.',
+        ],
+      },
+    ],
+    infoSectionsEn: [
+      {
+        title: 'Massing & Architectural Profile (32 Levels)',
+        items: [
+          'Three interconnected stepped volumes on a shared podium spanning 26 hotel floors (>1,700 rooms, 26 elevators), MEP floor, ground, mezzanine, first floor, and 3 basement levels.',
+          'Projecting vertical stone pilasters, Andalusian crown arches, an open-sky central arch bridge, and stepped upper parapets.',
+          'Wide lower arcade, shaded arrival piazza canopies, and an air-conditioned pedestrian tunnel directly serving the King Abdullah Expansion.',
+        ],
+      },
+      {
+        title: 'Exterior Palette & Finishes',
+        items: [
+          'Primary Finish: Light sandy / creamy beige stone and aluminum cladding across walls, piers, and upper arches.',
+          'Secondary Trim & Glazing: Deep bronze/brown horizontal & vertical reveal frames paired with reflective dark blue-teal windows.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ghazza-towers',
+    nameAr: 'فنادق وأبراج الغزة',
+    nameEn: 'Al-Ghazza Hotels & Towers',
+    subtitleAr: 'الجهة الشمالية — خلف التوسعة والساحة الشمالية وباب الملك عبدالله (100) مقابل أبراج الساعة',
+    subtitleEn: 'North Side — Behind Northern Expansion & King Abdullah Gate (100), Opposite Clock Tower',
+    position: [-10, 102, -218],
+    cameraOffset: [26, 74, -126],
+    targetOffset: [-10, 48, -218],
+    descriptionAr:
+      'مجمع فنادق وأبراج الغزة (مثل منارات غزة وجراند مكة) في الجهة الشمالية خلف التوسعة السعودية الثالثة والساحة الشمالية وباب الملك عبدالله (100)، في الجهة المقابلة لأبراج الساعة؛ يجمع بين برجي منارات غزة المتدرجين وكتلة فندق جراند مكة العريضة ذات الأقواس الإسلامية والواجهات الحجرية الدافئة.',
+    descriptionEn:
+      'Al-Ghazza Hotels & Towers complex (including Manarat Ghazza and Grand Makkah Hotel) on the north side behind the 3rd Saudi Expansion, Northern Plaza, and King Abdullah Gate (100), directly opposite the Clock Tower, combining the stepped twin Manarat Ghazza towers and the broad arched sandstone facade of Grand Makkah.',
+  },
+  {
+    id: 'makkah-library',
+    nameAr: 'مكتبة مكة المكرمة',
+    nameEn: 'Makkah Al-Mukarramah Library',
+    subtitleAr: 'الساحة الشرقية المبلطة — شرق أبواب المسعى وباب السلام مباشرة',
+    subtitleEn: 'Eastern Paved Plaza — Directly East of Al-Mas\'a & Bab Al-Salam',
+    position: [166, 8.5, -12],
+    cameraOffset: [140, 7.2, 12.5],
+    targetOffset: [166, 3.6, -12],
+    descriptionAr:
+      'مبنى تاريخي بسيط من طابقين بارتفاع نحو 10 أمتار (24 × 13 متراً)، يقف منفرداً وسط الساحة الشرقية المبلطة شرق أبواب المسعى بنحو 300 إلى 455 متراً أسفل سفح جبل أبي قبيس باتجاه الغزة؛ يتميز بواجهاته الكريمية المائلة للصفرة ونوافذه المستطيلة ذات الإطارات الخشبية البنية واللوحة الخضراء «مكتبة مكة المكرمة» فوق المدخل الغربي المقابل للمسجد الحرام.',
+    descriptionEn:
+      'A historic two-story rectangular building (~24m × 13m × 10m tall) standing standalone in the paved eastern courtyard east of Al-Mas\'a near the foot of Mount Abi Qubays toward Al-Ghazza, featuring warm yellowish-cream plaster walls, symmetrical brown wood-framed rectangular windows, low organizing pedestrian barriers, and the emerald green "Makkah Al-Mukarramah Library" signboard above its west-facing entrance.',
+    infoSectionsAr: [
+      {
+        label: 'الموقع الدقيق:',
+        text: 'تقع شرق المسجد الحرام مباشرة بعد الخروج من أبواب المسعى الشرقية عبر الساحة الشرقية المبلطة، منفردةً أسفل سفح جبل أبي قبيس باتجاه منطقة الغزة.',
+      },
+      {
+        label: 'الشكل المعماري واللون:',
+        text: 'مبنى مستطيل من طابقين (24م × 13م × ارتفاع 10م) بلون أبيض مائل للصفرة (كريمي / بيج فاتح) وإطارات ونوافذ خشبية بنية ولوحات إرشادية زرقاء، تحيط به حواجز تنظيمية منخفضة.',
+      },
+      {
+        label: 'الواجهة الرئيسة:',
+        text: 'تتجه غرباً نحو المسجد الحرام وتعلو مدخلها لوحة خضراء مكتوب عليها «مكتبة مكة المكرمة» مع نوافذ متناسقة.',
+      },
+    ],
+    infoSectionsEn: [
+      {
+        label: 'Exact Location:',
+        text: 'Directly east of Masjid al-Haram outside the eastern doors of Al-Mas\'a across the tiled Eastern Plaza, standing alone near the foothills of Mount Abi Qubays toward Al-Ghazza.',
+      },
+      {
+        label: 'Architecture & Palette:',
+        text: 'Two-story rectangular structure (24m × 13m × 10m) finished in pale yellowish-cream stucco with brown wood-framed windows, blue info boards, and low surrounding pedestrian barriers.',
+      },
+      {
+        label: 'West Main Entrance:',
+        text: 'Faces Masjid al-Haram to the west with a recessed main portal crowned by the green signboard «مكتبة مكة المكرمة».',
+      },
+    ],
   },
 ];
 
@@ -540,9 +667,9 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
   {
     landmarkId: 'clock-tower',
     nearestGateId: 'gate-1',
-    nameAr: 'برج الساعة الملكي',
+    nameAr: 'أبراج الساعة (وقف الملك عبدالعزيز)',
     nameEn: 'Makkah Royal Clock Tower',
-    directionAr: 'الجانب الجنوبي',
+    directionAr: 'الجهة الجنوبية',
     directionEn: 'South Side',
     plazaStart: [-10, 0.28, 124],
     gateOverviewCamStart: [-34, 48, 146],
@@ -552,60 +679,86 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step1End: [-10, 0.25, 92],
     step2Waypoints: [
       [-10, 0.22, 92],
-      [-10, 0.22, 82],
-      [-10, 0.22, 66],
-      [-8.5, 0.22, 48],
-      [-5.5, 0.22, 34],
-      [2.0, 0.22, 22.5],
-      [7.4, 0.22, 13.8],
+      [-10, 0.22, 84],
+      [-10, 0.22, 62],
+      [-9.55, 0.22, 54.16],
+      [-6.07, 0.22, 46.10],
+      [-3.5, 0.22, 30.0],
+      [3.0, 0.22, 18.0],
       [9.62, 0.22, 9.62],
     ],
   },
   {
-    landmarkId: 'zamzam-tower',
-    nearestGateId: 'gate-88',
-    nameAr: 'برج زمزم',
-    nameEn: 'Zamzam Tower',
-    directionAr: 'الجانب الجنوبي',
-    directionEn: 'South Side',
-    plazaStart: [-66, 0.28, 124],
-    gateOverviewCamStart: [-88, 44, 118],
-    gateOverviewCamEnd: [-74, 18, 94],
-    gateOverviewTarget: [-60, 9, 68],
-    step1Start: [-60, 0.25, 76],
-    step1End: [-60, 0.25, 76],
+    landmarkId: 'al-safwah',
+    nearestGateId: 'gate-5',
+    nameAr: 'أبراج الصفوة',
+    nameEn: 'Al-Safwah Towers',
+    directionAr: 'الجهة الجنوبية الشرقية (أجياد)',
+    directionEn: 'Southeast Side (Ajyad)',
+    plazaStart: [92, 0.28, 126],
+    gateOverviewCamStart: [62, 44, 136],
+    gateOverviewCamEnd: [32, 16, 112],
+    gateOverviewTarget: [26, 9, 84],
+    step1Start: [26, 0.25, 92],
+    step1End: [26, 0.25, 92],
     step2Waypoints: [
-      [-60, 0.22, 76],
-      [-60, 0.22, 66],
-      [-48.0, 0.22, 52.0],
-      [-32.0, 0.22, 36.0],
-      [-14.0, 0.22, 23.0],
-      [3.0, 0.22, 13.8],
+      [26, 0.22, 92],
+      [26, 0.22, 84],
+      [26, 0.22, 62],
+      [17.0, 0.22, 56.0],
+      [15.89, 0.22, 53.07],
+      [12.04, 0.22, 44.92],
+      [10.0, 0.22, 24.0],
+      [9.62, 0.22, 9.62],
+    ],
+  },
+  {
+    landmarkId: 'makkah-hotel',
+    nearestGateId: 'gate-79',
+    nameAr: 'فندق وأبراج شركة مكة',
+    nameEn: 'Makkah Hotel & Towers (Hilton)',
+    directionAr: 'الجهة الجنوبية الغربية',
+    directionEn: 'Southwest Side',
+    plazaStart: [-110, 0.28, 72],
+    gateOverviewCamStart: [-124, 46, 76],
+    gateOverviewCamEnd: [-112, 18, 34],
+    gateOverviewTarget: [-86, 10, 24],
+    step1Start: [-92, 0.25, 24],
+    step1End: [-92, 0.25, 24],
+    step2Waypoints: [
+      [-92, 0.22, 24],
+      [-86, 0.22, 24],
+      [-62, 0.22, 24],
+      [-52.06, 0.22, 18.95],
+      [-42.96, 0.22, 17.79],
+      [-22, 0.22, 13.5],
+      [-6, 0.22, 14.5],
+      [5.5, 0.22, 12.6],
       [9.62, 0.22, 9.62],
     ],
   },
   {
     landmarkId: 'dar-al-tawhid',
     nearestGateId: 'gate-79',
-    nameAr: 'فندق دار التوحيد',
+    nameAr: 'فندق دار التوحيد إنتركونتيننتال',
     nameEn: 'Dar Al Tawhid Intercontinental',
-    directionAr: 'الجانب الغربي',
-    directionEn: 'West Side',
-    plazaStart: [-108, 0.28, 44],
-    gateOverviewCamStart: [-132, 46, 54],
+    directionAr: 'الجهة الغربية (الصف الأول)',
+    directionEn: 'West Side (First Row)',
+    plazaStart: [-110, 0.28, 12],
+    gateOverviewCamStart: [-132, 46, 42],
     gateOverviewCamEnd: [-112, 18, 32],
     gateOverviewTarget: [-86, 10, 24],
     step1Start: [-92, 0.25, 24],
     step1End: [-92, 0.25, 24],
     step2Waypoints: [
       [-92, 0.22, 24],
-      [-84, 0.22, 24],
-      [-68, 0.22, 23.0],
-      [-50.5, 0.22, 14.1],
-      [-41.5, 0.22, 11.6],
-      [-26, 0.22, 13.0],
-      [-12, 0.22, 14.5],
-      [4.8, 0.22, 12.6],
+      [-86, 0.22, 24],
+      [-62, 0.22, 24],
+      [-52.06, 0.22, 18.95],
+      [-42.96, 0.22, 17.79],
+      [-22, 0.22, 13.5],
+      [-6, 0.22, 14.5],
+      [5.5, 0.22, 12.6],
       [9.62, 0.22, 9.62],
     ],
   },
@@ -614,9 +767,9 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     nearestGateId: 'gate-62',
     nameAr: 'أبراج جبل عمر',
     nameEn: 'Jabal Omar Towers',
-    directionAr: 'الجانب الغربي',
-    directionEn: 'West Side',
-    plazaStart: [-108, 0.28, -42],
+    directionAr: 'الجهة الغربية والجنوبية الغربية (الصف الثاني)',
+    directionEn: 'West & Southwest Side (Second Row)',
+    plazaStart: [-110, 0.28, -32],
     gateOverviewCamStart: [-112, 42, -64],
     gateOverviewCamEnd: [-92, 18, -44],
     gateOverviewTarget: [-54, 9, -34],
@@ -625,140 +778,135 @@ export const TOUR_EXTERIOR_ORIGINS: TourExteriorLandmarkOrigin[] = [
     step2Waypoints: [
       [-58, 0.22, -35],
       [-54, 0.22, -34],
-      [-32.2, 0.22, -20.2],
-      [-16.0, 0.22, -4.0],
-      [-7.5, 0.22, 10.0],
-      [2.5, 0.22, 12.8],
+      [-46.29, 0.22, -30.44],
+      [-40.27, 0.22, -23.25],
+      [-22, 0.22, -10.0],
+      [-12.0, 0.22, 5.0],
+      [-3.0, 0.22, 12.8],
+      [5.5, 0.22, 12.0],
       [9.62, 0.22, 9.62],
     ],
   },
   {
-    landmarkId: 'al-safwah',
-    nearestGateId: 'gate-15',
-    nameAr: 'أبراج الصفوة',
-    nameEn: 'Al-Safwah Towers',
-    directionAr: 'الجانب الشرقي',
-    directionEn: 'East Side',
-    plazaStart: [118, 0.28, 54],
-    gateOverviewCamStart: [118, 21, 44],
-    gateOverviewCamEnd: [108, 17, 36],
-    gateOverviewTarget: [88.7, 9, 28],
-    step1Start: [92, 0.25, 28],
-    step1End: [92, 0.25, 28],
-    step2Waypoints: [
-      [92, 0.22, 28],
-      [82.0, 0.22, 27],
-      [81.0, 0.22, 44.0],
-      [79.0, 0.22, 58.2],
-      [71.0, 0.22, 59.6],
-      [64.5, 0.22, 60.6],
-      [59.4, 0.22, 60.6],
-      [55.0, 0.22, 53.0],
-      [45.0, 0.22, 40.0],
-      [32.0, 0.22, 25.0],
-      [18.0, 0.22, 14.0],
-      [9.62, 0.22, 9.62],
-    ],
-  },
-  {
-    landmarkId: 'makkah-hotel',
-    nearestGateId: 'gate-22',
-    nameAr: 'أبراج وفندق مكة',
-    nameEn: 'Makkah Hotel & Towers',
-    directionAr: 'الجانب الشرقي',
-    directionEn: 'East Side',
-    plazaStart: [118, 0.28, -42],
-    gateOverviewCamStart: [118, 21, -46],
-    gateOverviewCamEnd: [108, 17, -36],
-    gateOverviewTarget: [88.7, 9, -28],
-    step1Start: [92, 0.25, -28],
-    step1End: [92, 0.25, -28],
-    step2Waypoints: [
-      [92, 0.22, -28],
-      [82.0, 0.22, -27],
-      [81.0, 0.22, -44.0],
-      [79.0, 0.22, -58.5],
-      [71.0, 0.22, -59.6],
-      [64.5, 0.22, -60.6],
-      [60.25, 0.22, -60.6],
-      [55.2, 0.22, -60.2],
-      [44.0, 0.22, -44.0],
-      [28.0, 0.22, -24.0],
-      [17.0, 0.22, -8.5],
-      [14.6, 0.22, 3.2],
-      [9.62, 0.22, 9.62],
-    ],
-  },
-  {
-    landmarkId: 'shamiyah-towers',
+    landmarkId: 'anjum-makkah',
     nearestGateId: 'gate-100',
-    nameAr: 'أبراج الشامية',
-    nameEn: 'Al-Shamiyah Towers',
-    directionAr: 'الجانب الشمالي',
-    directionEn: 'North Side',
-    plazaStart: [-62, 0.28, -176],
-    gateOverviewCamStart: [-34, 52, -205],
-    gateOverviewCamEnd: [-18, 22, -176],
+    nameAr: 'فندق أنجم مكة (جبل الكعبة)',
+    nameEn: 'Anjum Hotel Makkah (Jabal Al-Kaaba)',
+    directionAr: 'الجهة الشمالية الغربية',
+    directionEn: 'Northwest Side',
+    plazaStart: [-94, 0.28, -176],
+    gateOverviewCamStart: [-42, 54, -206],
+    gateOverviewCamEnd: [-16, 22, -180],
     gateOverviewTarget: [0, 12, -155],
     step1Start: [0, 0.25, -158],
     step1End: [0, 0.25, -158],
     step2Waypoints: [
       [0, 0.22, -158],
-      [0, 0.22, -142],
-      [0, 0.22, -118],
-      [0, 0.22, -88],
-      [0, 0.22, -62],
-      [0, 0.22, -32],
-      [11.8, 0.22, -14],
-      [14.2, 0.22, -3.5],
-      [13.2, 0.22, 4.8],
+      [0, 0.22, -132],
+      [0, 0.22, -102],
+      [0, 0.22, -63],
+      [3.3, 0.22, -58.0],
+      [3.22, 0.22, -55.31],
+      [4.70, 0.22, -50.87],
+      [6.34, 0.22, -48.18],
+      [6.07, 0.22, -46.10],
+      [6.0, 0.22, -28.0],
+      [12.5, 0.22, -12.0],
+      [14.2, 0.22, -2.0],
+      [13.0, 0.22, 5.5],
       [9.62, 0.22, 9.62],
     ],
   },
   {
-    landmarkId: 'north-plaza-hotels',
-    nearestGateId: 'gate-25',
-    nameAr: 'فنادق الساحة الشمالية',
-    nameEn: 'North Plaza Hotels',
-    directionAr: 'الجانب الشمالي',
+    landmarkId: 'ghazza-towers',
+    nearestGateId: 'gate-100',
+    nameAr: 'فنادق وأبراج الغزة',
+    nameEn: 'Al-Ghazza Hotels & Towers',
+    directionAr: 'الجهة الشمالية',
     directionEn: 'North Side',
-    plazaStart: [62, 0.28, -176],
-    gateOverviewCamStart: [96, 42, -138],
-    gateOverviewCamEnd: [81, 17, -112],
-    gateOverviewTarget: [73.4, 9, -81.5],
-    step1Start: [73.4, 0.25, -86],
-    step1End: [73.4, 0.25, -86],
+    plazaStart: [-10, 0.28, -176],
+    gateOverviewCamStart: [-32, 50, -202],
+    gateOverviewCamEnd: [-14, 22, -180],
+    gateOverviewTarget: [0, 12, -155],
+    step1Start: [0, 0.25, -158],
+    step1End: [0, 0.25, -158],
     step2Waypoints: [
-      [73.4, 0.22, -86],
-      [73.4, 0.22, -81.5],
-      [65.5, 0.22, -75.5],
-      [65.0, 0.22, -61.8],
-      [60.25, 0.22, -60.6],
-      [55.2, 0.22, -60.2],
-      [45.0, 0.22, -45.0],
-      [31.0, 0.22, -27.0],
-      [17.5, 0.22, -10.5],
-      [14.6, 0.22, 3.2],
+      [0, 0.22, -158],
+      [0, 0.22, -132],
+      [0, 0.22, -102],
+      [0, 0.22, -63],
+      [3.3, 0.22, -58.0],
+      [3.22, 0.22, -55.31],
+      [4.70, 0.22, -50.87],
+      [6.34, 0.22, -48.18],
+      [6.07, 0.22, -46.10],
+      [6.0, 0.22, -28.0],
+      [12.5, 0.22, -12.0],
+      [14.2, 0.22, -2.0],
+      [13.0, 0.22, 5.5],
+      [9.62, 0.22, 9.62],
+    ],
+  },
+  {
+    landmarkId: 'makkah-library',
+    nearestGateId: 'gate-19',
+    nameAr: 'مكتبة مكة المكرمة',
+    nameEn: 'Makkah Al-Mukarramah Library',
+    directionAr: 'الجهة الشرقية (الساحة الشرقية)',
+    directionEn: 'East Side (Eastern Plaza)',
+    plazaStart: [114, 0.28, -8],
+    gateOverviewCamStart: [134, 42, -18],
+    gateOverviewCamEnd: [116, 16, 0],
+    gateOverviewTarget: [88.7, 8, 0],
+    step1Start: [92, 0.25, 0],
+    step1End: [92, 0.25, 0],
+    step2Waypoints: [
+      [92, 0.22, 0],
+      [88.7, 0.22, 0],
+      [87.8, 0.22, 2.2],
+      [86.0, 0.22, 3.0],
+      [76.05, 0.22, 3.1],
+      [70.75, 0.22, 3.1],
+      [66.5, 0.22, 3.1],
+      [66.5, 0.22, 32],
+      [66.5, 0.22, 48.0],
+      [62.5, 0.22, 52.1],
+      [59.4, 0.22, 52.7],
+      [54.2, 0.15, 53.28],
+      [44.5, 0.22, 48.0],
+      [38.02, 0.22, 40.30],
+      [32.88, 0.22, 32.88],
+      [18.5, 0.22, 18.0],
       [9.62, 0.22, 9.62],
     ],
   },
 ];
 
-// Outer courtyard ring around the entire Masjid al-Haram footprint (clears all buildings & minarets)
-const RING_X_MIN = -98;
-const RING_X_MAX = 97;
-const RING_Z_MIN = -168;
-const RING_Z_MAX = 100;
-const RING_W = RING_X_MAX - RING_X_MIN; // 189 (South/North)
-const RING_D = RING_Z_MAX - RING_Z_MIN; // 224 (East/West)
-const RING_PERIM = 2 * (RING_W + RING_D); // 788
+// Outer courtyard ring around the entire Masjid al-Haram footprint (clears all buildings, umbrellas, lamps & minarets)
+const RING_X_MIN = -106.0;
+const RING_X_MAX = 99.0;
+const RING_Z_MIN = -175.0;
+const RING_Z_MAX = 121.5;
+const RING_W = RING_X_MAX - RING_X_MIN; // 205 (South/North)
+const RING_D = RING_Z_MAX - RING_Z_MIN; // 296.5 (East/West)
+const RING_PERIM = 2 * (RING_W + RING_D); // 1003
 
-// Perimeter corners ordered counter-clockwise: SW -> SE -> NE -> NW
-const RING_CORNERS: Array<{ s: number; pt: [number, number, number] }> = [
+// Perimeter corners + intermediate stations ordered counter-clockwise so CatmullRom curves stay straight along ring corridors
+const RING_STATIONS: Array<{ s: number; pt: [number, number, number] }> = [
   { s: 0, pt: [RING_X_MIN, 0.28, RING_Z_MAX] },
+  { s: RING_W * 0.5, pt: [(RING_X_MIN + RING_X_MAX) * 0.5, 0.28, RING_Z_MAX] },
   { s: RING_W, pt: [RING_X_MAX, 0.28, RING_Z_MAX] },
+  { s: RING_W + (RING_Z_MAX - 88), pt: [RING_X_MAX, 0.28, 88] },
+  { s: RING_W + (RING_Z_MAX - 45), pt: [RING_X_MAX, 0.28, 45] },
+  { s: RING_W + (RING_Z_MAX - 0), pt: [RING_X_MAX, 0.28, 0] },
+  { s: RING_W + (RING_Z_MAX - (-45)), pt: [RING_X_MAX, 0.28, -45] },
+  { s: RING_W + (RING_Z_MAX - (-88)), pt: [RING_X_MAX, 0.28, -88] },
   { s: RING_W + RING_D, pt: [RING_X_MAX, 0.28, RING_Z_MIN] },
+  { s: RING_W + RING_D + RING_W * 0.5, pt: [(RING_X_MIN + RING_X_MAX) * 0.5, 0.28, RING_Z_MIN] },
   { s: 2 * RING_W + RING_D, pt: [RING_X_MIN, 0.28, RING_Z_MIN] },
+  { s: 2 * RING_W + RING_D + (-88 - RING_Z_MIN), pt: [RING_X_MIN, 0.28, -88] },
+  { s: 2 * RING_W + RING_D + (0 - RING_Z_MIN), pt: [RING_X_MIN, 0.28, 0] },
+  { s: 2 * RING_W + RING_D + (60 - RING_Z_MIN), pt: [RING_X_MIN, 0.28, 60] },
 ];
 
 type RingSide = 'south' | 'east' | 'north' | 'west';
@@ -805,84 +953,207 @@ export const buildExteriorLandmarkToGateWaypoints = (
   const startPt: [number, number, number] = [...origin.plazaStart];
 
   let startSide: RingSide = 'south';
-  if (landmarkId === 'jabal-omar' || landmarkId === 'dar-al-tawhid') startSide = 'west';
-  else if (landmarkId === 'shamiyah-towers' || landmarkId === 'north-plaza-hotels') {
+  if (
+    landmarkId === 'jabal-omar' ||
+    landmarkId === 'dar-al-tawhid' ||
+    landmarkId === 'makkah-hotel'
+  ) {
+    startSide = 'west';
+  } else if (landmarkId === 'anjum-makkah' || landmarkId === 'ghazza-towers') {
     startSide = 'north';
-  } else if (landmarkId === 'al-safwah' || landmarkId === 'makkah-hotel') {
+  } else if (landmarkId === 'makkah-library') {
     startSide = 'east';
   }
 
   const startRing = snapPointToRing(startPt[0], startPt[2], startSide);
 
-  const [gx, , gz] = gate.position;
-  const [ex, , ez] = gate.exteriorCamera;
-  const dx = ex - gx;
-  const dz = ez - gz;
-  const dLen = Math.hypot(dx, dz) || 1;
-  const ux = dx / dLen;
-  const uz = dz / dLen;
-
-  const gateTarget: [number, number, number] = [gx + ux * 3.4, 0.28, gz + uz * 3.4];
-
-  let endRing: { pt: [number, number, number]; s: number };
+  let gateSide: RingSide = 'south';
+  let ringAnchorX = gate.position[0];
+  let ringAnchorZ = gate.position[2];
   const tailPoints: Array<[number, number, number]> = [];
 
-  if (gate.direction === 'north') {
-    // Northern Riwaq gates lie south of the 3rd Saudi Expansion: enter via Gate 100 central aisle
-    endRing = snapPointToRing(0, RING_Z_MIN, 'north');
-    tailPoints.push(
-      [0, 0.28, -142],
-      [0, 0.28, -118],
-      [0, 0.28, -72],
-      [gx, 0.28, gz - 7.5],
-      gateTarget
-    );
-  } else if (gate.id === 'gate-27') {
-    // Bab Al-Qubbah (NE corner): clear 3rd Expansion SE wall before curving to doorway
-    endRing = snapPointToRing(92, -68, 'east');
-    tailPoints.push([65, 0.28, -68], [63, 0.28, -56], gateTarget);
-  } else {
-    const approachPt: [number, number, number] = [gx + ux * 11, 0.28, gz + uz * 11];
-    let gateSide: RingSide = 'south';
-    if (gate.direction === 'south' || gate.id === 'gate-13') gateSide = 'south';
-    else if (gate.direction === 'east') gateSide = 'east';
-    else if (gate.direction === 'expansion') {
-      gateSide =
-        gate.id === 'gate-119' ? 'east' : gate.id === 'gate-160' ? 'west' : 'north';
-    } else if (gate.direction === 'west') {
-      gateSide = gz > 42 && Math.abs(uz) >= Math.abs(ux) * 0.7 ? 'south' : 'west';
+  switch (gate.id) {
+    case 'gate-1':
+      gateSide = 'south';
+      ringAnchorX = -10.0;
+      tailPoints.push([-10.0, 0.28, 104.0], [-10.0, 0.28, 87.6]);
+      break;
+    case 'gate-5':
+      gateSide = 'south';
+      ringAnchorX = 28.5;
+      tailPoints.push([28.5, 0.28, 103.5], [28.2, 0.28, 97.5], [26.0, 0.28, 87.6]);
+      break;
+    case 'gate-8':
+      gateSide = 'south';
+      ringAnchorX = 51.2;
+      tailPoints.push([51.2, 0.28, 111.0], [50.6, 0.28, 98.0], [48.6, 0.28, 85.0], [48.5, 0.28, 77.5]);
+      break;
+    case 'gate-13':
+      gateSide = 'south';
+      ringAnchorX = 73.4;
+      tailPoints.push([73.4, 0.28, 108.0], [73.4, 0.28, 102.3]);
+      break;
+    case 'gate-15':
+      gateSide = 'east';
+      ringAnchorZ = 28.0;
+      tailPoints.push([92.1, 0.28, 28.0]);
+      break;
+    case 'gate-19':
+      gateSide = 'east';
+      ringAnchorZ = 0.0;
+      tailPoints.push([92.2, 0.28, 0.0]);
+      break;
+    case 'gate-22':
+      gateSide = 'east';
+      ringAnchorZ = -28.0;
+      tailPoints.push([92.1, 0.28, -28.0]);
+      break;
+    case 'gate-25':
+      gateSide = 'east';
+      ringAnchorZ = -94.0;
+      tailPoints.push([84.0, 0.28, -94.0], [73.4, 0.28, -93.0], [73.4, 0.28, -85.0]);
+      break;
+    case 'gate-40':
+      gateSide = 'north';
+      ringAnchorX = 0.0;
+      tailPoints.push(
+        [0.0, 0.28, -162.0],
+        [0.0, 0.28, -155.0],
+        [0.0, 0.28, -132.0],
+        [0.0, 0.28, -102.0],
+        [0.0, 0.28, -74.0],
+        [0.0, 0.28, -66.2],
+        [4.5, 0.28, -66.2],
+        [20.0, 0.28, -66.2],
+        [42.0, 0.28, -66.4],
+        [42.0, 0.28, -63.2]
+      );
+      break;
+    case 'gate-45':
+      gateSide = 'north';
+      ringAnchorX = 0.0;
+      tailPoints.push(
+        [0.0, 0.28, -162.0],
+        [0.0, 0.28, -155.0],
+        [0.0, 0.28, -132.0],
+        [0.0, 0.28, -102.0],
+        [0.0, 0.28, -74.0],
+        [0.0, 0.28, -66.6]
+      );
+      break;
+    case 'gate-53':
+      gateSide = 'north';
+      ringAnchorX = 0.0;
+      tailPoints.push(
+        [0.0, 0.28, -162.0],
+        [0.0, 0.28, -155.0],
+        [0.0, 0.28, -132.0],
+        [0.0, 0.28, -102.0],
+        [0.0, 0.28, -74.0],
+        [0.0, 0.28, -66.2],
+        [-4.5, 0.28, -66.2],
+        [-20.0, 0.28, -66.2],
+        [-35.8, 0.28, -66.2],
+        [-36.0, 0.28, -62.2],
+        [-37.5, 0.28, -61.95],
+        [-39.0, 0.28, -61.85]
+      );
+      break;
+    case 'gate-100':
+      gateSide = 'north';
+      ringAnchorX = 0.0;
+      tailPoints.push([0.0, 0.28, -165.0], [0.0, 0.28, -158.6]);
+      break;
+    case 'gate-104':
+      gateSide = 'north';
+      ringAnchorX = 28.0;
+      tailPoints.push([28.0, 0.28, -164.0], [29.6, 0.28, -156.5], [30.0, 0.28, -153.4]);
+      break;
+    case 'gate-142':
+      gateSide = 'north';
+      ringAnchorX = -28.0;
+      tailPoints.push([-28.0, 0.28, -164.0], [-29.6, 0.28, -156.5], [-30.0, 0.28, -153.4]);
+      break;
+    case 'gate-119':
+      gateSide = 'east';
+      ringAnchorZ = -94.0;
+      tailPoints.push([64.0, 0.28, -94.0], [59.8, 0.28, -90.4], [57.8, 0.28, -87.4]);
+      break;
+    case 'gate-160':
+      gateSide = 'west';
+      ringAnchorZ = -86.0;
+      tailPoints.push([-92.0, 0.28, -86.0], [-79.4, 0.28, -86.0]);
+      break;
+    case 'gate-62':
+      gateSide = 'west';
+      ringAnchorZ = -42.0;
+      tailPoints.push([-78.0, 0.28, -42.0], [-61.5, 0.28, -38.7], [-56.9, 0.28, -35.8]);
+      break;
+    case 'gate-70':
+      gateSide = 'west';
+      ringAnchorZ = -6.5;
+      tailPoints.push([-88.0, 0.28, -6.5], [-72.0, 0.28, -6.8], [-66.9, 0.28, -6.3]);
+      break;
+    case 'gate-79':
+      gateSide = 'west';
+      ringAnchorZ = 24.0;
+      tailPoints.push([-96.0, 0.28, 24.0], [-89.5, 0.28, 24.0]);
+      break;
+    case 'gate-88':
+      if (startSide === 'west' || landmarkId === 'anjum-makkah') {
+        gateSide = 'west';
+        ringAnchorZ = 82.0;
+        tailPoints.push([-82.0, 0.28, 82.0], [-62.0, 0.28, 82.0], [-60.0, 0.28, 79.0], [-60.0, 0.28, 71.5]);
+      } else {
+        gateSide = 'south';
+        ringAnchorX = -60.0;
+        tailPoints.push([-60.0, 0.28, 102.0], [-60.0, 0.28, 82.0], [-60.0, 0.28, 71.5]);
+      }
+      break;
+    default: {
+      const [gx, , gz] = gate.position;
+      const [ex, , ez] = gate.exteriorCamera;
+      const dx = ex - gx;
+      const dz = ez - gz;
+      const dLen = Math.hypot(dx, dz) || 1;
+      const ux = dx / dLen;
+      const uz = dz / dLen;
+      ringAnchorX = gx + ux * 11;
+      ringAnchorZ = gz + uz * 11;
+      tailPoints.push([ringAnchorX, 0.28, ringAnchorZ], [gx + ux * 3.4, 0.28, gz + uz * 3.4]);
+      break;
     }
-    endRing = snapPointToRing(approachPt[0], approachPt[2], gateSide);
-    tailPoints.push(approachPt, gateTarget);
   }
+
+  const endRing = snapPointToRing(ringAnchorX, ringAnchorZ, gateSide);
 
   // Walk the shorter arc along the outer courtyard rectangle from startRing.s to endRing.s
   const ccwDist = (endRing.s - startRing.s + RING_PERIM) % RING_PERIM;
   const cwDist = (startRing.s - endRing.s + RING_PERIM) % RING_PERIM;
-  const cornerPts: Array<[number, number, number]> = [];
+  const stationPts: Array<[number, number, number]> = [];
 
   if (ccwDist <= cwDist) {
-    const crossed = RING_CORNERS.map((c) => ({
+    RING_STATIONS.map((c) => ({
       dist: (c.s - startRing.s + RING_PERIM) % RING_PERIM,
       pt: c.pt,
     }))
       .filter((item) => item.dist > 3 && item.dist < ccwDist - 3)
-      .sort((a, b) => a.dist - b.dist);
-    crossed.forEach((c) => cornerPts.push(c.pt));
+      .sort((a, b) => a.dist - b.dist)
+      .forEach((c) => stationPts.push(c.pt));
   } else {
-    const crossed = RING_CORNERS.map((c) => ({
+    RING_STATIONS.map((c) => ({
       dist: (startRing.s - c.s + RING_PERIM) % RING_PERIM,
       pt: c.pt,
     }))
       .filter((item) => item.dist > 3 && item.dist < cwDist - 3)
-      .sort((a, b) => a.dist - b.dist);
-    crossed.forEach((c) => cornerPts.push(c.pt));
+      .sort((a, b) => a.dist - b.dist)
+      .forEach((c) => stationPts.push(c.pt));
   }
 
   const raw: Array<[number, number, number]> = [
     startPt,
     startRing.pt,
-    ...cornerPts,
+    ...stationPts,
     endRing.pt,
     ...tailPoints,
   ];
@@ -897,11 +1168,263 @@ export const buildExteriorLandmarkToGateWaypoints = (
     }
     const prev = deduped[deduped.length - 1];
     const d = Math.hypot(pt[0] - prev[0], pt[2] - prev[2]);
-    if (d >= 2.8 || i === raw.length - 1) {
+    if (d >= 2.2 || i === raw.length - 1) {
       deduped.push(pt);
     }
   }
   return deduped;
+};
+
+export const buildGateInteriorWaypoints = (
+  gate: HaramGateInfo
+): Array<[number, number, number]> => {
+  switch (gate.id) {
+    case 'gate-1':
+      return [
+        [-10.0, 0.28, 92.0],
+        [-10.0, 0.28, 84.0],
+        [-10.0, 0.28, 62.0],
+        [-9.55, 0.28, 54.16],
+        [-6.07, 0.28, 46.10],
+        [-3.0, 0.28, 22.0],
+      ];
+    case 'gate-5':
+      return [
+        [26.5, 0.28, 92.0],
+        [26.0, 0.28, 84.0],
+        [26.0, 0.28, 62.0],
+        [17.0, 0.28, 56.0],
+        [15.89, 0.28, 53.07],
+        [12.04, 0.28, 44.92],
+        [6.5, 0.28, 21.0],
+      ];
+    case 'gate-8':
+      return [
+        [48.5, 0.28, 82.0],
+        [48.5, 0.28, 74.0],
+        [48.5, 0.28, 62.0],
+        [39.5, 0.28, 52.0],
+        [33.08, 0.28, 44.44],
+        [28.31, 0.28, 36.89],
+        [15.0, 0.28, 20.0],
+      ];
+    case 'gate-13':
+      return [
+        [73.4, 0.28, 106.5],
+        [73.4, 0.28, 98.8],
+        [73.4, 0.28, 84.0],
+        [79.5, 0.28, 76.5],
+        [80.2, 0.28, 70.0],
+        [79.5, 0.28, 58.0],
+      ];
+    case 'gate-15':
+      return [
+        [95.0, 0.28, 28.0],
+        [88.7, 0.28, 28.0],
+        [86.55, 0.28, 27.25],
+        [80.2, 0.28, 27.25],
+        [80.2, 0.28, 42.0],
+        [79.5, 0.28, 58.0],
+      ];
+    case 'gate-19':
+      return [
+        [95.0, 0.28, 0.0],
+        [88.7, 0.28, 0.0],
+        [87.8, 0.28, 2.2],
+        [86.0, 0.28, 3.0],
+        [76.05, 0.28, 3.1],
+        [70.75, 0.28, 3.1],
+        [66.5, 0.28, 3.1],
+        [66.5, 0.28, 28.0],
+        [66.5, 0.28, 56.0],
+      ];
+    case 'gate-22':
+      return [
+        [95.0, 0.28, -28.0],
+        [88.7, 0.28, -28.0],
+        [86.55, 0.28, -27.25],
+        [80.8, 0.28, -27.25],
+        [80.2, 0.28, -42.0],
+        [79.5, 0.28, -58.0],
+      ];
+    case 'gate-25':
+      return [
+        [73.4, 0.28, -90.0],
+        [73.4, 0.28, -81.5],
+        [73.4, 0.28, -79.2],
+        [80.2, 0.28, -75.5],
+        [80.2, 0.28, -69.5],
+        [79.5, 0.28, -58.0],
+      ];
+    case 'gate-40':
+      return [
+        [42.0, 0.28, -66.0],
+        [42.0, 0.28, -60.0],
+        [35.5, 0.28, -47.7],
+        [33.08, 0.28, -44.44],
+        [28.31, 0.28, -36.89],
+        [16.0, 0.28, -21.0],
+      ];
+    case 'gate-45':
+      return [
+        [0.0, 0.28, -70.5],
+        [0.0, 0.28, -63.0],
+        [3.3, 0.28, -58.0],
+        [3.22, 0.28, -55.31],
+        [4.70, 0.28, -50.87],
+        [6.34, 0.28, -48.18],
+        [6.07, 0.28, -46.10],
+        [4.0, 0.28, -32.0],
+        [0.0, 0.28, -22.0],
+      ];
+    case 'gate-53':
+      return [
+        [-36.0, 0.28, -65.5],
+        [-36.0, 0.28, -62.2],
+        [-38.8, 0.28, -61.9],
+        [-39.0, 0.28, -60.0],
+        [-32.97, 0.28, -50.73],
+        [-29.5, 0.28, -51.1],
+        [-27.70, 0.28, -47.98],
+        [-23.25, 0.28, -40.27],
+        [-14.0, 0.28, -21.0],
+      ];
+    case 'gate-100':
+      return [
+        [0.0, 0.28, -164.0],
+        [0.0, 0.28, -155.0],
+        [0.0, 0.28, -132.0],
+        [0.0, 0.28, -102.0],
+        [0.0, 0.28, -72.0],
+        [0.0, 0.28, -63.0],
+        [3.3, 0.28, -58.0],
+        [3.22, 0.28, -55.31],
+        [4.70, 0.28, -50.87],
+        [6.34, 0.28, -48.18],
+        [6.07, 0.28, -46.10],
+        [4.0, 0.28, -32.0],
+        [0.0, 0.28, -22.0],
+      ];
+    case 'gate-104':
+      return [
+        [29.6, 0.28, -156.5],
+        [30.0, 0.28, -150.0],
+        [28.5, 0.28, -145.5],
+        [28.5, 0.28, -139.5],
+        [10.5, 0.28, -139.5],
+        [0.0, 0.28, -137.0],
+        [0.0, 0.28, -132.0],
+        [0.0, 0.28, -102.0],
+        [0.0, 0.28, -72.0],
+        [0.0, 0.28, -63.0],
+        [3.3, 0.28, -58.0],
+        [3.22, 0.28, -55.31],
+        [4.70, 0.28, -50.87],
+        [6.34, 0.28, -48.18],
+        [6.07, 0.28, -46.10],
+        [4.0, 0.28, -32.0],
+        [0.0, 0.28, -22.0],
+      ];
+    case 'gate-142':
+      return [
+        [-29.6, 0.28, -156.5],
+        [-30.0, 0.28, -150.0],
+        [-28.5, 0.28, -145.5],
+        [-28.5, 0.28, -139.5],
+        [-10.5, 0.28, -139.5],
+        [0.0, 0.28, -137.0],
+        [0.0, 0.28, -132.0],
+        [0.0, 0.28, -102.0],
+        [0.0, 0.28, -72.0],
+        [0.0, 0.28, -63.0],
+        [-3.3, 0.28, -58.0],
+        [-3.22, 0.28, -55.31],
+        [-4.70, 0.28, -50.87],
+        [-6.34, 0.28, -48.18],
+        [-6.07, 0.28, -46.10],
+        [-4.0, 0.28, -32.0],
+        [0.0, 0.28, -22.0],
+      ];
+    case 'gate-119':
+      return [
+        [59.8, 0.28, -90.4],
+        [57.8, 0.28, -87.4],
+        [56.1, 0.28, -86.9],
+        [53.2, 0.28, -86.5],
+        [9.5, 0.28, -86.5],
+        [0.0, 0.28, -86.5],
+        [0.0, 0.28, -72.0],
+        [0.0, 0.28, -63.0],
+        [3.3, 0.28, -58.0],
+        [3.22, 0.28, -55.31],
+        [4.70, 0.28, -50.87],
+        [6.34, 0.28, -48.18],
+        [6.07, 0.28, -46.10],
+        [4.0, 0.28, -32.0],
+        [0.0, 0.28, -22.0],
+      ];
+    case 'gate-160':
+      return [
+        [-84.0, 0.28, -86.0],
+        [-76.0, 0.28, -86.0],
+        [-67.0, 0.28, -86.25],
+        [-54.5, 0.28, -86.5],
+        [-9.5, 0.28, -87.1],
+        [0.0, 0.28, -87.0],
+        [0.0, 0.28, -72.0],
+        [0.0, 0.28, -63.0],
+        [-3.3, 0.28, -58.0],
+        [-3.22, 0.28, -55.31],
+        [-4.70, 0.28, -50.87],
+        [-6.34, 0.28, -48.18],
+        [-6.07, 0.28, -46.10],
+        [-4.0, 0.28, -32.0],
+        [0.0, 0.28, -22.0],
+      ];
+    case 'gate-62':
+      return [
+        [-61.5, 0.28, -38.7],
+        [-54.0, 0.28, -34.0],
+        [-46.29, 0.28, -30.44],
+        [-40.27, 0.28, -23.25],
+        [-20.0, 0.28, -12.0],
+      ];
+    case 'gate-70':
+      return [
+        [-72.0, 0.28, -6.8],
+        [-63.5, 0.28, -6.0],
+        [-55.03, 0.28, -6.43],
+        [-46.10, 0.28, -6.07],
+        [-22.0, 0.28, -3.5],
+      ];
+    case 'gate-79':
+      return [
+        [-95.0, 0.28, 24.0],
+        [-86.0, 0.28, 24.0],
+        [-62.0, 0.28, 24.0],
+        [-52.06, 0.28, 18.95],
+        [-42.96, 0.28, 17.79],
+        [-20.0, 0.28, 10.0],
+      ];
+    case 'gate-88':
+      return [
+        [-60.0, 0.28, 76.0],
+        [-60.0, 0.28, 68.0],
+        [-60.0, 0.28, 56.0],
+        [-38.02, 0.28, 40.30],
+        [-32.88, 0.28, 32.88],
+        [-16.0, 0.28, 16.0],
+      ];
+    default: {
+      const outsideX = gate.exteriorCamera[0] * 0.35 + gate.position[0] * 0.65;
+      const outsideZ = gate.exteriorCamera[2] * 0.35 + gate.position[2] * 0.65;
+      return [
+        [outsideX, 0.28, outsideZ],
+        [gate.position[0], 0.28, gate.position[2]],
+        [gate.interiorWalkPoint[0], 0.28, gate.interiorWalkPoint[2]],
+      ];
+    }
+  }
 };
 
 export const HARAM_GATES: HaramGateInfo[] = [

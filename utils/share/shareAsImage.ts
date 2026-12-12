@@ -8,6 +8,7 @@ import {
     setSelectedShareDesign,
     getShareDesignMeta,
     getDesignTypographyTheme,
+    getVectorDesignSafeInsets,
     drawSanaaniBackdropAndFrame,
     drawSanaaniUpperQamariya,
     drawSanaaniLowerMotif,
@@ -47,13 +48,11 @@ import {
     drawQuranPageLowerMotif,
 } from './shareCardDesignsQuran';
 import {
-    isScenicShareDesignId,
-    drawScenicBackdropAndFrame,
-} from './shareCardDesignsScenic';
-import {
-    isBreathtakingShareDesignId,
-    drawBreathtakingBackdropAndFrame,
-} from './shareCardDesignsBreathtaking';
+    isPhotoShareDesignId,
+    getPhotoDesignFrameInsets,
+    preloadPhotoShareAsset,
+    drawPhotoShareBackdropAndFrame,
+} from './shareCardDesignsPhotos';
 
 export type { ShareDesignId };
 export {
@@ -610,30 +609,35 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     const { text, title, source, category, theme, isEn: explicitIsEn, language, designId, renderScale } = options;
 
     const activeDesignId: ShareDesignId = designId || getSelectedShareDesign();
-    const isScenicDesign =
-        isScenicShareDesignId(activeDesignId) || isBreathtakingShareDesignId(activeDesignId);
+    const isPhotoDesign = isPhotoShareDesignId(activeDesignId);
+    const photoFrameInsets = isPhotoDesign ? getPhotoDesignFrameInsets(activeDesignId) : null;
+    const vectorFrameInsets = !isPhotoDesign ? getVectorDesignSafeInsets(activeDesignId) : null;
+    const isScenicDesign = isPhotoDesign;
     const typoTheme = getDesignTypographyTheme(activeDesignId);
 
     const isEn = explicitIsEn ?? (language === 'en' || !(/[\u0600-\u06FF]/.test(text || '')));
 
-    // Ensure fonts are ready (fast-path immediately if already loaded)
-    if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
-        try {
-            await Promise.race([
-                document.fonts.ready,
-                new Promise((resolve) => setTimeout(resolve, 350))
-            ]);
-        } catch (e) {
-            // Proceed with fallbacks
-        }
-    }
+    // Preload photo asset (for photo packs 01..05) + ensure fonts are ready in parallel
+    await Promise.all([
+        isPhotoDesign ? preloadPhotoShareAsset(activeDesignId) : Promise.resolve(null),
+        typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded'
+            ? Promise.race([
+                  document.fonts.ready,
+                  new Promise((resolve) => setTimeout(resolve, 350)),
+              ]).catch(() => undefined)
+            : Promise.resolve(),
+    ]);
 
     // Standard high-DPI 9:16 mobile canvas dimensions
     const width = 1080;
     const height = 1920;
     const outerMargin = 32;
     const innerMargin = 56;
-    const baseHorizontalPadding = activeDesignId === 'classic_gold' ? 96 : 104;
+    const baseHorizontalPadding = photoFrameInsets
+        ? Math.round(width * photoFrameInsets.sidePct)
+        : vectorFrameInsets
+        ? vectorFrameInsets.side
+        : 108;
 
     const fontFamily = isEn 
         ? "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" 
@@ -739,7 +743,11 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     tempCtx.direction = isEn ? 'ltr' : 'rtl';
 
     // --- 1. FIXED TOP HEADER (Bismillah + Category Cartouche + Anchored Title) ---
-    const topSectionStartY = innerMargin + 82; // 138px — safely below all 20 frame arches/belts
+    const topSectionStartY = photoFrameInsets
+        ? Math.round(height * photoFrameInsets.topPct) + 14
+        : vectorFrameInsets
+        ? vectorFrameInsets.top
+        : innerMargin + 88;
     const bismillahText = isEn 
         ? 'In the Name of Allah, the Entirely Merciful, the Especially Merciful' 
         : 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
@@ -766,9 +774,14 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     }
 
     // --- 2. FIXED FOOTER ANCHOR ---
-    const footerStartY = height - innerMargin - 160; // y = 1704 — safely above all 20 frame belts/domes
-    const contentZoneBottomY = footerStartY - 16;    // y = 1688
-    const totalMiddleZoneH = Math.max(400, contentZoneBottomY - headerEndY); // ~1360-1500px full card body zone
+    // Footer spans ~100px below footerStartY (brand + subtitle) and 11px above for the divider star
+    const footerStartY = photoFrameInsets
+        ? Math.round(height * (1 - photoFrameInsets.bottomPct)) - 116
+        : vectorFrameInsets
+        ? height - (vectorFrameInsets.bottom + 108)
+        : height - innerMargin - 160;
+    const contentZoneBottomY = footerStartY - 22;
+    const totalMiddleZoneH = Math.max(240, contentZoneBottomY - headerEndY);
 
     const getLineHeightForSize = (fs: number): number => {
         const ratio =
@@ -835,6 +848,7 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     };
 
     // Binary search for the largest readable font size that comfortably fits with ornaments
+    const tightArchBudget = isScenicDesign ? 72 : 340;
     let low = standardMinFont;
     let high = maxFontCap;
     let bestLayout = computeLayoutForFont(standardMinFont, baseHorizontalPadding);
@@ -842,9 +856,15 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     while (low <= high) {
         const mid = Math.floor((low + high) / 2);
         const candidate = computeLayoutForFont(mid, baseHorizontalPadding);
-        // For short/medium text, require enough breathing room (~280px) so motifs look majestic;
-        // for dense text, allow filling up to minReservedMotifs cleanly.
-        const requiredExtras = candidate.wrapped.length <= 6 ? 340 : candidate.wrapped.length <= 12 ? 250 : minReservedMotifs;
+        // For short/medium text, require enough breathing room so motifs look majestic;
+        // on photo/scenic cards without central motifs, claim generous middle space without colliding with frames.
+        const requiredExtras = isScenicDesign
+            ? 64
+            : candidate.wrapped.length <= 6
+            ? tightArchBudget
+            : candidate.wrapped.length <= 12
+            ? 250
+            : minReservedMotifs;
         if (candidate.bodyH + candidate.srcBlockH + requiredExtras <= totalMiddleZoneH) {
             bestLayout = candidate;
             low = mid + 1;
@@ -853,23 +873,34 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
         }
     }
 
-    // Safeguard for ultra-massive texts (e.g., 2,500+ chars): widen text box slightly & scale down smoothly
-    if (bestLayout.bodyH + bestLayout.srcBlockH + 140 > totalMiddleZoneH) {
-        const widePad = activeDesignId === 'classic_gold' ? 76 : 84;
+    // Safeguard for ultra-massive texts (e.g., 2,500+ chars): scale down smoothly while strictly respecting frame safe insets
+    const minFallbackExtra = isScenicDesign ? 24 : 32;
+    if (bestLayout.bodyH + bestLayout.srcBlockH + minFallbackExtra > totalMiddleZoneH) {
+        const widePad = baseHorizontalPadding;
         let fallbackSize = standardMinFont;
         bestLayout = computeLayoutForFont(fallbackSize, widePad);
         while (
-            bestLayout.bodyH + bestLayout.srcBlockH + 140 > totalMiddleZoneH &&
-            fallbackSize > 14
+            bestLayout.bodyH + bestLayout.srcBlockH + minFallbackExtra > totalMiddleZoneH &&
+            fallbackSize > 10
         ) {
             fallbackSize -= 1;
             bestLayout = computeLayoutForFont(fallbackSize, widePad);
+        }
+        // Final emergency line-height compression if dense ultra-long text still overflows vertically at 10px
+        if (bestLayout.bodyH + bestLayout.srcBlockH > totalMiddleZoneH) {
+            const compressedLh = Math.max(Math.round(bestLayout.fs * 1.18), Math.floor(((totalMiddleZoneH - bestLayout.srcBlockH) / Math.max(1, bestLayout.wrapped.length))));
+            bestLayout = {
+                ...bestLayout,
+                lh: compressedLh,
+                bodyH: measureBodyHeight(bestLayout.wrapped, compressedLh, true),
+            };
         }
     }
 
     const {
         fs: bodyFontSize,
         padX: horizontalContentPadding,
+        wLimit: layoutWidthLimit,
         lh: baseLineHeight,
         wrapped: lines,
         isDense,
@@ -893,38 +924,41 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
             Math.floor(expandableSlack / nonEmptyLineCount)
         );
         if (boostPerLine >= 2) {
-            lineHeight = baseLineHeight + boostPerLine;
-            textHeight = measureBodyHeight(lines, lineHeight, isDense);
+            const candidateLh = baseLineHeight + boostPerLine;
+            const candidateH = measureBodyHeight(lines, candidateLh, isDense);
+            if (candidateH + sourceBlockHeight <= totalMiddleZoneH - 24) {
+                lineHeight = candidateLh;
+                textHeight = candidateH;
+            }
         }
     }
 
-    // --- 4. BALANCED FULL-CANVAS VERTICAL DISTRIBUTION (NO EMPTY VOIDS) ---
+    // --- 4. BALANCED FULL-CANVAS VERTICAL DISTRIBUTION (STRICTLY BOUNDED INSIDE FRAME) ---
     const contentBlockH = textHeight + sourceBlockHeight;
-    const remainingMiddleSpace = Math.max(96, totalMiddleZoneH - contentBlockH);
+    const remainingMiddleSpace = Math.max(0, totalMiddleZoneH - contentBlockH);
+    const shouldDrawCentralMotifs = !isScenicDesign && remainingMiddleSpace >= 130;
 
-    // Dynamically size upper and lower Islamic motifs based on available space (scenic landscapes keep sky & horizon unobstructed)
-    const upperMotifHeight = isScenicDesign
-        ? 16
+    // Dynamically size upper and lower Islamic motifs only when vertical slack genuinely permits
+    const upperMotifHeight = !shouldDrawCentralMotifs
+        ? 0
         : remainingMiddleSpace >= 420
             ? Math.min(185, Math.round(remainingMiddleSpace * 0.24))
             : remainingMiddleSpace >= 220
-            ? Math.round(remainingMiddleSpace * 0.34)
-            : Math.max(58, Math.round(remainingMiddleSpace * 0.40));
+            ? Math.round(remainingMiddleSpace * 0.30)
+            : Math.round(remainingMiddleSpace * 0.34);
 
-    const lowerRosetteHeight = isScenicDesign
-        ? 28
+    const lowerRosetteHeight = !shouldDrawCentralMotifs
+        ? 0
         : remainingMiddleSpace >= 420
             ? Math.min(195, Math.round(remainingMiddleSpace * 0.26))
             : remainingMiddleSpace >= 220
-            ? Math.round(remainingMiddleSpace * 0.36)
-            : Math.max(64, Math.round(remainingMiddleSpace * 0.44));
+            ? Math.round(remainingMiddleSpace * 0.32)
+            : Math.round(remainingMiddleSpace * 0.36);
 
-    const cushionPool = Math.max(8, remainingMiddleSpace - upperMotifHeight - lowerRosetteHeight);
-    // Distribute cushion across top-to-upper, upper-to-text, text-to-lower, and lower-to-footer
-    // so content and ornaments span harmoniously from top to bottom of the entire card
-    const gapBeforeUpper = Math.round(cushionPool * 0.16);
-    const gapAfterUpper = Math.round(cushionPool * 0.34);
-    const gapBeforeLower = Math.round(cushionPool * 0.34);
+    const cushionPool = Math.max(0, remainingMiddleSpace - upperMotifHeight - lowerRosetteHeight);
+    const gapBeforeUpper = shouldDrawCentralMotifs ? Math.round(cushionPool * 0.16) : 0;
+    const gapAfterUpper = shouldDrawCentralMotifs ? Math.round(cushionPool * 0.34) : Math.round(cushionPool * 0.5);
+    const gapBeforeLower = shouldDrawCentralMotifs ? Math.round(cushionPool * 0.34) : 0;
 
     const upperMotifTopY = headerEndY + gapBeforeUpper;
     const bodyStartY = upperMotifTopY + upperMotifHeight + gapAfterUpper;
@@ -956,7 +990,7 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     ctx.shadowColor = typoTheme.bismillahShadow;
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 1;
-    ctx.fillText(bismillahText, width / 2, currentTopY + (isEn ? 22 : 38));
+    ctx.fillText(bismillahText, width / 2, currentTopY + (isEn ? 22 : 38), defaultMaxWidth);
     ctx.restore();
 
     currentTopY += isEn ? 46 : 74;
@@ -1016,12 +1050,12 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
         ctx.restore();
     }
 
-    // 6. UPPER ISLAMIC DRAWING (Positioned cleanly under Header; skipped on scenic landscapes so starry sky breathes)
+    // 6. UPPER ISLAMIC DRAWING (Positioned cleanly under Header; skipped on scenic landscapes & tight multi-page cards)
     const goldPrimary = '#C59B27';
     const emeraldPrimary = '#064E3B';
     const upperMotifCenterY = upperMotifTopY + upperMotifHeight * 0.5;
-    if (isScenicDesign) {
-        // Keep scenic starry sky clean and unobstructed above main verse/dua
+    if (!shouldDrawCentralMotifs || upperMotifHeight <= 0) {
+        // Omitted on scenic photos or dense layouts to protect frame & text clarity
     } else if (drawExtraDesignUpperMotif(ctx, activeDesignId, width / 2, upperMotifCenterY, upperMotifHeight)) {
         // Rendered by extra design renderer
     } else if (activeDesignId === 'sanaani_qamariya') {
@@ -1075,7 +1109,7 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
         ctx.shadowColor = typoTheme.bodyShadow;
         ctx.shadowBlur = 3;
         ctx.shadowOffsetY = 1;
-        ctx.fillText(lineObj.text, width / 2, currentMiddleY + bodyFontSize * 0.85);
+        ctx.fillText(lineObj.text, width / 2, currentMiddleY + bodyFontSize * 0.85, layoutWidthLimit);
         ctx.restore();
 
         currentMiddleY += lineHeight;
@@ -1105,17 +1139,17 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
         ctx.textAlign = 'center';
         for (const sLine of srcLines) {
             if (sLine.text) {
-                ctx.fillText(sLine.text, width / 2, currentMiddleY + sourceFontSize * 0.88);
+                ctx.fillText(sLine.text, width / 2, currentMiddleY + sourceFontSize * 0.88, layoutWidthLimit - 24);
                 currentMiddleY += srcLineHeight;
             }
         }
         ctx.restore();
     }
 
-    // LOWER ISLAMIC DRAWING (Anchored cleanly toward Footer; skipped on scenic landscapes so moon/sun orb shines)
+    // LOWER ISLAMIC DRAWING (Anchored cleanly toward Footer; skipped on scenic landscapes & ultra-dense cards)
     const lowerRosetteCenterY = lowerMotifTopY + lowerRosetteHeight * 0.5;
-    if (isScenicDesign) {
-        // Leave glowing sun/moon orb & horizon unobstructed
+    if (!shouldDrawCentralMotifs || lowerRosetteHeight <= 0) {
+        // Omitted on scenic photos or dense layouts to protect frame & footer spacing
     } else if (drawExtraDesignLowerMotif(ctx, activeDesignId, width / 2, lowerRosetteCenterY, lowerRosetteHeight)) {
         // Rendered by extra design renderer
     } else if (activeDesignId === 'sanaani_qamariya') {
@@ -1141,13 +1175,14 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     }
 
     // 8. BOTTOM SECTION: Footer Brand
+    const footerHalfSpan = Math.min(200, Math.round(defaultMaxWidth * 0.36));
     ctx.strokeStyle = typoTheme.footerLineColor;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(width / 2 - 200, footerStartY);
+    ctx.moveTo(width / 2 - footerHalfSpan, footerStartY);
     ctx.lineTo(width / 2 - 24, footerStartY);
     ctx.moveTo(width / 2 + 24, footerStartY);
-    ctx.lineTo(width / 2 + 200, footerStartY);
+    ctx.lineTo(width / 2 + footerHalfSpan, footerStartY);
     ctx.stroke();
 
     drawIslamicStar(ctx, width / 2, footerStartY, 11, 5.5, 8, typoTheme.footerStarFill, typoTheme.footerStarStroke, 1);
@@ -1167,11 +1202,11 @@ export async function renderCardToPureCanvas(options: ShareOptions): Promise<HTM
     ctx.shadowColor = typoTheme.brandShadow;
     ctx.shadowBlur = 6;
     ctx.shadowOffsetY = 1;
-    ctx.fillText(brandName, width / 2, footerStartY + 40);
+    ctx.fillText(brandName, width / 2, footerStartY + 40, defaultMaxWidth);
 
     ctx.font = isEn ? `600 24px ${fontFamily}` : `700 30px ${fontFamily}`;
     ctx.fillStyle = typoTheme.subtitleColor;
-    ctx.fillText(brandSubtitle, width / 2, footerStartY + 84);
+    ctx.fillText(brandSubtitle, width / 2, footerStartY + 84, defaultMaxWidth);
     ctx.restore();
 
     return canvas;
@@ -1399,9 +1434,7 @@ function drawBackdropForDesign(
     outerMargin: number,
     innerMargin: number
 ) {
-    if (drawScenicBackdropAndFrame(ctx, designId, width, height, outerMargin, innerMargin)) {
-        return;
-    } else if (drawBreathtakingBackdropAndFrame(ctx, designId, width, height, outerMargin, innerMargin)) {
+    if (drawPhotoShareBackdropAndFrame(ctx, designId, width, height)) {
         return;
     } else if (drawExtraDesignBackdropAndFrame(ctx, designId, width, height, outerMargin, innerMargin)) {
         return;
@@ -1432,6 +1465,32 @@ function drawBackdropForDesign(
 
 const designBackdropCache = new Map<string, string>();
 const designMotifCache = new Map<string, string>();
+
+/**
+ * Renders pure design artwork & architectural frame (without any overlay text)
+ * at canonical 1080x1920 proportions scaled by renderScale.
+ */
+export function renderPureDesignCanvas(
+    designId: ShareDesignId,
+    renderScale = 1
+): HTMLCanvasElement {
+    const width = 1080;
+    const height = 1920;
+    const outerMargin = 32;
+    const innerMargin = 56;
+    const scale = renderScale > 0 && renderScale <= 2.5 ? renderScale : 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext('2d')!;
+    if (scale !== 1) {
+        ctx.scale(scale, scale);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    drawBackdropForDesign(ctx, designId, width, height, outerMargin, innerMargin);
+    return canvas;
+}
 
 /**
  * Renders the ornate vector backdrop & architectural frame for any of the 10 Share Card Designs
@@ -1468,7 +1527,7 @@ export function renderDesignBackdropToDataUrl(designId: ShareDesignId, height = 
  * on a transparent 720x160 PNG canvas and returns a cached data URL.
  */
 export function renderDesignMotifDataUrl(designId: ShareDesignId, position: 'upper' | 'lower'): string {
-    if (isScenicShareDesignId(designId) || isBreathtakingShareDesignId(designId)) return '';
+    if (isPhotoShareDesignId(designId)) return '';
     const cacheKey = `${designId}_${position}`;
     const cached = designMotifCache.get(cacheKey);
     if (cached) return cached;

@@ -2,15 +2,22 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
-  renderCardToPureCanvas,
+  renderPureDesignCanvas,
   SHARE_CARD_DESIGNS,
   ShareDesignId,
   getSelectedShareDesign,
   setSelectedShareDesign,
 } from '../../utils/share/shareAsImage';
 import { SHARE_DESIGN_CHANGE_EVENT, ShareDesignMeta } from '../../utils/share/shareCardDesigns';
-import { isScenicShareDesignId } from '../../utils/share/shareCardDesignsScenic';
-import { isBreathtakingShareDesignId } from '../../utils/share/shareCardDesignsBreathtaking';
+import {
+  PHOTO_PACKS,
+  PhotoPackId,
+  getPhotoDesignPack,
+  getPhotoDesignRawUrl,
+  getPhotoDesignThumbUrl,
+  isPhotoShareDesignId,
+  prewarmPhotoShareThumbnails,
+} from '../../utils/share/shareCardDesignsPhotos';
 import { showGlobalAppToast } from '../../utils/notifications/appNotificationSettings';
 import { registerBackInterceptor } from '../../hooks/useBackButton';
 import { useTheme } from '../../context/ThemeContext';
@@ -22,8 +29,8 @@ interface ShareDesignSelectorSectionProps {
 }
 
 const THUMB_RENDER_SCALE = 0.2; // 216x384 (>2.3x retina for 80-91px cards)
-const FULL_PREVIEW_RENDER_SCALE = 1; // Crisp 1080x1920 fullscreen preview
-const THUMB_LS_PREFIX = 'share_design_thumbs_v8_';
+const FULL_PREVIEW_RENDER_SCALE = 0.65; // Fast 702x1248 crisp fullscreen preview
+const THUMB_LS_PREFIX = 'share_design_thumbs_v9_';
 
 const thumbCache = new Map<string, string>();
 const fullPreviewCache = new Map<string, string>();
@@ -45,6 +52,7 @@ function hydrateThumbCacheFromStorage(isEn: boolean): void {
     const parsed = JSON.parse(raw) as Record<string, string>;
     if (parsed && typeof parsed === 'object') {
       for (const design of SHARE_CARD_DESIGNS) {
+        if (isPhotoShareDesignId(design.id)) continue;
         const val = parsed[design.id];
         if (typeof val === 'string' && val.startsWith('data:image/')) {
           thumbCache.set(`${design.id}_${lang}_thumb`, val);
@@ -61,6 +69,7 @@ function persistThumbCacheToStorage(isEn: boolean): void {
   try {
     const payload: Record<string, string> = {};
     for (const design of SHARE_CARD_DESIGNS) {
+      if (isPhotoShareDesignId(design.id)) continue;
       const val = thumbCache.get(`${design.id}_${lang}_thumb`);
       if (val) payload[design.id] = val;
     }
@@ -75,6 +84,10 @@ function getCachedThumbsSnapshot(isEn: boolean): Record<string, string> {
   const lang = getLangKey(isEn);
   const out: Record<string, string> = {};
   for (const design of SHARE_CARD_DESIGNS) {
+    if (isPhotoShareDesignId(design.id)) {
+      out[design.id] = getPhotoDesignThumbUrl(design.id);
+      continue;
+    }
     const val = thumbCache.get(`${design.id}_${lang}_thumb`);
     if (val) out[design.id] = val;
   }
@@ -113,17 +126,7 @@ async function generateDesignPreviewUrl(
   const cached = cache.get(key);
   if (cached) return cached;
 
-  const canvas = await renderCardToPureCanvas({
-    text: isEn
-      ? 'Glory be to Allah and praise Him, Glory be to Allah the Almighty.'
-      : 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
-    category: isEn ? 'Selected Dhikr' : 'أذكار مختارة',
-    source: isEn ? 'Sahih Al-Bukhari & Muslim' : 'متفق عليه',
-    isEn,
-    language: lang,
-    designId,
-    renderScale,
-  });
+  const canvas = renderPureDesignCanvas(designId, renderScale);
 
   const url = canvas.toDataURL('image/jpeg', quality);
   cache.set(key, url);
@@ -132,10 +135,11 @@ async function generateDesignPreviewUrl(
 
 export function prewarmShareDesignThumbs(isEn: boolean): Promise<void> {
   hydrateThumbCacheFromStorage(isEn);
+  prewarmPhotoShareThumbnails();
   const lang = getLangKey(isEn);
 
   const allCached = SHARE_CARD_DESIGNS.every((d) =>
-    thumbCache.has(`${d.id}_${lang}_thumb`)
+    isPhotoShareDesignId(d.id) || thumbCache.has(`${d.id}_${lang}_thumb`)
   );
   if (allCached) return Promise.resolve();
 
@@ -143,18 +147,10 @@ export function prewarmShareDesignThumbs(isEn: boolean): Promise<void> {
   if (existing) return existing;
 
   const task = (async () => {
-    // Wait briefly if fonts are still loading so cached thumbnails always use the crisp Quran/Arabic font
-    if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
-      try {
-        await Promise.race([
-          document.fonts.ready,
-          new Promise((resolve) => setTimeout(resolve, 400)),
-        ]);
-      } catch {}
-    }
 
-    let generatedAny = false;
+    let generatedCount = 0;
     for (const design of SHARE_CARD_DESIGNS) {
+      if (isPhotoShareDesignId(design.id)) continue;
       const key = `${design.id}_${lang}_thumb`;
       if (thumbCache.has(key)) continue;
       try {
@@ -166,15 +162,18 @@ export function prewarmShareDesignThumbs(isEn: boolean): Promise<void> {
           'thumb',
           0.86
         );
-        generatedAny = true;
-        notifyThumbListeners();
+        generatedCount++;
+        if (generatedCount % 6 === 0) {
+          notifyThumbListeners();
+        }
         // Yield micro-frame so UI stays 60fps responsive while pre-warming
         await new Promise((resolve) => setTimeout(resolve, 0));
       } catch {
         // Fallback gradient stays visible if canvas fails
       }
     }
-    if (generatedAny) {
+    if (generatedCount > 0) {
+      notifyThumbListeners();
       persistThumbCacheToStorage(isEn);
     }
   })().finally(() => {
@@ -192,22 +191,17 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
 }) => {
   const { theme, themeKey, isNightMode: ctxNightMode, homeThemeVariant } = useTheme();
   const [selectedId, setSelectedId] = useState<ShareDesignId>(() => getSelectedShareDesign());
-  const [designFilter, setDesignFilter] = useState<'all' | 'scenic' | 'breathtaking' | 'islamic'>('all');
+  const [designFilter, setDesignFilter] = useState<'all' | PhotoPackId | 'islamic'>('all');
   const [thumbs, setThumbs] = useState<Record<string, string>>(() => getCachedThumbsSnapshot(isEn));
   const [zoomedIndex, setZoomedIndex] = useState<number | null>(null);
   const [fullPreviews, setFullPreviews] = useState<Record<string, string>>({});
 
   const visibleDesigns = React.useMemo(() => {
-    if (designFilter === 'scenic') {
-      return SHARE_CARD_DESIGNS.filter((d) => isScenicShareDesignId(d.id));
-    }
-    if (designFilter === 'breathtaking') {
-      return SHARE_CARD_DESIGNS.filter((d) => isBreathtakingShareDesignId(d.id));
+    if (designFilter.startsWith('photo_')) {
+      return SHARE_CARD_DESIGNS.filter((d) => getPhotoDesignPack(d.id) === designFilter);
     }
     if (designFilter === 'islamic') {
-      return SHARE_CARD_DESIGNS.filter(
-        (d) => !isScenicShareDesignId(d.id) && !isBreathtakingShareDesignId(d.id)
-      );
+      return SHARE_CARD_DESIGNS.filter((d) => !isPhotoShareDesignId(d.id));
     }
     return SHARE_CARD_DESIGNS;
   }, [designFilter]);
@@ -274,8 +268,8 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
   );
 
   const zoomedDesign =
-    zoomedIndex !== null && zoomedIndex >= 0 && zoomedIndex < SHARE_CARD_DESIGNS.length
-      ? SHARE_CARD_DESIGNS[zoomedIndex]
+    zoomedIndex !== null && zoomedIndex >= 0 && zoomedIndex < visibleDesigns.length
+      ? visibleDesigns[zoomedIndex]
       : null;
 
   useEffect(() => {
@@ -321,6 +315,9 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
   }, [selectedId, isEn, centerSelectedStripItem]);
 
   useEffect(() => {
+    if (designFilter.startsWith('photo_')) {
+      prewarmPhotoShareThumbnails(designFilter as PhotoPackId);
+    }
     const strip = stripRef.current;
     if (!strip) return;
     strip.scrollTo({ left: 0, behavior: 'auto' });
@@ -339,7 +336,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
     };
   }, [isEn]);
 
-  // Preload 810x1440 previews for active slide and immediate neighbors so swiping stays sharp
+  // Render active zoomed preview immediately, then pre-render neighbors in the background
   useEffect(() => {
     if (zoomedIndex === null) {
       didInitScrollRef.current = false;
@@ -350,12 +347,13 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
     let cancelled = false;
     const lang = getLangKey(isEn);
     const candidateIndices = [zoomedIndex, zoomedIndex - 1, zoomedIndex + 1].filter(
-      (idx) => idx >= 0 && idx < SHARE_CARD_DESIGNS.length
+      (idx) => idx >= 0 && idx < visibleDesigns.length
     );
 
     const immediateCached: Record<string, string> = {};
     for (const idx of candidateIndices) {
-      const design = SHARE_CARD_DESIGNS[idx];
+      const design = visibleDesigns[idx];
+      if (isPhotoShareDesignId(design.id)) continue;
       const key = `${design.id}_${lang}_full`;
       const cached = fullPreviewCache.get(key);
       if (cached) immediateCached[design.id] = cached;
@@ -365,19 +363,25 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
     }
 
     (async () => {
-      for (const idx of candidateIndices) {
+      for (let i = 0; i < candidateIndices.length; i++) {
         if (cancelled) break;
-        const design = SHARE_CARD_DESIGNS[idx];
+        const idx = candidateIndices[i];
+        const design = visibleDesigns[idx];
+        if (isPhotoShareDesignId(design.id)) continue;
         const key = `${design.id}_${lang}_full`;
         if (fullPreviewCache.has(key)) continue;
         try {
+          if (i > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 30));
+            if (cancelled) break;
+          }
           const url = await generateDesignPreviewUrl(
             design.id,
             isEn,
             FULL_PREVIEW_RENDER_SCALE,
             fullPreviewCache,
             'full',
-            0.92
+            0.88
           );
           if (!cancelled) {
             setFullPreviews((prev) =>
@@ -391,7 +395,11 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
     return () => {
       cancelled = true;
     };
-  }, [zoomedIndex, isEn]);
+  }, [zoomedIndex, isEn, visibleDesigns]);
+
+  useEffect(() => {
+    slideRefs.current.length = visibleDesigns.length;
+  }, [visibleDesigns.length]);
 
   // Center initial zoomed slide immediately when modal opens
   useEffect(() => {
@@ -404,15 +412,19 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
     }
   }, [zoomedIndex]);
 
-  const scrollToSlide = useCallback((targetIdx: number) => {
-    const clamped = Math.max(0, Math.min(SHARE_CARD_DESIGNS.length - 1, targetIdx));
-    programmaticScrollUntilRef.current = Date.now() + 420;
-    setZoomedIndex(clamped);
-    const el = slideRefs.current[clamped];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, []);
+  const scrollToSlide = useCallback(
+    (targetIdx: number) => {
+      if (visibleDesigns.length === 0) return;
+      const clamped = Math.max(0, Math.min(visibleDesigns.length - 1, targetIdx));
+      programmaticScrollUntilRef.current = Date.now() + 420;
+      setZoomedIndex(clamped);
+      const el = slideRefs.current[clamped];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
+    },
+    [visibleDesigns.length]
+  );
 
   const handleCarouselScroll = useCallback(() => {
     if (Date.now() < programmaticScrollUntilRef.current) return;
@@ -427,7 +439,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
 
       let closestIdx = 0;
       let minDist = Infinity;
-      for (let i = 0; i < SHARE_CARD_DESIGNS.length; i++) {
+      for (let i = 0; i < visibleDesigns.length; i++) {
         const slideEl = slideRefs.current[i];
         if (!slideEl) continue;
         const sRect = slideEl.getBoundingClientRect();
@@ -440,7 +452,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
       }
       setZoomedIndex((prev) => (prev === closestIdx ? prev : closestIdx));
     });
-  }, []);
+  }, [visibleDesigns.length]);
 
   useEffect(() => {
     return () => {
@@ -525,8 +537,10 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
               className="flex w-full h-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory no-scrollbar touch-pan-x"
               dir={isEn ? 'ltr' : 'rtl'}
             >
-              {SHARE_CARD_DESIGNS.map((design, idx) => {
-                const previewSrc = fullPreviews[design.id] || thumbs[design.id];
+              {visibleDesigns.map((design, idx) => {
+                const previewSrc = isPhotoShareDesignId(design.id)
+                  ? getPhotoDesignRawUrl(design.id)
+                  : fullPreviews[design.id] || thumbs[design.id];
                 const shouldRenderImg = Math.abs(idx - zoomedIndex) <= 2 || Boolean(previewSrc);
                 return (
                   <div
@@ -551,9 +565,10 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                     {shouldRenderImg && previewSrc ? (
                       <img
                         src={previewSrc}
-                        alt={isEn ? design.nameEn : design.nameAr}
+                        alt=""
                         referrerPolicy="no-referrer"
                         draggable={false}
+                        decoding="sync"
                         onPointerDown={(e) => {
                           tapStartPosRef.current = { x: e.clientX, y: e.clientY };
                         }}
@@ -602,7 +617,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
               </button>
             )}
 
-            {zoomedIndex < SHARE_CARD_DESIGNS.length - 1 && (
+            {zoomedIndex < visibleDesigns.length - 1 && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -633,7 +648,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                   handleSelectDesign(zoomedDesign);
                   setZoomedIndex(null);
                 }}
-                className="pointer-events-auto !min-h-0 !min-w-0 w-fit px-7 py-3 rounded-full font-extrabold text-sm leading-none cursor-pointer whitespace-nowrap active:scale-95 transition-transform flex items-center gap-1.5"
+                className="pointer-events-auto !min-h-0 !min-w-0 w-fit px-7 py-3 rounded-full font-extrabold text-sm leading-none cursor-pointer whitespace-nowrap active:scale-95 transition-transform"
                 style={{
                   backgroundColor: surfaceBg,
                   color: applyTextColor,
@@ -641,8 +656,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                   boxShadow: tactileNeutralShadow,
                 }}
               >
-                <Check size={15} strokeWidth={3} />
-                <span>{isEn ? 'Apply' : 'تطبيق'}</span>
+                {isEn ? 'Apply' : 'تطبيق'}
               </button>
 
               <button
@@ -680,8 +694,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
           <div className="flex items-center gap-1 flex-nowrap w-full overflow-x-auto no-scrollbar">
             {([
               { id: 'all', label: isEn ? 'All' : 'الكل' },
-              { id: 'scenic', label: isEn ? 'Landscapes' : 'مناظر طبيعية' },
-              { id: 'breathtaking', label: isEn ? 'Breathtaking Views' : 'مناظر خلابة' },
+              ...PHOTO_PACKS.map((p) => ({ id: p.id, label: isEn ? p.nameEn : p.nameAr })),
               { id: 'islamic', label: isEn ? 'Islamic Art' : 'زخارف إسلامية' },
             ] as const).map((tab) => {
               const active = designFilter === tab.id;
@@ -690,7 +703,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                   key={tab.id}
                   type="button"
                   onClick={() => setDesignFilter(tab.id)}
-                  className="px-1.5 sm:px-2.5 py-1 rounded-xl text-[9.5px] sm:text-[11px] font-extrabold border cursor-pointer transition-all active:scale-95 whitespace-nowrap shrink-0"
+                  className="px-2 sm:px-3 py-1 rounded-xl text-[11px] sm:text-[12.5px] font-extrabold border cursor-pointer transition-all active:scale-95 whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: active ? themeAccentColor : surfaceBg,
                     color: active ? '#FFFFFF' : textPrimary,
@@ -721,9 +734,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
               className="grid grid-rows-2 grid-flow-col auto-cols-[54px] sm:auto-cols-[62px] gap-2 overflow-x-auto py-0.5 px-0.5 no-scrollbar snap-x snap-mandatory"
               dir={isEn ? 'ltr' : 'rtl'}
             >
-            {visibleDesigns.map((design) => {
-              const globalIdx = SHARE_CARD_DESIGNS.findIndex((d) => d.id === design.id);
-              const idx = globalIdx >= 0 ? globalIdx : 0;
+            {visibleDesigns.map((design, idx) => {
               const isSelected = selectedId === design.id;
               const thumbUrl = thumbs[design.id];
 
@@ -772,7 +783,7 @@ export const ShareDesignSelectorSection: React.FC<ShareDesignSelectorSectionProp
                       {thumbUrl ? (
                         <img
                           src={thumbUrl}
-                          alt={isEn ? design.nameEn : design.nameAr}
+                          alt=""
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover select-none pointer-events-none"
                           loading="eager"

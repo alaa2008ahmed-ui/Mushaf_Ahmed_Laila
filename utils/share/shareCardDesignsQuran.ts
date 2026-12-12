@@ -2,12 +2,7 @@ import type { ShareDesignId, DesignTypographyTheme } from './shareCardDesigns';
 import type { ExtraShareDesignMeta } from './shareCardDesignsExtra';
 import { drawRoundRectPath } from './shareCardDesigns';
 
-export type QuranPageShareDesignId =
-  | 'quran_page_gold'
-  | 'quran_page_sky'
-  | 'quran_page_emerald'
-  | 'quran_page_maroon'
-  | 'quran_page_night';
+export type QuranPageShareDesignId = 'quran_page_night';
 
 export const DARK_QURAN_PAGE_SHARE_DESIGN_IDS: QuranPageShareDesignId[] = [
   'quran_page_night',
@@ -36,42 +31,6 @@ export interface QuranPageSharePalette {
 
 export const QURAN_PAGE_SHARE_CARD_DESIGNS: QuranPageShareDesignMeta[] = [
   {
-    id: 'quran_page_gold',
-    nameAr: 'صفحة المصحف الذهبية',
-    nameEn: 'Quran Page · Gold',
-    descAr: 'مطابق لتصميم وألوان وزخارف صفحات القرآن بالثيم الذهبي',
-    descEn: 'Exact match to the Gold theme Quran page frame, Surah banner & ornaments',
-    previewColors: ['#fdf8ea', '#b45309', '#d4af37'],
-    isDark: false,
-  },
-  {
-    id: 'quran_page_sky',
-    nameAr: 'صفحة المصحف السماوية',
-    nameEn: 'Quran Page · Sky',
-    descAr: 'مطابق لتصميم وألوان وزخارف صفحات القرآن بالثيم السماوي',
-    descEn: 'Exact match to the Sky theme Quran page frame, Surah banner & ornaments',
-    previewColors: ['#eff6fc', '#3573a8', '#c89b45'],
-    isDark: false,
-  },
-  {
-    id: 'quran_page_emerald',
-    nameAr: 'صفحة المصحف الزمردية',
-    nameEn: 'Quran Page · Emerald',
-    descAr: 'مطابق لتصميم وألوان وزخارف صفحات القرآن بالثيم الزمردي',
-    descEn: 'Exact match to the Emerald theme Quran page frame, Surah banner & ornaments',
-    previewColors: ['#eefaf2', '#15803d', '#c89b45'],
-    isDark: false,
-  },
-  {
-    id: 'quran_page_maroon',
-    nameAr: 'صفحة المصحف العنابية',
-    nameEn: 'Quran Page · Maroon',
-    descAr: 'مطابق لتصميم وألوان وزخارف صفحات القرآن بالثيم العنابي',
-    descEn: 'Exact match to the Maroon theme Quran page frame, Surah banner & ornaments',
-    previewColors: ['#fdf2f6', '#831843', '#c89b45'],
-    isDark: false,
-  },
-  {
     id: 'quran_page_night',
     nameAr: 'صفحة المصحف الليلية',
     nameEn: 'Quran Page · Night',
@@ -83,66 +42,6 @@ export const QURAN_PAGE_SHARE_CARD_DESIGNS: QuranPageShareDesignMeta[] = [
 ];
 
 const QURAN_PAGE_PALETTES: Record<QuranPageShareDesignId, QuranPageSharePalette> = {
-  quran_page_gold: {
-    frameBg: '#fdf8ea',
-    pageBg: '#ffffff',
-    primary: '#b45309',
-    secondary: '#e5b842',
-    deep: '#78350f',
-    gold: '#d4af37',
-    cartoucheFill: '#ffffff',
-    bannerText: '#78350f',
-    metaText: '#92400e',
-    textColor: '#000000',
-    verseBracket: '#d4af37',
-    verseNumber: '#b91c1c',
-    isDark: false,
-  },
-  quran_page_sky: {
-    frameBg: '#eff6fc',
-    pageBg: '#ffffff',
-    primary: '#3573a8',
-    secondary: '#6ba3d4',
-    deep: '#1f4f7a',
-    gold: '#c89b45',
-    cartoucheFill: '#ffffff',
-    bannerText: '#133a5e',
-    metaText: '#1f4f7a',
-    textColor: '#000000',
-    verseBracket: '#16a34a',
-    verseNumber: '#b91c1c',
-    isDark: false,
-  },
-  quran_page_emerald: {
-    frameBg: '#eefaf2',
-    pageBg: '#ffffff',
-    primary: '#15803d',
-    secondary: '#4ade80',
-    deep: '#14532d',
-    gold: '#c89b45',
-    cartoucheFill: '#ffffff',
-    bannerText: '#14532d',
-    metaText: '#166534',
-    textColor: '#000000',
-    verseBracket: '#d97706',
-    verseNumber: '#b91c1c',
-    isDark: false,
-  },
-  quran_page_maroon: {
-    frameBg: '#fdf2f6',
-    pageBg: '#ffffff',
-    primary: '#831843',
-    secondary: '#d4739a',
-    deep: '#500724',
-    gold: '#c89b45',
-    cartoucheFill: '#ffffff',
-    bannerText: '#500724',
-    metaText: '#831843',
-    textColor: '#000000',
-    verseBracket: '#16a34a',
-    verseNumber: '#b91c1c',
-    isDark: false,
-  },
   quran_page_night: {
     frameBg: '#121316',
     pageBg: '#000000',
@@ -167,7 +66,7 @@ export function isQuranPageShareDesignId(id: string): id is QuranPageShareDesign
 export function getQuranPageDesignPalette(
   designId: QuranPageShareDesignId
 ): QuranPageSharePalette {
-  return QURAN_PAGE_PALETTES[designId] || QURAN_PAGE_PALETTES.quran_page_gold;
+  return QURAN_PAGE_PALETTES[designId] || QURAN_PAGE_PALETTES.quran_page_night;
 }
 
 export function getQuranPageDesignTypographyTheme(

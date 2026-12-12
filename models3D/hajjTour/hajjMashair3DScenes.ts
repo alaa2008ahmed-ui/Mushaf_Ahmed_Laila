@@ -40,7 +40,6 @@ import {
 } from '../shared/crowdAndPrayer/articulatedPrayerInstancedPool';
 import {
   computeSittingJoints,
-  computeSleepingJoints,
   computeStepLength,
   computeStrideFrequency,
   createEmptyCrowdWalkGait,
@@ -50,7 +49,6 @@ import {
   type PostureOptions,
   type SitActivity,
   type SitPostureStyle,
-  type SleepPostureStyle,
 } from '../shared/characters/unifiedHumanLocomotionSystem';
 import { LightingPreset } from '../masjidHaram/masjidHaram3DScene';
 import {
@@ -758,10 +756,9 @@ export function buildHajjMashairScenes(
     allowCivilian?: boolean;
     cullGroupId?: number;
     prayerCycle?: PrayerCycleSpec;
-    posture?: 'sit' | 'sleep';
+    posture?: 'sit';
     sitStyle?: SitPostureStyle;
     sitActivity?: SitActivity;
-    sleepStyle?: SleepPostureStyle;
   }
 
   interface PrecomputedPrayerPath {
@@ -984,6 +981,7 @@ export function buildHajjMashairScenes(
     const lightBeardInst = track(new THREE.InstancedMesh(crowdGeos.cLightBeardGeo, crowdHairBaseMat, count));
     const mustacheInst = track(new THREE.InstancedMesh(crowdGeos.cMustacheGeo, crowdHairBaseMat, count));
     const torsoInst = track(new THREE.InstancedMesh(crowdGeos.cTorsoGeo, crowdClothBaseMat, count));
+    const coveredRidaInst = track(new THREE.InstancedMesh(crowdGeos.cCoveredRidaGeo, crowdIhramBaseMat, count));
     const shirtTorsoInst = track(new THREE.InstancedMesh(crowdGeos.cShirtTorsoGeo, crowdClothBaseMat, count));
     const batikTorsoInst = track(new THREE.InstancedMesh(crowdGeos.cShirtTorsoGeo, crowdBatikBaseMat, count));
     const suitJacketInst = track(new THREE.InstancedMesh(crowdGeos.cSuitJacketGeo, crowdClothBaseMat, count));
@@ -1038,6 +1036,7 @@ export function buildHajjMashairScenes(
       lightBeardInst,
       mustacheInst,
       torsoInst,
+      coveredRidaInst,
       shirtTorsoInst,
       batikTorsoInst,
       suitJacketInst,
@@ -1084,6 +1083,7 @@ export function buildHajjMashairScenes(
     ];
     const headLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cHeadGeoLow, crowdSkinBaseMat, count));
     const torsoLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cTorsoGeoLow, crowdClothBaseMat, count));
+    const coveredRidaLowInst = track(new THREE.InstancedMesh(crowdGeos.cCoveredRidaGeo, crowdIhramBaseMat, count));
     const izarLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cIzarGeoLow, crowdIhramBaseMat, count));
     const thobeLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cThobeGeoLow, crowdClothBaseMat, count));
     const thobeLowerLowInst = track(new THREE.InstancedMesh(crowdLowGeos.cThobeLowerGeoLow, crowdClothBaseMat, count));
@@ -1103,6 +1103,7 @@ export function buildHajjMashairScenes(
     const lowInstList = [
       headLowInst,
       torsoLowInst,
+      coveredRidaLowInst,
       izarLowInst,
       thobeLowInst,
       thobeLowerLowInst,
@@ -1206,13 +1207,16 @@ export function buildHajjMashairScenes(
       const torsoHex = tr.isFemale
         ? tr.garmentHex
         : tr.isIhram
-          ? 0xfdfcf9
+          ? tr.skinHex
           : tr.maleOutfit === 'formal_suit'
             ? 0xf8fafc
             : tr.shirtOrJacketHex;
       _c.setHex(torsoHex);
       torsoInst.setColorAt(i, _c);
       torsoLowInst.setColorAt(i, _c);
+      _c.setHex(0xfdfcf9);
+      coveredRidaInst.setColorAt(i, _c);
+      coveredRidaLowInst.setColorAt(i, _c);
 
       _c.setHex(tr.shirtOrJacketHex);
       shirtTorsoInst.setColorAt(i, _c);
@@ -1291,7 +1295,7 @@ export function buildHajjMashairScenes(
           upperArmColor: tr.isFemale
             ? tr.garmentHex
             : tr.isIhram
-              ? 0xfdfcf9
+              ? tr.skinHex
               : tr.shortSleeves
                 ? tr.skinHex
                 : tr.shirtOrJacketHex,
@@ -1329,6 +1333,7 @@ export function buildHajjMashairScenes(
       lightBeardInst,
       mustacheInst,
       torsoInst,
+      coveredRidaInst,
       shirtTorsoInst,
       batikTorsoInst,
       suitJacketInst,
@@ -1482,28 +1487,41 @@ export function buildHajjMashairScenes(
     const placeTorso = (ty: number, tz: number, trx: number, tryYaw = 0) => {
       if (_pIsLow) {
         place(_pActiveTorso, 0, ty, tz, trx, tryYaw, 0);
+        if (!_pActiveTraits.isFemale && _pActiveTraits.isIhram) {
+          place(coveredRidaLowInst, 0, ty, tz, trx, tryYaw, 0);
+        } else {
+          zeroScale(coveredRidaLowInst, _pIdx);
+        }
         return;
       }
       if (_pUsesBatikTorso) {
         zeroScale(torsoInst, _pIdx);
+        zeroScale(coveredRidaInst, _pIdx);
         zeroScale(shirtTorsoInst, _pIdx);
         place(batikTorsoInst, 0, ty, tz, trx, tryYaw, 0);
         zeroScale(suitJacketInst, _pIdx);
         zeroScale(djellabaHoodInst, _pIdx);
       } else if (_pUsesShirtTorso) {
         zeroScale(torsoInst, _pIdx);
+        zeroScale(coveredRidaInst, _pIdx);
         place(shirtTorsoInst, 0, ty, tz, trx, tryYaw, 0);
         zeroScale(batikTorsoInst, _pIdx);
         zeroScale(suitJacketInst, _pIdx);
         zeroScale(djellabaHoodInst, _pIdx);
       } else if (_pUsesSuitJacket) {
         place(torsoInst, 0, ty, tz, trx, tryYaw, 0);
+        zeroScale(coveredRidaInst, _pIdx);
         zeroScale(shirtTorsoInst, _pIdx);
         zeroScale(batikTorsoInst, _pIdx);
         place(suitJacketInst, 0, ty, tz, trx, tryYaw, 0);
         zeroScale(djellabaHoodInst, _pIdx);
       } else {
         place(torsoInst, 0, ty, tz, trx, tryYaw, 0);
+        if (!_pActiveTraits.isFemale && _pActiveTraits.isIhram) {
+          place(coveredRidaInst, 0, ty, tz, trx, tryYaw, 0);
+        } else {
+          zeroScale(coveredRidaInst, _pIdx);
+        }
         zeroScale(shirtTorsoInst, _pIdx);
         zeroScale(batikTorsoInst, _pIdx);
         zeroScale(suitJacketInst, _pIdx);
@@ -1965,6 +1983,7 @@ export function buildHajjMashairScenes(
 
         const activeHead = isLow ? headLowInst : headInst;
         const activeTorso = isLow ? torsoLowInst : torsoInst;
+        const activeCoveredRida = isLow ? coveredRidaLowInst : coveredRidaInst;
         const activeIzar = isLow ? izarLowInst : izarInst;
         const activeThobe = isLow ? thobeLowInst : thobeInst;
         const activeThobeLower = isLow ? thobeLowerLowInst : thobeLowerInst;
@@ -2113,30 +2132,6 @@ export function buildHajjMashairScenes(
               0.16 * _mashairSalahPose.rukuAmt +
               0.18 * _mashairSalahPose.sujoodAmt -
               0.04 * _mashairSalahPose.julusSitAmt;
-          } else if (postureMode === 'sleep') {
-            _mashairPostureOpts.isFemale = tr.isFemale;
-            _mashairPostureOpts.variant = ((i * 7) % 11) / 5 - 1;
-            _mashairPostureOpts.supineHandsOnBelly = i % 2 === 1;
-            computeSleepingJoints(
-              s.sleepStyle ?? (i % 5 < 3 ? 'right_side' : 'supine'),
-              t,
-              s.phase / 6.2831853,
-              _mashairPostureOpts,
-              _mashairHumanJoints
-            );
-            prayerPool?.writeJointPose(
-              i,
-              wx,
-              wy,
-              wz,
-              yaw,
-              1,
-              1,
-              _mashairHumanJoints,
-              _mashairPrayerUpper
-            );
-            localShX = _mashairHumanJoints.shadowLocalX;
-            localShZ = _mashairHumanJoints.shadowLocalZ;
           } else {
             _mashairPostureOpts.isFemale = tr.isFemale;
             _mashairPostureOpts.variant = ((i * 5) % 9) / 4 - 1;
@@ -2191,6 +2186,7 @@ export function buildHajjMashairScenes(
 
           if (tr.isFemale) {
             activeTorso.setMatrixAt(i, tMat);
+            zeroScale(activeCoveredRida, i);
             activeHijab.setMatrixAt(i, hMat);
             activeKhimar.setMatrixAt(i, _mashairPrayerUpper.khimarMatrix);
             if (!isLow) {
@@ -2215,26 +2211,31 @@ export function buildHajjMashairScenes(
             zeroScale(activeKhimar, i);
             if (isLow) {
               activeTorso.setMatrixAt(i, tMat);
+              coveredRidaLowInst.setMatrixAt(i, tr.isIhram ? tMat : _zeroMat);
             } else if (usesBatikTorso) {
               zeroScale(torsoInst, i);
+              zeroScale(coveredRidaInst, i);
               zeroScale(shirtTorsoInst, i);
               batikTorsoInst.setMatrixAt(i, tMat);
               zeroScale(suitJacketInst, i);
               zeroScale(djellabaHoodInst, i);
             } else if (usesShirtTorso) {
               zeroScale(torsoInst, i);
+              zeroScale(coveredRidaInst, i);
               shirtTorsoInst.setMatrixAt(i, tMat);
               zeroScale(batikTorsoInst, i);
               zeroScale(suitJacketInst, i);
               zeroScale(djellabaHoodInst, i);
             } else if (usesSuitJacket) {
               torsoInst.setMatrixAt(i, tMat);
+              zeroScale(coveredRidaInst, i);
               zeroScale(shirtTorsoInst, i);
               zeroScale(batikTorsoInst, i);
               suitJacketInst.setMatrixAt(i, tMat);
               zeroScale(djellabaHoodInst, i);
             } else {
               torsoInst.setMatrixAt(i, tMat);
+              coveredRidaInst.setMatrixAt(i, tr.isIhram ? tMat : _zeroMat);
               zeroScale(shirtTorsoInst, i);
               zeroScale(batikTorsoInst, i);
               zeroScale(suitJacketInst, i);
@@ -2275,6 +2276,7 @@ export function buildHajjMashairScenes(
         if (tr.isFemale) {
           placeHeadBlock(0, headY, 0.010 + leanZ, 0, headRy, 0);
           zeroScale(activeTorso, i);
+          zeroScale(activeCoveredRida, i);
           zeroScale(activeIzar, i);
           zeroScale(activeThobe, i);
           zeroScale(activeTrouserPelvis, i);
@@ -2531,7 +2533,10 @@ export function buildHajjMashairScenes(
   let minaCrowd: MashairCrowdHandle | null = null;
   let arafatCrowd: MashairCrowdHandle | null = null;
   let muzCrowd: MashairCrowdHandle | null = null;
+  let jamaratIhramCrowd: MashairCrowdHandle | null = null;
   let jamaratCrowd: MashairCrowdHandle | null = null;
+  let jamaratIhramCrowdGroup: THREE.Group | null = null;
+  let jamaratPostCrowdGroup: THREE.Group | null = null;
   const _tDummy = new THREE.Object3D();
 
   // =========================================================================
@@ -3272,21 +3277,21 @@ export function buildHajjMashairScenes(
       }
     }
 
-    // Seated & overnight resting pilgrims on the far outer flanks of Masjid Al-Khayf carpet
+    // Seated pilgrims in Masjid Al-Khayf courtyard flanks engaged in Dua & Tasbeeh
     // (strictly clear of praying columns |x|<=13 and exiting aisle laneX=±14.65; carpet spans |x|<=19.0, z∈[-66.95,-55.45])
     const khayfFlankRestSeeds: MashairCrowdSeed[] = [
-      { x: -17.35, y: 0.75, z: -64.6, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 0.4, posture: 'sleep', sleepStyle: 'right_side' },
+      { x: -17.35, y: 0.75, z: -64.6, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 0.4, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'dua' },
       { x: -17.35, y: 0.75, z: -60.2, yaw: Math.PI * 0.92, isFemale: false, onCarpet: true, phase: 1.9, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'tasbeeh' },
       { x: -17.35, y: 0.75, z: -57.3, yaw: Math.PI * 1.06, isFemale: false, onCarpet: true, phase: 3.1, posture: 'sit', sitStyle: 'knees_bent', sitActivity: 'dua' },
-      { x: 17.35, y: 0.75, z: -64.4, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 4.5, posture: 'sleep', sleepStyle: 'supine' },
+      { x: 17.35, y: 0.75, z: -64.4, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 4.5, posture: 'sit', sitStyle: 'knees_bent', sitActivity: 'tasbeeh' },
       { x: 17.35, y: 0.75, z: -60.0, yaw: Math.PI * 1.08, isFemale: false, onCarpet: true, phase: 2.3, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'dua' },
-      { x: 17.35, y: 0.75, z: -57.2, yaw: Math.PI * 0.94, isFemale: false, onCarpet: true, phase: 5.2, posture: 'sit', sitStyle: 'lean_rest', sitActivity: 'rest' },
+      { x: 17.35, y: 0.75, z: -57.2, yaw: Math.PI * 0.94, isFemale: false, onCarpet: true, phase: 5.2, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'tasbeeh' },
     ];
     for (let k = 0; k < khayfFlankRestSeeds.length; k++) {
       minaCrowdSeeds.push(khayfFlankRestSeeds[k]);
     }
 
-    // Shaded tent-side resting mats in Central Mina camp valley (between tents |x|<=19.6 and sub-avenue |x|=28)
+    // Shaded tent-side dhikr & dua mats in Central Mina camp valley (between tents |x|<=19.6 and sub-avenue |x|=28)
     const minaTentMatCoords: Array<[number, number]> = [
       [-22.2, -18],
       [22.2, -18],
@@ -3308,12 +3313,13 @@ export function buildHajjMashairScenes(
           x: mx,
           y: 0.12,
           z: mz - 1.35,
-          yaw: 0,
+          yaw: faceCenter,
           isFemale: idx === 2,
           onCarpet: true,
           phase: idx * 1.7 + 0.5,
-          posture: 'sleep',
-          sleepStyle: idx % 2 === 0 ? 'right_side' : 'supine',
+          posture: 'sit',
+          sitStyle: idx % 2 === 0 ? 'knees_bent' : 'cross_legged',
+          sitActivity: idx % 2 === 0 ? 'dua' : 'tasbeeh',
         },
         {
           x: mx,
@@ -3325,7 +3331,7 @@ export function buildHajjMashairScenes(
           phase: idx * 2.1 + 1.2,
           posture: 'sit',
           sitStyle: idx % 2 === 0 ? 'cross_legged' : 'knees_bent',
-          sitActivity: idx % 3 === 0 ? 'tasbeeh' : 'rest',
+          sitActivity: idx % 3 === 0 ? 'tasbeeh' : 'dua',
         }
       );
     });
@@ -4007,21 +4013,21 @@ export function buildHajjMashairScenes(
     }
   });
 
-  // Overnight resting & seated dhikr pilgrims on Muzdalifah outer side carpets
+  // Seated pilgrims engaged in Dua & Tasbeeh on Muzdalifah outer side carpets
   // (generous >= 2.4m separation, strictly clear of hero mat (0,6), pebble spot (3.2,14), sign (7.8,11.2), and walking aisles)
   const muzOvernightRestSeeds: MashairCrowdSeed[] = [
-    // Carpet [-13.0, 20.2] — women's quiet rest wing behind the women's row
-    { x: -14.3, y: 0.055, z: 20.2, yaw: Math.PI, isFemale: true, onCarpet: true, phase: 0.3, posture: 'sleep', sleepStyle: 'right_side' },
+    // Carpet [-13.0, 20.2] — women's dhikr & dua wing behind the women's row
+    { x: -14.3, y: 0.055, z: 20.2, yaw: Math.PI, isFemale: true, onCarpet: true, phase: 0.3, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'dua' },
     { x: -11.6, y: 0.055, z: 20.1, yaw: Math.PI * 0.94, isFemale: true, onCarpet: true, phase: 1.7, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'dua' },
     // Carpet [-6.5, 20.2]
-    { x: -7.8, y: 0.055, z: 20.2, yaw: Math.PI, isFemale: true, onCarpet: true, phase: 2.9, posture: 'sleep', sleepStyle: 'supine' },
+    { x: -7.8, y: 0.055, z: 20.2, yaw: Math.PI, isFemale: true, onCarpet: true, phase: 2.9, posture: 'sit', sitStyle: 'knees_bent', sitActivity: 'tasbeeh' },
     { x: -5.1, y: 0.055, z: 20.3, yaw: Math.PI * 1.07, isFemale: true, onCarpet: true, phase: 4.1, posture: 'sit', sitStyle: 'knees_bent', sitActivity: 'tasbeeh' },
     // Carpet [13.0, 15.0] — east outer flank clear of pebble spot
-    { x: 11.7, y: 0.055, z: 15.0, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 0.9, posture: 'sleep', sleepStyle: 'right_side' },
-    { x: 14.3, y: 0.055, z: 15.0, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 3.4, posture: 'sleep', sleepStyle: 'right_side' },
+    { x: 11.7, y: 0.055, z: 15.0, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 0.9, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'dua' },
+    { x: 14.3, y: 0.055, z: 15.0, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 3.4, posture: 'sit', sitStyle: 'knees_bent', sitActivity: 'tasbeeh' },
     // Carpet [13.0, 20.4]
-    { x: 11.6, y: 0.055, z: 20.4, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 2.2, posture: 'sleep', sleepStyle: 'supine' },
-    { x: 14.2, y: 0.055, z: 19.6, yaw: Math.PI * 0.92, isFemale: false, onCarpet: true, phase: 5.0, posture: 'sit', sitStyle: 'lean_rest', sitActivity: 'rest' },
+    { x: 11.6, y: 0.055, z: 20.4, yaw: Math.PI, isFemale: false, onCarpet: true, phase: 2.2, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'dua' },
+    { x: 14.2, y: 0.055, z: 19.6, yaw: Math.PI * 0.92, isFemale: false, onCarpet: true, phase: 5.0, posture: 'sit', sitStyle: 'knees_bent', sitActivity: 'dua' },
     { x: 14.3, y: 0.055, z: 21.4, yaw: Math.PI * 1.05, isFemale: false, onCarpet: true, phase: 1.1, posture: 'sit', sitStyle: 'cross_legged', sitActivity: 'tasbeeh' },
   ];
   for (let k = 0; k < muzOvernightRestSeeds.length; k++) {
@@ -4338,7 +4344,12 @@ export function buildHajjMashairScenes(
       });
     }
   });
-  jamaratCrowd = createStaticOrGentleCrowd(jamaratGroup, jamaratCrowdSeeds, true);
+  jamaratIhramCrowdGroup = new THREE.Group();
+  jamaratIhramCrowdGroup.visible = false;
+  jamaratPostCrowdGroup = new THREE.Group();
+  jamaratGroup.add(jamaratIhramCrowdGroup, jamaratPostCrowdGroup);
+  jamaratIhramCrowd = createStaticOrGentleCrowd(jamaratIhramCrowdGroup, jamaratCrowdSeeds, false);
+  jamaratCrowd = createStaticOrGentleCrowd(jamaratPostCrowdGroup, jamaratCrowdSeeds, true);
 
   // Full 360° Mountains framing Jamarat corridor outside the bridge, seated flush into valley floor
   buildMountainRange(
@@ -4420,7 +4431,10 @@ export function buildHajjMashairScenes(
       flyingPebble = null;
       pendingLanding = null;
       throwAnimTimer = 0;
+      jamaratIhramCrowd = null;
       jamaratCrowd = null;
+      jamaratIhramCrowdGroup = null;
+      jamaratPostCrowdGroup = null;
       landedPebbleGroups.sughra.length = 0;
       landedPebbleGroups.wusta.length = 0;
       landedPebbleGroups.aqabah.length = 0;
@@ -5185,6 +5199,12 @@ export function buildHajjMashairScenes(
           Math.abs(cz - _lastCamZ) > 0.25)) ||
       (frustum !== undefined && Math.abs(p0c - _lastP0c) > 0.2);
 
+    const isPreTahallulJamarat = currentSite === 'jamarat' && ritualKindStr === 'jamarat_aqabah';
+    if (currentSite === 'jamarat') {
+      if (jamaratIhramCrowdGroup) jamaratIhramCrowdGroup.visible = isPreTahallulJamarat;
+      if (jamaratPostCrowdGroup) jamaratPostCrowdGroup.visible = !isPreTahallulJamarat;
+    }
+
     const activeCrowd: MashairCrowdHandle | null =
       currentSite === 'mina'
         ? minaCrowd
@@ -5192,7 +5212,9 @@ export function buildHajjMashairScenes(
           ? arafatCrowd
           : currentSite === 'muzdalifah'
             ? muzCrowd
-            : jamaratCrowd;
+            : isPreTahallulJamarat
+              ? jamaratIhramCrowd
+              : jamaratCrowd;
 
     if ((playing || camOrStateChanged) && activeCrowd) {
       activeCrowd.updateCrowd(mashairCrowdTime, cameraPos, qualityState, frustum);

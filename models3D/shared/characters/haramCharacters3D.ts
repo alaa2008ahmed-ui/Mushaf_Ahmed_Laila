@@ -16,6 +16,7 @@ import {
   evaluateUnifiedSalahCycle,
   type PrayerRakahCount,
   type PrayerSyncMode,
+  type UnifiedHeroPrayerJoints,
   type UnifiedSalahPose,
   UnifiedPrayerAnimator,
 } from '../crowdAndPrayer/unifiedPrayerSystem';
@@ -188,6 +189,8 @@ export interface HeroCharacterAnimationInput {
   walkSpeedScale?: number;
   /** Optional explicit world travel speed (m/s) for exact stride-frequency locking */
   speedMps?: number;
+  /** Optional pre-solved prayer joint angles (e.g. Makkah Imam master clock at 0.00s lag) */
+  externalPrayerJoints?: UnifiedHeroPrayerJoints;
 }
 
 export interface HeroCharacterRig {
@@ -251,6 +254,7 @@ export interface CrowdCharacterGeometries {
   cTrouserPelvisGeo: THREE.BufferGeometry;
   cTrouserTubeGeo: THREE.BufferGeometry;
   cSashGeo: THREE.BufferGeometry;
+  cCoveredRidaGeo: THREE.BufferGeometry;
   cAbayaGeo: THREE.BufferGeometry;
   cAbayaLowerGeo: THREE.BufferGeometry;
   cHijabGeo: THREE.BufferGeometry;
@@ -2885,6 +2889,7 @@ export function createHeroCharacterRig(
 
   // Pelvis & Lower Garments (hinged at hip y = 0.85)
   const pelvisGroup = new THREE.Group();
+  pelvisGroup.name = 'heroPelvisGroup';
   pelvisGroup.position.set(0, 0.85, 0);
   bodyPivot.add(pelvisGroup);
 
@@ -2915,6 +2920,7 @@ export function createHeroCharacterRig(
 
   const thobeGeo = track(applyGarmentSkinAttributes(createSaudiThobeGeometry(true), false));
   const maleThobeMesh = new THREE.SkinnedMesh(thobeGeo, thobeClothMat);
+  maleThobeMesh.name = 'heroMaleThobe';
   maleThobeMesh.frustumCulled = false;
   maleThobeMesh.visible = false;
   maleThobeMesh.bind(heroSkeleton);
@@ -2997,6 +3003,7 @@ export function createHeroCharacterRig(
 
   // Upper Spine hinged on pelvisGroup (0.85 + 0.07 = 0.92 rest)
   const spineGroup = new THREE.Group();
+  spineGroup.name = 'heroSpineGroup';
   spineGroup.position.set(0, 0.07, 0);
   pelvisGroup.add(spineGroup);
 
@@ -3035,16 +3042,28 @@ export function createHeroCharacterRig(
   const shortHairMesh = new THREE.Mesh(track(createSculptedHairGeometry(1.06, true, true)), hairMat);
   shortHairMesh.visible = false;
 
+  const taqiyahWhiteMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      ...(tex.abayaColorMap ? { map: tex.abayaColorMap } : {}),
+      bumpMap: tex.ihramBumpMap,
+      bumpScale: 0.012,
+      roughnessMap: tex.ihramRoughnessMap,
+      roughness: 0.76,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    })
+  );
   const maleTaqiyahGeo = track(
     (() => {
-      const g = new THREE.SphereGeometry(0.135, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44);
-      g.scale(0.91, 1.05, 1.02);
-      g.rotateX(-0.18);
-      g.translate(0, 0.025, -0.011);
+      const g = new THREE.SphereGeometry(0.133, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.45);
+      g.scale(0.91, 1.0, 1.02);
+      g.rotateX(-0.17);
+      g.translate(0, 0.022, -0.010);
       return g;
     })()
   );
-  const maleTaqiyahMesh = new THREE.Mesh(maleTaqiyahGeo, thobeClothMat);
+  const maleTaqiyahMesh = new THREE.Mesh(maleTaqiyahGeo, taqiyahWhiteMat);
   maleTaqiyahMesh.visible = false;
 
   const maleSongkokMesh = new THREE.Mesh(
@@ -3368,7 +3387,9 @@ export function createHeroCharacterRig(
   };
 
   const heroArmR = createHeroArm(-1);
+  heroArmR.shoulderPivot.name = 'heroShoulderR';
   const heroArmL = createHeroArm(1);
+  heroArmL.shoulderPivot.name = 'heroShoulderL';
   spineGroup.add(heroArmL.shoulderPivot, heroArmR.shoulderPivot);
 
   const heroZamzamCupMat = track(
@@ -4233,25 +4254,29 @@ export function createHeroCharacterRig(
     // (Remaining joint channels initialized above from living standing idle)
 
     if (input.praying) {
-      const rakahs: PrayerRakahCount = input.prayRakahs ?? 2;
-      const defaultDur = rakahs === 4 ? 76 : rakahs === 3 ? 58 : 42;
-      const rawP = input.prayPhase !== undefined ? input.prayPhase : (elapsed % defaultDur) / defaultDur;
-      const pose = evaluateUnifiedSalahCycle(rawP, rakahs, _heroUnifiedPose, elapsed);
+      const j =
+        input.externalPrayerJoints ??
+        (() => {
+          const rakahs: PrayerRakahCount = input.prayRakahs ?? 2;
+          const defaultDur = rakahs === 4 ? 76 : rakahs === 3 ? 58 : 42;
+          const rawP = input.prayPhase !== undefined ? input.prayPhase : (elapsed % defaultDur) / defaultDur;
+          const pose = evaluateUnifiedSalahCycle(rawP, rakahs, _heroUnifiedPose, elapsed);
 
-      if (isFemale) {
-        const showStandingCalves = pose.kneelAmt <= 0.25;
-        const isHeroBarefoot = heroLegL.foot.visible && !heroLegL.sandal.visible;
-        heroLegL.calf.visible = showStandingCalves && isHeroBarefoot;
-        heroLegL.trouserCalf.visible = showStandingCalves && !isHeroBarefoot;
-        heroLegR.calf.visible = showStandingCalves && isHeroBarefoot;
-        heroLegR.trouserCalf.visible = showStandingCalves && !isHeroBarefoot;
-      }
+          if (isFemale) {
+            const showStandingCalves = pose.kneelAmt <= 0.25;
+            const isHeroBarefoot = heroLegL.foot.visible && !heroLegL.sandal.visible;
+            heroLegL.calf.visible = showStandingCalves && isHeroBarefoot;
+            heroLegL.trouserCalf.visible = showStandingCalves && !isHeroBarefoot;
+            heroLegR.calf.visible = showStandingCalves && isHeroBarefoot;
+            heroLegR.trouserCalf.visible = showStandingCalves && !isHeroBarefoot;
+          }
 
-      const j = computeUnifiedHeroPrayerJoints(
-        pose,
-        { isFemale, isChild, breathe: Math.sin(elapsed * 2.1) },
-        _heroPrayerJoints
-      );
+          return computeUnifiedHeroPrayerJoints(
+            pose,
+            { isFemale, isChild, breathe: Math.sin(elapsed * 2.1) },
+            _heroPrayerJoints
+          );
+        })();
 
       tBodyY = j.bodyY;
       tBodyZ = j.bodyZ;
@@ -4458,9 +4483,13 @@ export function createHeroCharacterRig(
     const isSteadyGait = curLocState === 'walk' || curLocState === 'harwalah';
     const isSlowPosture = curLocState === 'sit' || curLocState === 'sleep';
     const dampLambda =
-      curLocState === 'pray' && stateTransitionAge > 0.42
-        ? 22
-        : computeStateCrossFadeLambda(stateTransitionAge, isSteadyGait, isSlowPosture);
+      curLocState === 'pray' && input.externalPrayerJoints
+        ? stateTransitionAge > 0.35
+          ? 64
+          : 26
+        : curLocState === 'pray' && stateTransitionAge > 0.42
+          ? 22
+          : computeStateCrossFadeLambda(stateTransitionAge, isSteadyGait, isSlowPosture);
 
     smooth.bodyY = dampVal(smooth.bodyY, tBodyY, dampLambda, dt, snap);
     smooth.bodyZ = dampVal(smooth.bodyZ, tBodyZ, dampLambda, dt, snap);
@@ -4670,6 +4699,7 @@ export function createCrowdCharacterGeometries(
   const cTrouserPelvisGeo = track(createTrouserPelvisGeometry(false));
   const cTrouserTubeGeo = track(createTrouserTubeGeometry(false));
   const cSashGeo = track(createSculptedIdtibaRidaGeometry(false));
+  const cCoveredRidaGeo = track(createCoveredRidaGeometry(false));
   const cAbayaGeo = track(createFlowingAbayaGeometry(false));
   const cAbayaLowerGeo = track(createLowerAbayaSkirtGeometry());
   const { hijabGeo, khimarGeo } = createSculptedHijabAndKhimar(0.95, false);
@@ -4980,6 +5010,7 @@ export function createCrowdCharacterGeometries(
     cTrouserPelvisGeo,
     cTrouserTubeGeo,
     cSashGeo,
+    cCoveredRidaGeo,
     cAbayaGeo,
     cAbayaLowerGeo,
     cHijabGeo,

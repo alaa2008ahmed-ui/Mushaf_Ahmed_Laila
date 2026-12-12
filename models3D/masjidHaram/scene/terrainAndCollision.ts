@@ -99,21 +99,84 @@ export function initGroundTerrain(ctx: HaramSceneContext): void {
     return _groundRayHits.length > 0 ? _groundRayHits[0].point.y : null;
   };
 
+  // Lazy O(1) memoized heightfield cache over Al-Mas'a walkable meshes (0.5m resolution)
+  const MASA_GRID_MIN_X = 53.0;
+  const MASA_GRID_MIN_Z = -84.5;
+  const MASA_GRID_STEP = 0.5;
+  const MASA_GRID_COLS = 73; // 53.0 .. 89.0
+  const MASA_GRID_ROWS = 339; // -84.5 .. 84.5
+  const _masaHeightGrid = new Float32Array(MASA_GRID_COLS * MASA_GRID_ROWS).fill(-999);
+  let _masaGridMeshCount = 0;
+
+  const sampleCachedMasaGridNode = (ix: number, iz: number): number => {
+    const idx = iz * MASA_GRID_COLS + ix;
+    let val = _masaHeightGrid[idx];
+    if (val > -900) return val;
+
+    const gx = MASA_GRID_MIN_X + ix * MASA_GRID_STEP;
+    const gz = MASA_GRID_MIN_Z + iz * MASA_GRID_STEP;
+    const centerY = sampleWalkableMeshY(gx, gz);
+    if (centerY === null) {
+      _masaHeightGrid[idx] = -100;
+      return -100;
+    }
+    if (Math.abs(gz) >= 61.5 && Math.abs(gx - masaX) <= 10.5) {
+      let bestY = centerY;
+      for (let p = 0; p < SAFA_FOOT_PROBES.length; p++) {
+        const py = sampleWalkableMeshY(gx + SAFA_FOOT_PROBES[p][0], gz + SAFA_FOOT_PROBES[p][1]);
+        if (py !== null && py > bestY && py <= centerY + 0.14) {
+          bestY = py;
+        }
+      }
+      val = bestY + 0.008;
+    } else {
+      val = centerY + 0.004;
+    }
+    _masaHeightGrid[idx] = val;
+    return val;
+  };
+
+  const sampleCachedMasaWalkableY = (x: number, z: number): number | null => {
+    const meshLen = ctx.objs.walkableGroundMeshes.length;
+    if (meshLen === 0) return null;
+    if (meshLen !== _masaGridMeshCount) {
+      _masaGridMeshCount = meshLen;
+      _masaHeightGrid.fill(-999);
+      _walkableRootSynced = false;
+    }
+    const fx = (x - MASA_GRID_MIN_X) / MASA_GRID_STEP;
+    const fz = (z - MASA_GRID_MIN_Z) / MASA_GRID_STEP;
+    const ix = Math.max(0, Math.min(MASA_GRID_COLS - 2, Math.floor(fx)));
+    const iz = Math.max(0, Math.min(MASA_GRID_ROWS - 2, Math.floor(fz)));
+    const tx = Math.max(0, Math.min(1, fx - ix));
+    const tz = Math.max(0, Math.min(1, fz - iz));
+
+    const h00 = sampleCachedMasaGridNode(ix, iz);
+    const h10 = sampleCachedMasaGridNode(ix + 1, iz);
+    const h01 = sampleCachedMasaGridNode(ix, iz + 1);
+    const h11 = sampleCachedMasaGridNode(ix + 1, iz + 1);
+
+    if (h00 > -90 && h10 > -90 && h01 > -90 && h11 > -90) {
+      return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+    }
+    let wSum = 0;
+    let hSum = 0;
+    const w00 = (1 - tx) * (1 - tz);
+    const w10 = tx * (1 - tz);
+    const w01 = (1 - tx) * tz;
+    const w11 = tx * tz;
+    if (h00 > -90) { hSum += h00 * w00; wSum += w00; }
+    if (h10 > -90) { hSum += h10 * w10; wSum += w10; }
+    if (h01 > -90) { hSum += h01 * w01; wSum += w01; }
+    if (h11 > -90) { hSum += h11 * w11; wSum += w11; }
+    return wSum > 0 ? hSum / wSum : null;
+  };
+
   const getHaramGroundHeightAt = (x: number, z: number): number => {
     if (x >= 53.5 && x <= 88.5 && Math.abs(z) <= 84.0 && ctx.objs.walkableGroundMeshes.length > 0) {
-      const centerY = sampleWalkableMeshY(x, z);
-      if (centerY !== null) {
-        if (Math.abs(z) >= 61.5 && Math.abs(x - masaX) <= 10.5) {
-          let bestY = centerY;
-          for (let p = 0; p < SAFA_FOOT_PROBES.length; p++) {
-            const py = sampleWalkableMeshY(x + SAFA_FOOT_PROBES[p][0], z + SAFA_FOOT_PROBES[p][1]);
-            if (py !== null && py > bestY && py <= centerY + 0.14) {
-              bestY = py;
-            }
-          }
-          return bestY + 0.008;
-        }
-        return centerY + 0.004;
+      const cachedY = sampleCachedMasaWalkableY(x, z);
+      if (cachedY !== null) {
+        return cachedY;
       }
     }
     if (x >= masaX - 14.1 && x <= masaX + 14.2 && z >= -82.0 && z <= 85.5) {
@@ -163,6 +226,17 @@ export function initGroundTerrain(ctx: HaramSceneContext): void {
       baseY = Math.abs(x) <= 2.15 && z >= 37.65 && z <= 40.95 ? 0.09 : 0.05;
     } else if (pointInPolyXZ(x, z, ctx.layout.outerMosquePolyXZ)) {
       baseY = 0.085;
+    }
+
+    if (x > 125.0) {
+      if (x <= 130.0 && Math.abs(z) <= 20.4) {
+        const stairU = THREE.MathUtils.clamp((x - 125.0) / 4.8, 0, 1);
+        return THREE.MathUtils.lerp(0.0, -1.5, stairU);
+      }
+      if (x <= 202.5 && z >= -58.5 && z <= 34.5) {
+        return -1.5;
+      }
+      return -1.55;
     }
 
     const zones = ctx.layout.gateThresholdZones;
@@ -240,6 +314,7 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     archPierObbs,
     colmanRacks,
     drinkingFountains,
+    mushafStands,
     pillarPositions,
     umbrellaPositions,
     plazaLampCoords,
@@ -746,9 +821,9 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     // Two East Mas'a Protruding Escalator / Service Bays
     { minX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 - 0.3, maxX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 + 4.1, minZ: -18.3, maxZ: -10.7 },
     { minX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 - 0.3, maxX: masaX + (HARAM_DIMENSIONS.masaWidth + 1.5) / 2 + 4.1, minZ: 10.7, maxZ: 18.3 },
-    // Marwah Northern Vestibule Wings flanking Gate 25
-    { minX: masaX - 13.6, maxX: masaX - 4.8, minZ: -86.9, maxZ: -80.7 },
-    { minX: masaX + 4.8, maxX: masaX + 13.6, minZ: -86.9, maxZ: -80.7 },
+    // Marwah Northern Vestibule Wings aligned flush with Gate 25 (keeps Gate 119 clear)
+    { minX: masaX - 13.6, maxX: masaX - 4.8, minZ: -81.7, maxZ: -79.9 },
+    { minX: masaX + 4.8, maxX: masaX + 13.6, minZ: -81.7, maxZ: -79.9 },
     { minX: BARBER_CENTER_X - 5.65, maxX: BARBER_CENTER_X + 5.65, minZ: BARBER_CENTER_Z - 4.25, maxZ: BARBER_CENTER_Z - 3.6 },
     { minX: BARBER_CENTER_X - 5.65, maxX: BARBER_CENTER_X - 5.05, minZ: BARBER_CENTER_Z - 4.2, maxZ: BARBER_CENTER_Z + 4.2 },
     { minX: BARBER_CENTER_X + 5.05, maxX: BARBER_CENTER_X + 5.65, minZ: BARBER_CENTER_Z - 4.2, maxZ: BARBER_CENTER_Z + 4.2 },
@@ -829,6 +904,9 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   drinkingFountains.forEach((f) => {
     pushObb(f.x, f.z, 1.06, 0.34, f.rotY);
   });
+  mushafStands.forEach((m) => {
+    pushObb(m.x, m.z, 0.56, 0.30, m.rotY);
+  });
   const pushWallSegObb = (x1: number, z1: number, x2: number, z2: number, halfThick = 0.85) => {
     const dx = x2 - x1;
     const dz = z2 - z1;
@@ -865,6 +943,10 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
   pushWallSegObb(-58.0, -122.0, -74.0, -110.0);
   pushWallSegObb(-74.0, -110.0, -74.0, -100.2);
 
+  // East Plaza Perimeter Balustrade Walls (leaving central x=125 staircase gap z=[-20..20] open toward Eastern Plaza & Makkah Library)
+  pushWallSegObb(125.0, -184.0, 125.0, -20.5, 0.62);
+  pushWallSegObb(125.0, 20.5, 125.0, 130.0, 0.62);
+
   // Closed semicircular Bab Al-Safa (gate-13) rotunda drum collision segments (leaving doorway open at |x - masaX| < 3.5)
   {
     const safaApseZ = 85.5;
@@ -889,15 +971,6 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
       }
     });
   }
-
-  [
-    [-86, 84, Math.PI / 5],
-    [99.5, 88, -Math.PI / 6],
-    [-97, -64, Math.PI / 2],
-    [96, -94, -Math.PI / 2],
-  ].forEach(([px, pz, ry]) => {
-    pushObb(px, pz, 5.2, 3.5, ry);
-  });
 
   const staticCircles: PillarCircle[] = [
     { x: HARAM_DIMENSIONS.maqamX, z: HARAM_DIMENSIONS.maqamZ, r: 1.08 },
@@ -1024,8 +1097,17 @@ export function buildCollisionAndVisibility(ctx: HaramSceneContext): void {
     bodyRadius = 0.72,
     out = _walkResolveOut
   ): THREE.Vector3 => {
-    const cx = THREE.MathUtils.clamp(x, -124, 126);
-    const cz = THREE.MathUtils.clamp(z, -186, 134);
+    const onEastOuterPlaza = x > 125.5 && z >= -58 && z <= 34;
+    const cx = THREE.MathUtils.clamp(
+      x,
+      -124,
+      onEastOuterPlaza || Math.abs(z) <= 20 ? 199 : 126
+    );
+    const cz = THREE.MathUtils.clamp(
+      z,
+      cx > 126 ? -55 : -186,
+      cx > 126 ? 31 : 134
+    );
     if (_lastWalkPrevValid && Math.hypot(cx - _lastWalkPrevX, cz - _lastWalkPrevZ) <= 3.2) {
       enforceSweptNonTunnelingStep(
         _lastWalkPrevX,

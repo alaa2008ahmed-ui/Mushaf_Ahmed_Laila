@@ -5,9 +5,28 @@ const path = require('path');
 const SOURCE_DIR = path.join(__dirname, '../public/assets/audio');
 const DEST_DIR = path.join(__dirname, '../android/app/src/main/res/raw');
 
+const JAVA_RESERVED_KEYWORDS = new Set([
+    '_', 'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch',
+    'char', 'class', 'const', 'continue', 'default', 'do', 'double', 'else',
+    'enum', 'extends', 'final', 'finally', 'float', 'for', 'goto', 'if',
+    'implements', 'import', 'instanceof', 'int', 'interface', 'long', 'native',
+    'new', 'package', 'private', 'protected', 'public', 'return', 'short',
+    'static', 'strictfp', 'super', 'switch', 'synchronized', 'this', 'throw',
+    'throws', 'transient', 'try', 'void', 'volatile', 'while',
+    'true', 'false', 'null', 'var', 'yield', 'record', 'sealed', 'permits',
+]);
+
+function isValidAndroidResourceBase(baseName) {
+    return (
+        typeof baseName === 'string' &&
+        /^[a-z][a-z0-9_]*$/.test(baseName) &&
+        !JAVA_RESERVED_KEYWORDS.has(baseName)
+    );
+}
+
 async function prepareAudio() {
     console.log('--- Starting Audio Preparation ---');
-    
+
     if (!fs.existsSync(SOURCE_DIR)) {
         console.log(`Creating directory: ${SOURCE_DIR}`);
         fs.mkdirSync(SOURCE_DIR, { recursive: true });
@@ -17,23 +36,58 @@ async function prepareAudio() {
         if (!fs.existsSync(DEST_DIR)) {
             fs.mkdirSync(DEST_DIR, { recursive: true });
         }
-        
+
+        // Clean up any stale or invalid Android res/raw filenames (e.g., "_.mp3" from stripped non-ASCII names)
+        for (const existing of fs.readdirSync(DEST_DIR)) {
+            const ext = path.extname(existing);
+            const base = existing.slice(0, existing.length - ext.length);
+            if (!isValidAndroidResourceBase(base)) {
+                fs.unlinkSync(path.join(DEST_DIR, existing));
+                console.log(`Removed invalid Android res/raw file: ${existing}`);
+            }
+        }
+
+        const seenRawBases = new Set();
         const files = fs.readdirSync(SOURCE_DIR);
         files.forEach(file => {
-            if (file.endsWith('.mp3') || file.endsWith('.wav') || file.endsWith('.ogg')) {
-                const sourcePath = path.join(SOURCE_DIR, file);
-                let destFilename = file.toLowerCase()
-                    .replace(/\s+/g, '_')
-                    .replace(/[^a-z0-9_.]/g, '');
-                    
-                if (/^\d/.test(destFilename)) {
-                    destFilename = 'sound_' + destFilename;
-                }
-
-                const destPath = path.join(DEST_DIR, destFilename);
-                fs.copyFileSync(sourcePath, destPath);
-                console.log(`Copied: ${file} -> res/raw/${destFilename}`);
+            const ext = path.extname(file).toLowerCase();
+            if (ext !== '.mp3' && ext !== '.wav' && ext !== '.ogg') {
+                return;
             }
+
+            const origBase = file.slice(0, file.length - ext.length);
+            // WebView audio files with non-ASCII (e.g., Arabic) filenames are served directly from
+            // dist/assets/audio (and Capacitor assets/public/assets/audio) and must not enter res/raw.
+            if (/[^\x00-\x7F]/.test(origBase)) {
+                console.log(`Skipped non-ASCII web audio for res/raw: ${file}`);
+                return;
+            }
+
+            let sanitizedBase = origBase
+                .toLowerCase()
+                .replace(/\s+/g, '_')
+                .replace(/[^a-z0-9_]/g, '')
+                .replace(/^_+|_+$/g, '');
+
+            if (!sanitizedBase || !/[a-z0-9]/.test(sanitizedBase)) {
+                console.log(`Skipped empty/invalid Android resource name: ${file}`);
+                return;
+            }
+
+            if (/^\d/.test(sanitizedBase) || JAVA_RESERVED_KEYWORDS.has(sanitizedBase)) {
+                sanitizedBase = 'sound_' + sanitizedBase;
+            }
+
+            if (!isValidAndroidResourceBase(sanitizedBase) || seenRawBases.has(sanitizedBase)) {
+                return;
+            }
+            seenRawBases.add(sanitizedBase);
+
+            const sourcePath = path.join(SOURCE_DIR, file);
+            const destFilename = `${sanitizedBase}${ext}`;
+            const destPath = path.join(DEST_DIR, destFilename);
+            fs.copyFileSync(sourcePath, destPath);
+            console.log(`Copied: ${file} -> res/raw/${destFilename}`);
         });
 
     } catch (e) {

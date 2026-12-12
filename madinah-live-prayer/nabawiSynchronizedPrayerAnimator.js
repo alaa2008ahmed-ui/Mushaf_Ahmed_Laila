@@ -16,17 +16,25 @@ import {
   getNabawiCrowdGroundHeight,
   NabawiCrowdFlowFieldSystem,
 } from './nabawiCrowdFlowFieldSystem.js';
+import {
+  computeTaswiyahAlignmentOffset,
+  evaluateAudioDrivenPose,
+} from '../models3D/shared/crowdAndPrayer/livePrayerAudioSequencer';
+import { PRE_ADHAN_ORDER_SPLIT } from './madinahPrayerSchedule.js';
+
+const _taswiyahOffset = { dx: 0, dz: 0 };
 
 const WAVE_BUCKET_COUNT = 6;
 const BONES_PER_WAVE = 8; // 0: lowerStand, 1: lowerSit, 2: torso, 3: head, 4: upperArmL, 5: upperArmR, 6: forearmL, 7: forearmR
 const TOTAL_BONE_UNIFORMS = WAVE_BUCKET_COUNT * BONES_PER_WAVE; // 48 vec4 pairs = 96 vec4 (< 128 WebGL min)
-const MAX_NEAR_POOL_CAPACITY = 120;
+const MAX_NEAR_POOL_CAPACITY = 48;
 const MAX_WALKER_POOL = 1800;
-const NEAR_CAP_BY_TIER = [120, 72, 40, 22];
-const NEAR_RAD_BY_TIER = [24, 20, 16, 13];
+const NEAR_CAP_BY_TIER = [48, 28, 14, 8];
+const NEAR_RAD_BY_TIER = [18, 14, 11, 8];
 const NEAR_REFRESH_INTERVAL = 0.22;
 const NEAR_GRID_CELL = 10.0;
-const SHADOW_HIDE_DIST_SQ = 58 * 58;
+const LOD1_DIST_SQ_BY_TIER = [65 * 65, 50 * 50, 34 * 34, 22 * 22];
+const SHADOW_HIDE_DIST_SQ_BY_TIER = [44 * 44, 30 * 30, 18 * 18, 0];
 const DEEP_INTERIOR_PLAZA_CULL_DIST_SQ = 48 * 48;
 
 const SLOT_WAIT = 0;
@@ -147,15 +155,31 @@ export function getAuthenticPrayerDurationSec(rakahs) {
  * @param {2|3|4} rakahs
  * @param {import('../models3D/shared/crowdAndPrayer/unifiedPrayerSystem').UnifiedSalahPose} out
  * @param {number} oscTime
- * @param {'PREP_STAND'|'PRAYING'|'POST_PEACE'} [mode]
+ * @param {'PREP_SIT'|'PREP_STAND'|'PRAYING'|'POST_PEACE'} [mode]
+ * @param {number} [standBlend]
+ * @param {import('../models3D/shared/crowdAndPrayer/livePrayerAudioSequencer').AudioPoseSnapshot|null} [audioPoseState]
+ * @param {number} [delaySec]
  */
 export function evaluateAuthenticNabawiCongregationPose(
   prayerElapsedSec,
   rakahs,
   out = createEmptySalahPose(),
   oscTime = 0,
-  mode = 'PRAYING'
+  mode = 'PRAYING',
+  standBlend = 1,
+  audioPoseState = null,
+  delaySec = 0
 ) {
+  if (mode === 'PRAYING' && audioPoseState && audioPoseState.active) {
+    return evaluateAudioDrivenPose(
+      audioPoseState,
+      delaySec,
+      out,
+      oscTime,
+      MADINAH_TASLEEM_YAW_RAD
+    );
+  }
+
   out.takbirRaise = 0;
   out.qiyamFold = 0;
   out.itidalAmt = 0;
@@ -170,9 +194,25 @@ export function evaluateAuthenticNabawiCongregationPose(
   out.rakahIndex = 1;
   out.rukn = 'qiyam';
 
+  if (mode === 'PREP_SIT') {
+    out.kneelAmt = 1;
+    out.julusSitAmt = 1;
+    out.rukn = 'prep_sit';
+    return out;
+  }
+
   if (mode === 'PREP_STAND') {
-    out.rukn = 'qiyam';
-    out.qiyamFold = 0.08;
+    const sb = clamp01(standBlend);
+    if (sb < 0.999) {
+      const e = cubicEaseInOut(0, 1, sb);
+      out.kneelAmt = 1 - e;
+      out.julusSitAmt = 1 - e;
+      out.qiyamFold = 0.08 * e;
+      out.rukn = sb < 0.72 ? 'stand_up' : 'prep_stand';
+    } else {
+      out.rukn = 'qiyam';
+      out.qiyamFold = 0.08;
+    }
     return out;
   }
 
@@ -366,9 +406,20 @@ export function evaluateAuthenticNabawiCongregationPose(
  * Fast check whether the congregation is currently in a static posture hold
  * (no animated joint/finger movement so viewer idle throttling & pose caching can engage).
  */
-export function isAuthenticPrayerStaticHold(phase, prayerElapsedSec, rakahs) {
+export function isAuthenticPrayerStaticHold(
+  phase,
+  prayerElapsedSec,
+  rakahs,
+  audioPoseState = null
+) {
   if (phase === 'POST_PRAYER_PEACE') return true;
   if (phase !== 'PRAYING') return false;
+  if (audioPoseState && audioPoseState.active) {
+    return (
+      audioPoseState.stepKind === 'qiyam_recite' ||
+      audioPoseState.stepKind === 'iqamah'
+    );
+  }
   const timeline = getAuthenticPrayerTimeline(rakahs);
   const tFront = Math.max(0, Math.min(timeline.totalDurationSec, prayerElapsedSec));
   const tBack = Math.max(0, Math.min(timeline.totalDurationSec, prayerElapsedSec - 0.26));
@@ -398,7 +449,252 @@ export function isAuthenticPrayerStaticHold(phase, prayerElapsedSec, rakahs) {
   );
 }
 
+function computeDepartTarget(dp, hasPostSunnah, isPreview) {
+  const endDp = isPreview ? 0.94 : 0.96;
+  const earlyDp = isPreview ? 0.24 : 0.22; // ~5m mark before Janazah: ~28% depart right after Tasleem
+  if (!hasPostSunnah) {
+    if (dp <= earlyDp) {
+      return 0.30 * clamp01(dp / earlyDp);
+    }
+    return 0.30 + 0.70 * clamp01((dp - earlyDp) / (endDp - earlyDp));
+  }
+  const janazahEndDp = isPreview ? 0.54 : 0.30; // Hold majority during Sunnah Ba'diyyah & Janazah
+  if (dp <= earlyDp) {
+    return 0.28 * clamp01(dp / earlyDp);
+  }
+  if (dp <= janazahEndDp) {
+    return 0.28 + 0.14 * clamp01((dp - earlyDp) / (janazahEndDp - earlyDp));
+  }
+  return 0.42 + 0.58 * clamp01((dp - janazahEndDp) / (endDp - janazahEndDp));
+}
+
+/**
+ * Evaluates authentic Janazah (Funeral) prayer pose:
+ * Standing ONLY (zero ruku, zero sujood, zero kneeling),
+ * 4 consecutive Takbeers (raising hands at each Takbeer, folding hands in between),
+ * followed by brief standing Tasleem right & left.
+ */
+export function evaluateJanazahPose(
+  janazahElapsedSec,
+  janazahDurSec = 64,
+  out = createEmptySalahPose(),
+  oscTime = 0
+) {
+  const dur = Math.max(8, janazahDurSec || 64);
+  const u = clamp01((janazahElapsedSec || 0) / dur);
+
+  out.takbirRaise = 0;
+  out.qiyamFold = 1;
+  out.itidalAmt = 0;
+  out.rukuAmt = 0;
+  out.kneelAmt = 0;
+  out.sujoodAmt = 0;
+  out.julusSitAmt = 0;
+  out.tashahhudAmt = 0;
+  out.indexFingerPoint = 0;
+  out.indexFingerOsc = 0;
+  out.tasleemYaw = 0;
+  out.rakahIndex = 1;
+  out.rukn = 'janazah_qiyam';
+
+  void oscTime;
+
+  // 4 consecutive Takbeers evenly spaced in [0.00..0.88], Tasleem in [0.88..1.00]
+  const takbirStarts = [0.0, 0.22, 0.44, 0.66];
+  const raiseWindow = 0.065;
+  for (let i = 0; i < 4; i++) {
+    const dt = u - takbirStarts[i];
+    if (dt >= 0 && dt < raiseWindow) {
+      const p = dt / raiseWindow;
+      const amt = p < 0.42 ? cubicEaseInOut(0, 1, p / 0.42) : 1 - cubicEaseInOut(0, 1, (p - 0.42) / 0.58);
+      out.takbirRaise = amt;
+      out.qiyamFold = 1 - amt * 0.85;
+      out.rakahIndex = i + 1;
+      out.rukn = 'janazah_takbir';
+      return out;
+    }
+    if (dt >= raiseWindow && i < 3 && u < takbirStarts[i + 1]) {
+      out.rakahIndex = i + 1;
+      out.rukn = 'janazah_qiyam';
+      return out;
+    }
+  }
+
+  if (u < 0.88) {
+    out.rakahIndex = 4;
+    out.rukn = 'janazah_qiyam';
+    return out;
+  }
+
+  // Brief standing Tasleem right, then left
+  out.rakahIndex = 4;
+  out.rukn = 'janazah_tasleem';
+  const t = (u - 0.88) / 0.12;
+  if (t < 0.46) {
+    out.tasleemYaw = -MADINAH_TASLEEM_YAW_RAD * cubicEaseInOut(0, 1, t / 0.46);
+  } else if (t < 0.56) {
+    out.tasleemYaw = -MADINAH_TASLEEM_YAW_RAD * (1 - cubicEaseInOut(0, 1, (t - 0.46) / 0.10));
+  } else {
+    out.tasleemYaw = MADINAH_TASLEEM_YAW_RAD * Math.sin(clamp01((t - 0.56) / 0.44) * Math.PI);
+  }
+  return out;
+}
+
+function evaluateIndividualSunnahPose(localFrac, rakahs, out, oscTime) {
+  const r = rakahs === 4 ? 4 : 2;
+  const tl = getAuthenticPrayerTimeline(r);
+  const elapsed = clamp01(localFrac) * tl.totalDurationSec;
+  evaluateAuthenticNabawiCongregationPose(elapsed, r, out, oscTime, 'PRAYING', 1);
+  return out;
+}
+
+const LIVE_PRE_SUNNAH_STARTS = [3.0, 14.0, 32.0, 60.0, 105.0, 155.0];
+
+function evaluateCohortLifecyclePose(cohortIdx, state, out, oscTime) {
+  if (state.phase === 'ADHAN_PREPARATION') {
+    if (state.isPreAdhan) {
+      if (cohortIdx === 5) {
+        evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_STAND', 1);
+        out.rukn = 'prep_stand';
+      } else {
+        evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_SIT', 1);
+        out.rukn = 'prep_sit';
+      }
+      return out;
+    }
+
+    const postAdhanSec = state.postAdhanSec ?? 0;
+    const prepRemainingSec = state.prepRemainingSec ?? 999;
+    const postAdhanTotalSec = Math.max(4, state.postAdhanTotalSec || 600);
+    const iqamahStandLeadSec = state.iqamahStandLeadSec || (state.isPreview ? 3.4 : 9.0);
+    const preSunnahRakahs = state.preSunnahRakahs === 4 ? 4 : 2;
+    const isPreview = Boolean(state.isPreview);
+
+    const iqamahStartRem = iqamahStandLeadSec + (5 - cohortIdx) * (isPreview ? 0.10 : 0.18);
+    if (prepRemainingSec <= iqamahStartRem) {
+      const iqStandDur = isPreview ? 1.6 : 3.0;
+      const sb = clamp01((iqamahStartRem - prepRemainingSec) / iqStandDur);
+      evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_STAND', sb);
+      out.rukn = sb < 0.72 ? 'iqamah_stand' : 'prep_stand';
+      return out;
+    }
+
+    const adhanStagger = cohortIdx * (isPreview ? 0.10 : 0.18);
+    const adhanStandDur = isPreview ? 1.35 : 2.1;
+    if (postAdhanSec < adhanStandDur + adhanStagger) {
+      if (cohortIdx === 5) {
+        evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_STAND', 1);
+        out.rukn = 'prep_stand';
+      } else {
+        const sb = clamp01((postAdhanSec - adhanStagger) / adhanStandDur);
+        evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_STAND', sb);
+        out.rukn = sb < 0.72 ? 'adhan_stand' : 'prep_stand';
+      }
+      return out;
+    }
+
+    const maxSunnahEnd = Math.max(
+      2.5,
+      postAdhanTotalSec - iqamahStandLeadSec - (isPreview ? 1.6 : 12.0)
+    );
+    const rawStart = isPreview
+      ? 1.5 + cohortIdx * 0.6
+      : LIVE_PRE_SUNNAH_STARTS[cohortIdx];
+    const rawDur = isPreview
+      ? (preSunnahRakahs === 4 ? 14.0 : 11.4)
+      : (preSunnahRakahs === 4 ? 115.0 : 62.0);
+    const sStart = Math.min(rawStart, maxSunnahEnd * 0.35);
+    const sDur = Math.min(rawDur, Math.max(2.0, maxSunnahEnd - sStart));
+
+    if (postAdhanSec >= sStart && postAdhanSec < sStart + sDur) {
+      evaluateIndividualSunnahPose((postAdhanSec - sStart) / sDur, preSunnahRakahs, out, oscTime);
+      out.rukn = 'pre_sunnah';
+      return out;
+    }
+    if (postAdhanSec >= sStart + sDur) {
+      evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_SIT', 1);
+      out.rukn = 'post_sunnah_sit';
+      return out;
+    }
+    evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_STAND', 1);
+    out.rukn = 'prep_stand';
+    return out;
+  }
+
+  if (state.phase === 'POST_PRAYER_PEACE') {
+    evaluateAuthenticNabawiCongregationPose(
+      state.prayerElapsedSec,
+      state.rakahs,
+      out,
+      oscTime,
+      'POST_PEACE',
+      1
+    );
+    out.rukn = 'post_peace';
+    return out;
+  }
+
+  if (state.phase === 'DESPAWNING') {
+    const isPreview = Boolean(state.isPreview);
+    // During Janazah prayer (+5 min after Tasleem), Imam/front core (cohort 0) leads at 0.00s lag
+    // and cohorts 2, 3, 4 follow standing in sync (4 Takbeers, no ruku/sujood)
+    if (state.janazahActive && (cohortIdx === 0 || cohortIdx === 2 || cohortIdx === 3 || cohortIdx === 4)) {
+      const lagStep = cohortIdx === 0 ? 0 : cohortIdx - 1;
+      const lag = lagStep * (isPreview ? 0.08 : 0.18);
+      const jElapsed = Math.max(0, (state.janazahElapsedSec || 0) - lag);
+      const jDur = state.janazahDurationSec || (isPreview ? 16 : 64);
+      evaluateJanazahPose(jElapsed, jDur, out, oscTime);
+      return out;
+    }
+    const postSunnahRakahs = state.postSunnahRakahs || 0;
+    if (postSunnahRakahs <= 0 || cohortIdx <= 2) {
+      evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_SIT', 1);
+      out.rukn = 'dispersing';
+      return out;
+    }
+    const de = state.despawnElapsedSec ?? 0;
+    const idx = cohortIdx - 3;
+    const s0 = isPreview ? (idx === 0 ? 0.4 : idx === 1 ? 1.5 : 2.6) : (idx === 0 ? 2.0 : idx === 1 ? 12.0 : 24.0);
+    const riseDur = isPreview ? 0.9 : 1.5;
+    const sunnahDur = isPreview ? 11.8 : 52.0;
+    const s1 = s0 + riseDur;
+    const s2 = s1 + sunnahDur;
+
+    if (de < s0) {
+      evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'POST_PEACE', 1);
+      out.rukn = 'post_peace';
+    } else if (de < s1) {
+      evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_STAND', clamp01((de - s0) / riseDur));
+      out.rukn = 'post_sunnah';
+    } else if (de < s2) {
+      evaluateIndividualSunnahPose((de - s1) / sunnahDur, 2, out, oscTime);
+      out.rukn = 'post_sunnah';
+    } else {
+      evaluateAuthenticNabawiCongregationPose(0, 2, out, oscTime, 'PREP_SIT', 1);
+      out.rukn = 'dispersing';
+    }
+    return out;
+  }
+
+  evaluateAuthenticNabawiCongregationPose(
+    state.prayerElapsedSec,
+    state.rakahs,
+    out,
+    oscTime,
+    'PRAYING',
+    1
+  );
+  return out;
+}
+
 // ── GPU Geometry Baking Helpers ──────────────────────────────────────────────
+
+function writeHexRgb(arr, idx, hex) {
+  const o = idx * 3;
+  arr[o] = (hex >> 16) & 255;
+  arr[o + 1] = (hex >> 8) & 255;
+  arr[o + 2] = hex & 255;
+}
 
 function mergeBoneParts(parts) {
   let totalVerts = 0;
@@ -424,6 +720,8 @@ function mergeBoneParts(parts) {
       uv,
       count: pos.count,
       boneId: part.boneId,
+      roleId: part.roleId !== undefined ? part.roleId : 0,
+      colChan: part.colChan !== undefined ? part.colChan : 0,
       ox,
       oy,
       oz,
@@ -437,11 +735,12 @@ function mergeBoneParts(parts) {
   const normals = new Float32Array(totalVerts * 3);
   const uvs = new Float32Array(totalVerts * 2);
   const boneIds = new Float32Array(totalVerts);
+  const partSpecs = new Float32Array(totalVerts * 2);
 
   let cursor = 0;
   for (let p = 0; p < prepared.length; p++) {
     const item = prepared[p];
-    const { pos, norm, uv, count, boneId, ox, oy, oz } = item;
+    const { pos, norm, uv, count, boneId, roleId, colChan, ox, oy, oz } = item;
     for (let i = 0; i < count; i++) {
       const idx = cursor + i;
       positions[idx * 3] = pos.getX(i) + ox;
@@ -457,6 +756,8 @@ function mergeBoneParts(parts) {
         uvs[idx * 2 + 1] = uv.getY(i);
       }
       boneIds[idx] = boneId;
+      partSpecs[idx * 2] = roleId;
+      partSpecs[idx * 2 + 1] = colChan;
     }
     cursor += count;
     if (item.ownsTemp) {
@@ -469,6 +770,7 @@ function mergeBoneParts(parts) {
   outGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   outGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   outGeo.setAttribute('aBoneId', new THREE.BufferAttribute(boneIds, 1));
+  outGeo.setAttribute('aPartSpec', new THREE.BufferAttribute(partSpecs, 2));
   return outGeo;
 }
 
@@ -524,12 +826,13 @@ function getMadinahSectorZone(sid) {
 function createGpuNabawiCrowdMaterial(baseMat, sharedUniforms) {
   const mat = baseMat.clone();
   const isShadow = Boolean(sharedUniforms.isShadow);
-  mat.customProgramCacheKey = () => (isShadow ? 'madinah_cong_shadow_v2' : 'madinah_cong_lambert_v2');
+  mat.customProgramCacheKey = () => (isShadow ? 'madinah_cong_shadow_v5' : 'madinah_cong_lambert_v5');
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWaveShadow = sharedUniforms.uWaveShadow;
     shader.uniforms.uOrderMin = sharedUniforms.uOrderMin;
     shader.uniforms.uOrderMax = sharedUniforms.uOrderMax;
+    shader.uniforms.uUseCohort = sharedUniforms.uUseCohort;
 
     if (isShadow) {
       shader.vertexShader = shader.vertexShader
@@ -537,11 +840,13 @@ function createGpuNabawiCrowdMaterial(baseMat, sharedUniforms) {
           '#include <common>',
           `#include <common>
 attribute float aWaveBucket;
+attribute float aCohort;
 attribute float aOrderParam;
 attribute float aNearHide;
 uniform vec4 uWaveShadow[${WAVE_BUCKET_COUNT}];
 uniform float uOrderMin;
 uniform float uOrderMax;
+uniform float uUseCohort;
 `
         )
         .replace(
@@ -552,10 +857,12 @@ uniform float uOrderMax;
   if (mdVisS <= 0.001) {
     transformed = vec3(0.0);
   } else {
-    int mdWaveS = clamp(int(aWaveBucket + 0.5), 0, ${WAVE_BUCKET_COUNT - 1});
+    float mdRawBucketS = (uUseCohort > 0.5) ? aCohort : aWaveBucket;
+    int mdWaveS = clamp(int(mdRawBucketS + 0.5), 0, ${WAVE_BUCKET_COUNT - 1});
     vec4 mdSh = uWaveShadow[mdWaveS];
     transformed.x *= mdSh.y;
     transformed.z *= mdSh.z;
+    transformed.x += mdSh.w;
     transformed.z += mdSh.x;
     transformed.y += 0.016;
   }
@@ -573,16 +880,30 @@ uniform float uOrderMax;
         '#include <common>',
         `#include <common>
 attribute float aBoneId;
+attribute vec2 aPartSpec;
 attribute float aWaveBucket;
+attribute float aCohort;
 attribute float aOrderParam;
 attribute float aNearHide;
+attribute vec3 aColSkin;
+attribute vec3 aColUpper;
+attribute vec3 aColLower;
+attribute vec3 aColArm;
+attribute vec3 aColHead;
+attribute vec2 aMeta;
+varying vec3 vMdPartTint;
 uniform vec4 uBonePosScale[${TOTAL_BONE_UNIFORMS}];
 uniform vec4 uBoneQuat[${TOTAL_BONE_UNIFORMS}];
 uniform float uOrderMin;
 uniform float uOrderMax;
+uniform float uUseCohort;
 
 vec3 mdQuatRotate(vec4 q, vec3 v) {
   return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+vec3 mdSrgbToLin(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 `
       )
@@ -590,7 +911,8 @@ vec3 mdQuatRotate(vec4 q, vec3 v) {
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
 #ifdef USE_INSTANCING
-  int mdWaveN = clamp(int(aWaveBucket + 0.5), 0, ${WAVE_BUCKET_COUNT - 1});
+  float mdRawBucketN = (uUseCohort > 0.5) ? aCohort : aWaveBucket;
+  int mdWaveN = clamp(int(mdRawBucketN + 0.5), 0, ${WAVE_BUCKET_COUNT - 1});
   int mdBoneN = clamp(int(aBoneId + 0.5), 0, ${BONES_PER_WAVE - 1});
   vec4 mdQN = uBoneQuat[mdWaveN * ${BONES_PER_WAVE} + mdBoneN];
   objectNormal = mdQuatRotate(mdQN, objectNormal);
@@ -600,11 +922,33 @@ vec3 mdQuatRotate(vec4 q, vec3 v) {
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+vMdPartTint = vec3(1.0);
 #ifdef USE_INSTANCING
+  float mdRole = aPartSpec.x;
+  float mdRoleVis = 1.0;
+  if (mdRole > 7.5) {
+    mdRoleVis = step(1.5, aMeta.y);
+  } else if (mdRole > 6.5) {
+    mdRoleVis = step(abs(aMeta.y - 1.0), 0.25);
+  } else if (mdRole > 5.5) {
+    mdRoleVis = step(aMeta.y, 0.5);
+  } else if (mdRole > 4.5) {
+    mdRoleVis = step(abs(aMeta.x - 3.0), 0.25);
+  } else if (mdRole > 3.5) {
+    mdRoleVis = step(abs(aMeta.x - 2.0), 0.25);
+  } else if (mdRole > 2.5) {
+    mdRoleVis = step(abs(aMeta.x - 1.0), 0.25);
+  } else if (mdRole > 1.5) {
+    mdRoleVis = step(aMeta.x, 0.5);
+  } else if (mdRole > 0.5) {
+    mdRoleVis = step(0.5, aMeta.x);
+  }
+
   float mdInEnter = clamp((uOrderMax - aOrderParam) * 18.0, 0.0, 1.0);
   float mdInExit = clamp((aOrderParam - uOrderMin) * 18.0, 0.0, 1.0);
-  float mdVis = step(0.5, 1.0 - aNearHide) * mdInEnter * mdInExit;
-  int mdWave = clamp(int(aWaveBucket + 0.5), 0, ${WAVE_BUCKET_COUNT - 1});
+  float mdVis = mdRoleVis * step(0.5, 1.0 - aNearHide) * mdInEnter * mdInExit;
+  float mdRawBucket = (uUseCohort > 0.5) ? aCohort : aWaveBucket;
+  int mdWave = clamp(int(mdRawBucket + 0.5), 0, ${WAVE_BUCKET_COUNT - 1});
   int mdBone = clamp(int(aBoneId + 0.5), 0, ${BONES_PER_WAVE - 1});
   int mdIdx = mdWave * ${BONES_PER_WAVE} + mdBone;
   vec4 mdPS = uBonePosScale[mdIdx];
@@ -615,8 +959,29 @@ vec3 mdQuatRotate(vec4 q, vec3 v) {
     transformed.y *= mdPS.w;
     transformed = mdQuatRotate(mdQ, transformed) + mdPS.xyz;
     transformed *= mdVis;
+    float mdChan = aPartSpec.y;
+    vec3 mdPartCol = aColSkin;
+    if (mdChan > 3.5) mdPartCol = aColHead;
+    else if (mdChan > 2.5) mdPartCol = aColArm;
+    else if (mdChan > 1.5) mdPartCol = aColLower;
+    else if (mdChan > 0.5) mdPartCol = aColUpper;
+    vMdPartTint = mdSrgbToLin(mdPartCol);
   }
 #endif
+`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vMdPartTint;
+`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+diffuseColor.rgb *= vMdPartTint;
 `
       );
   };
@@ -626,7 +991,7 @@ vec3 mdQuatRotate(vec4 q, vec3 v) {
 
 function createGpuNabawiWalkMaterial(baseMat, isShadow = false) {
   const mat = baseMat.clone();
-  mat.customProgramCacheKey = () => (isShadow ? 'madinah_walk_shadow_v1' : 'madinah_walk_lambert_v1');
+  mat.customProgramCacheKey = () => (isShadow ? 'madinah_walk_shadow_v2' : 'madinah_walk_lambert_v2');
 
   mat.onBeforeCompile = (shader) => {
     if (isShadow) {
@@ -655,12 +1020,24 @@ attribute vec4 aWalkAnim;
         '#include <common>',
         `#include <common>
 attribute float aBoneId;
+attribute vec2 aPartSpec;
 attribute vec4 aWalkAnim;
+attribute vec3 aColSkin;
+attribute vec3 aColUpper;
+attribute vec3 aColLower;
+attribute vec3 aColArm;
+attribute vec3 aColHead;
+attribute vec2 aMeta;
+varying vec3 vMdWalkTint;
 
 vec3 mdRotX(vec3 v, float ang) {
   float c = cos(ang);
   float s = sin(ang);
   return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
+}
+
+vec3 mdWalkSrgbToLin(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 `
       )
@@ -684,33 +1061,81 @@ vec3 mdRotX(vec3 v, float ang) {
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+vMdWalkTint = vec3(1.0);
 #ifdef USE_INSTANCING
-  int wBone = clamp(int(aBoneId + 0.5), 0, 5);
-  float wSwing = sin(aWalkAnim.x) * aWalkAnim.y;
-  float standT = clamp(aWalkAnim.z, 0.0, 1.0);
-  if (wBone == 1) {
-    vec3 pv = vec3(0.195, 1.37, 0.0);
-    transformed = mdRotX(transformed - pv, wSwing * 0.44) + pv;
-  } else if (wBone == 2) {
-    vec3 pv = vec3(-0.195, 1.37, 0.0);
-    transformed = mdRotX(transformed - pv, -wSwing * 0.44) + pv;
-  } else if (wBone == 3) {
-    vec3 pv = vec3(0.086, 0.85, 0.0);
-    transformed = mdRotX(transformed - pv, -wSwing * 0.48) + pv;
-  } else if (wBone == 4) {
-    vec3 pv = vec3(-0.086, 0.85, 0.0);
-    transformed = mdRotX(transformed - pv, wSwing * 0.48) + pv;
-  } else if (wBone == 5) {
-    float hemT = clamp((0.78 - position.y) / 0.72, 0.0, 1.0);
-    transformed.z += wSwing * 0.055 * hemT;
+  float wRole = aPartSpec.x;
+  float wRoleVis = 1.0;
+  if (wRole > 8.5) {
+    wRoleVis = step(2.5, aMeta.y);
+  } else if (wRole > 7.5) {
+    wRoleVis = step(1.5, aMeta.y);
+  } else if (wRole > 6.5) {
+    wRoleVis = step(abs(aMeta.y - 1.0), 0.25);
+  } else if (wRole > 5.5) {
+    wRoleVis = step(aMeta.y, 0.5);
+  } else if (wRole > 4.5) {
+    wRoleVis = step(abs(aMeta.x - 3.0), 0.25);
+  } else if (wRole > 3.5) {
+    wRoleVis = step(abs(aMeta.x - 2.0), 0.25);
+  } else if (wRole > 2.5) {
+    wRoleVis = step(abs(aMeta.x - 1.0), 0.25);
+  } else if (wRole > 1.5) {
+    wRoleVis = step(aMeta.x, 0.5);
+  } else if (wRole > 0.5) {
+    wRoleVis = step(0.5, aMeta.x);
   }
-  transformed.y += abs(sin(aWalkAnim.x)) * 0.028 * aWalkAnim.y;
-  if (standT < 0.999) {
-    float crouch = 1.0 - standT;
-    transformed.y *= mix(1.0, 0.62, crouch);
-    transformed.z -= crouch * 0.09 * clamp(1.0 - position.y * 0.65, 0.0, 1.0);
+
+  if (wRoleVis <= 0.5) {
+    transformed = vec3(0.0);
+  } else {
+    int wBone = clamp(int(aBoneId + 0.5), 0, 5);
+    float wSwing = sin(aWalkAnim.x) * aWalkAnim.y;
+    float standT = clamp(aWalkAnim.z, 0.0, 1.0);
+    if (wBone == 1) {
+      vec3 pv = vec3(0.195, 1.37, 0.0);
+      transformed = mdRotX(transformed - pv, wSwing * 0.44) + pv;
+    } else if (wBone == 2) {
+      vec3 pv = vec3(-0.195, 1.37, 0.0);
+      transformed = mdRotX(transformed - pv, -wSwing * 0.44) + pv;
+    } else if (wBone == 3) {
+      vec3 pv = vec3(0.086, 0.85, 0.0);
+      transformed = mdRotX(transformed - pv, -wSwing * 0.48) + pv;
+    } else if (wBone == 4) {
+      vec3 pv = vec3(-0.086, 0.85, 0.0);
+      transformed = mdRotX(transformed - pv, wSwing * 0.48) + pv;
+    } else if (wBone == 5) {
+      float hemT = clamp((0.78 - position.y) / 0.72, 0.0, 1.0);
+      transformed.z += wSwing * 0.055 * hemT;
+    }
+    transformed.y += abs(sin(aWalkAnim.x)) * 0.028 * aWalkAnim.y;
+    if (standT < 0.999) {
+      float crouch = 1.0 - standT;
+      transformed.y *= mix(1.0, 0.62, crouch);
+      transformed.z -= crouch * 0.09 * clamp(1.0 - position.y * 0.65, 0.0, 1.0);
+    }
+    float wChan = aPartSpec.y;
+    vec3 wCol = aColSkin;
+    if (wChan > 3.5) wCol = aColHead;
+    else if (wChan > 2.5) wCol = aColArm;
+    else if (wChan > 1.5) wCol = aColLower;
+    else if (wChan > 0.5) wCol = aColUpper;
+    vMdWalkTint = mdWalkSrgbToLin(wCol);
   }
 #endif
+`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vMdWalkTint;
+`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+diffuseColor.rgb *= vMdWalkTint;
 `
       );
   };
@@ -737,8 +1162,18 @@ const _tmpSphere = new THREE.Sphere(new THREE.Vector3(), 2.6);
 
 const _flowOut = { x: 0, z: 0, bottleneck: 0 };
 const _sepOut = { x: 0, z: 0, nearCount: 0 };
-const _spawnOut = { x: 0, z: 0 };
+const _spawnOut = {
+  x: 0,
+  z: 0,
+  gateX: 0,
+  gateZ: 0,
+  entryX: 0,
+  entryZ: 0,
+  useGateWaypoint: false,
+};
 const _obsOut = { x: 0, z: 0 };
+const _slideOut = { x: 0, z: 0 };
+const _steerOut = { x: 0, z: 0 };
 
 const _qTorsoT1 = new THREE.Quaternion();
 const _qShLocalT1 = new THREE.Quaternion();
@@ -922,11 +1357,6 @@ export class NabawiSynchronizedPrayerAnimator {
     this._sectors = [];
     this._slotSectorIdx = null;
     this._slotFullLocal = null;
-    this._slotMaleSkinLocal = null;
-    this._slotSubKind = null; // 0=none,1=ihram,2=thobe,3=trouser,4=female
-    this._slotSubLocal = null;
-    this._slotHgKind = null; // 0=none,1=taqiyah,2=shemagh
-    this._slotHgLocal = null;
 
     // Spatial hash grid for O(1) near lookup
     this._cellHead = null;
@@ -949,26 +1379,49 @@ export class NabawiSynchronizedPrayerAnimator {
     this._lastFwdZ = 0;
     this._lastNearOrderMax = -1;
     this._lastNearCap = -1;
+    this._lastTierIdx = 1;
 
     // Dynamic gate inflow / dispersal crowd simulation state
     this._flowSys = null;
     this._orderSortedSlots = null;
+    this._departSortedSlots = null;
     this._slotState = null; // SLOT_WAIT..SLOT_EXITED
     this._slotDynamicHidden = null;
     this._initializedPhase = 'NONE';
     this._prevFillProgress = -1;
     this._prevDespawnProgress = -1;
+    this._prevPrayerElapsedSec = -1;
     this._needNearRefresh = false;
     this._wColorsDirty = false;
+    this._wDirtyMin = MAX_WALKER_POOL;
+    this._wDirtyMax = -1;
     this._inflowCursor = 0;
     this._departCursor = 0;
     this._simFrameCount = 0;
     this._maxSpawnedOrder = 0.0;
+    this._settledCount = 0;
+    this._isPreAdhan = false;
+    this._activePrayerId = 'dhuhr';
+    this._cohortSitOnArrive = new Uint8Array(WAVE_BUCKET_COUNT);
 
     // Object-pooled GPU walking crowd buffers
     this._walkerGroup = null;
     this._walkAnimData = null;
     this._walkAnimAttr = null;
+    this._walkColSkinData = null;
+    this._walkColUpperData = null;
+    this._walkColLowerData = null;
+    this._walkColArmData = null;
+    this._walkColHeadData = null;
+    this._walkMetaData = null;
+    this._walkColSkinAttr = null;
+    this._walkColUpperAttr = null;
+    this._walkColLowerAttr = null;
+    this._walkColArmAttr = null;
+    this._walkColHeadAttr = null;
+    this._walkMetaAttr = null;
+    this._walkMesh = null;
+    this._walkShadowMesh = null;
     this._wInsts = null;
     this._wActive = null;
     this._wMode = null;
@@ -985,6 +1438,13 @@ export class NabawiSynchronizedPrayerAnimator {
     this._wTurnT = null;
     this._wTimer = null;
     this._wFieldId = null;
+    this._wPrevDist = null;
+    this._wStuckT = null;
+    this._wGateX = null;
+    this._wGateZ = null;
+    this._wGateEntryX = null;
+    this._wGateEntryZ = null;
+    this._wGateStage = null;
     this._wFreeStack = null;
     this._wFreeTop = 0;
     this._activeWalkerCount = 0;
@@ -993,6 +1453,7 @@ export class NabawiSynchronizedPrayerAnimator {
     // Pose & static-hold caching state
     this._tier0NeedRewrite = true;
     this._lastTier0Signature = '';
+    this._lastTier0WriteSec = -99;
     this._lastTier1UpdateSignature = '';
     this._lastTier1BreathSec = -99;
     this._tier0VisibleUpperMask = new Uint8Array(18);
@@ -1014,6 +1475,7 @@ export class NabawiSynchronizedPrayerAnimator {
       uWaveShadow: { value: waveShadow },
       uOrderMin: { value: 0.0 },
       uOrderMax: { value: 0.0 },
+      uUseCohort: { value: 0.0 },
     };
 
     this._tier0ArtPool = null;
@@ -1042,22 +1504,37 @@ export class NabawiSynchronizedPrayerAnimator {
     this._initializedPhase = 'NONE';
     this._prevFillProgress = -1;
     this._prevDespawnProgress = -1;
+    this._prevPrayerElapsedSec = -1;
     this._needNearRefresh = false;
     this._wColorsDirty = false;
+    this._wDirtyMin = MAX_WALKER_POOL;
+    this._wDirtyMax = -1;
     this._inflowCursor = 0;
-    this._departCursor = N - 1;
+    this._departCursor = 0;
     this._maxSpawnedOrder = 0.0;
+    this._settledCount = 0;
     this._activeNearCount = 0;
     this._lastNearRefreshTime = -99;
     this._tier0NeedRewrite = true;
     this._lastTier0Signature = '';
+    this._lastTier0WriteSec = -99;
     this._lastTier1UpdateSignature = '';
 
-    // Precompute sorted permutation ascending by orderParam for O(1) amortized inflow & dispersal cursors
+    // Precompute sorted permutations ascending by orderParam (inflow) and departParam (dispersal)
     const orderSorted = new Int32Array(N);
-    for (let i = 0; i < N; i++) orderSorted[i] = i;
+    const departSorted = new Int32Array(N);
+    for (let i = 0; i < N; i++) {
+      orderSorted[i] = i;
+      departSorted[i] = i;
+    }
     orderSorted.sort((a, b) => layout.orderParam[a] - layout.orderParam[b]);
+    departSorted.sort(
+      (a, b) =>
+        (layout.departParam ? layout.departParam[a] : 1.0 - layout.orderParam[a]) -
+        (layout.departParam ? layout.departParam[b] : 1.0 - layout.orderParam[b])
+    );
     this._orderSortedSlots = orderSorted;
+    this._departSortedSlots = departSorted;
 
     // Precompute 2D Nabawi Vector Flow-Fields + Doorway Bottleneck Mask once lazily
     if (!this._flowSys) {
@@ -1111,7 +1588,7 @@ export class NabawiSynchronizedPrayerAnimator {
       this._cellHead[cellIdx] = i;
     }
 
-    // ── 2. Build Base Non-Indexed Multi-Bone Geometries ONCE (shared across sectors) ─
+    // ── 2. Build Base Non-Indexed Unified LOD0 + LOD1 Geometries ONCE ────────
     const shiftLower = (srcGeo) => {
       const g = srcGeo.clone();
       g.translate(0, -0.85, 0);
@@ -1120,7 +1597,6 @@ export class NabawiSynchronizedPrayerAnimator {
 
     const gThobeLowerTmp = shiftLower(lowGeos.cThobeLowerGeoLow);
     const gIzarLowerTmp = shiftLower(lowGeos.cIzarGeoLow);
-    // Fuller modest ankle-length Abaya lower drape for females (never narrow leg-hugging cut)
     const gAbayaLowerTmp = shiftLower(lowGeos.cAbayaLowerGeoLow);
     gAbayaLowerTmp.scale(1.06, 1.02, 0.94);
     const gTrouserLowerTmp = shiftLower(lowGeos.cTrouserPelvisGeoLow);
@@ -1152,76 +1628,109 @@ export class NabawiSynchronizedPrayerAnimator {
       )
     );
 
-    const baseSkinGeo = trackLocal(
+    const baseUnifiedLod0 = trackLocal(
       mergeBoneParts([
-        { geo: lowGeos.cHeadGeoLow, boneId: 3 },
-        { geo: lowGeos.cLegBareGeoLow, boneId: 0, offset: [0.086, 0, 0] },
-        { geo: lowGeos.cLegBareGeoLow, boneId: 0, offset: [-0.086, 0, 0] },
-        { geo: lowGeos.cHandGeoLow, boneId: 6, offset: [0, 0.215, -0.041] },
-        { geo: lowGeos.cHandGeoLow, boneId: 7, offset: [0, 0.215, -0.041] },
-      ])
-    );
-    // Dedicated female Tier-1 skin geo: NO bare/trouser leg calves sticking out below Abaya!
-    const baseFemaleSkinGeo = trackLocal(
-      mergeBoneParts([
-        { geo: lowGeos.cHeadGeoLow, boneId: 3 },
-        { geo: femaleFootNubTmp, boneId: 0, offset: [0.068, -0.822, 0.022] },
-        { geo: femaleFootNubTmp, boneId: 0, offset: [-0.068, -0.822, 0.022] },
-        { geo: lowGeos.cHandGeoLow, boneId: 6, offset: [0, 0.215, -0.041] },
-        { geo: lowGeos.cHandGeoLow, boneId: 7, offset: [0, 0.215, -0.041] },
+        { geo: lowGeos.cHeadGeoLow, boneId: 3, roleId: 0, colChan: 0 },
+        { geo: lowGeos.cHandGeoLow, boneId: 6, roleId: 0, colChan: 0, offset: [0, 0.215, -0.041] },
+        { geo: lowGeos.cHandGeoLow, boneId: 7, roleId: 0, colChan: 0, offset: [0, 0.215, -0.041] },
+        { geo: lowGeos.cTorsoGeoLow, boneId: 2, roleId: 0, colChan: 1 },
+        { geo: upperArmLowGeo, boneId: 4, roleId: 0, colChan: 3 },
+        { geo: upperArmLowGeo, boneId: 5, roleId: 0, colChan: 3 },
+        { geo: forearmLowGeo, boneId: 6, roleId: 0, colChan: 3 },
+        { geo: forearmLowGeo, boneId: 7, roleId: 0, colChan: 3 },
+        { geo: lowGeos.cSeatedLowerGeoLow, boneId: 1, roleId: 0, colChan: 2 },
+        { geo: lowGeos.cLegBareGeoLow, boneId: 0, roleId: 1, colChan: 0, offset: [0.086, 0, 0] },
+        { geo: lowGeos.cLegBareGeoLow, boneId: 0, roleId: 1, colChan: 0, offset: [-0.086, 0, 0] },
+        { geo: femaleFootNubTmp, boneId: 0, roleId: 2, colChan: 0, offset: [0.068, -0.822, 0.022] },
+        { geo: femaleFootNubTmp, boneId: 0, roleId: 2, colChan: 0, offset: [-0.068, -0.822, 0.022] },
+        { geo: gAbayaLowerTmp, boneId: 0, roleId: 2, colChan: 2 },
+        { geo: gIzarLowerTmp, boneId: 0, roleId: 3, colChan: 2 },
+        { geo: gThobeLowerTmp, boneId: 0, roleId: 4, colChan: 2 },
+        { geo: gTrouserLowerTmp, boneId: 0, roleId: 5, colChan: 2 },
+        { geo: geos.cTaqiyahGeo, boneId: 3, roleId: 6, colChan: 4 },
+        { geo: geos.cShemaghGeo, boneId: 3, roleId: 7, colChan: 4 },
+        { geo: lowGeos.cHijabGeoLow, boneId: 3, roleId: 8, colChan: 4 },
+        { geo: lowGeos.cKhimarGeoLow, boneId: 2, roleId: 8, colChan: 4, offset: [0, 0.16, 0] },
       ])
     );
 
-    const baseTorsoGeo = trackLocal(mergeBoneParts([{ geo: lowGeos.cTorsoGeoLow, boneId: 2 }]));
-    const baseArmsGeo = trackLocal(
+    const lod1HeadTmp = new THREE.CylinderGeometry(0.095, 0.082, 0.24, 5, 1);
+    const lod1TorsoTmp = new THREE.CylinderGeometry(0.188, 0.148, 0.56, 5, 1);
+    lod1TorsoTmp.scale(1.04, 1, 0.78);
+    const lod1UpperArmTmp = new THREE.CylinderGeometry(0.046, 0.04, 0.27, 4, 1);
+    lod1UpperArmTmp.translate(0, -0.115, 0);
+    const lod1ForearmTmp = new THREE.CylinderGeometry(0.04, 0.032, 0.26, 4, 1);
+    lod1ForearmTmp.translate(0, -0.11, 0);
+    const lod1SeatedTmp = new THREE.BoxGeometry(0.46, 0.36, 0.54);
+    lod1SeatedTmp.translate(0, 0.18, 0);
+    const lod1LegPairTmp = new THREE.BoxGeometry(0.24, 0.76, 0.12);
+    lod1LegPairTmp.translate(0, -0.39, 0.01);
+    const lod1FootPairTmp = new THREE.BoxGeometry(0.18, 0.038, 0.12);
+    lod1FootPairTmp.translate(0, -0.822, 0.022);
+    const lod1AbayaTmp = new THREE.CylinderGeometry(0.19, 0.28, 0.86, 5, 1);
+    lod1AbayaTmp.scale(1.06, 1, 0.76);
+    lod1AbayaTmp.translate(0, -0.34, 0);
+    const lod1IzarTmp = new THREE.CylinderGeometry(0.19, 0.21, 0.62, 5, 1);
+    lod1IzarTmp.scale(1.08, 1, 0.88);
+    lod1IzarTmp.translate(0, -0.2, 0);
+    const lod1ThobeTmp = new THREE.CylinderGeometry(0.195, 0.245, 0.86, 5, 1);
+    lod1ThobeTmp.scale(1.06, 1, 0.85);
+    lod1ThobeTmp.translate(0, -0.34, 0);
+    const lod1TrouserTmp = new THREE.BoxGeometry(0.35, 0.24, 0.28);
+    lod1TrouserTmp.translate(0, -0.01, 0);
+    const lod1TaqTmp = new THREE.CylinderGeometry(0.098, 0.114, 0.11, 5, 1);
+    lod1TaqTmp.translate(0, 0.075, 0);
+    const lod1ShemTmp = new THREE.CylinderGeometry(0.11, 0.155, 0.24, 5, 1);
+    lod1ShemTmp.translate(0, 0.025, -0.01);
+    const lod1HijabTmp = new THREE.CylinderGeometry(0.115, 0.145, 0.26, 5, 1);
+    const lod1KhimarTmp = new THREE.CylinderGeometry(0.14, 0.21, 0.34, 5, 1);
+    lod1KhimarTmp.scale(1.02, 1, 0.86);
+
+    const baseUnifiedLod1 = trackLocal(
       mergeBoneParts([
-        { geo: upperArmLowGeo, boneId: 4 },
-        { geo: upperArmLowGeo, boneId: 5 },
-        { geo: forearmLowGeo, boneId: 6 },
-        { geo: forearmLowGeo, boneId: 7 },
+        { geo: lod1HeadTmp, boneId: 3, roleId: 0, colChan: 0 },
+        { geo: lod1TorsoTmp, boneId: 2, roleId: 0, colChan: 1 },
+        { geo: lod1UpperArmTmp, boneId: 4, roleId: 0, colChan: 3 },
+        { geo: lod1UpperArmTmp, boneId: 5, roleId: 0, colChan: 3 },
+        { geo: lod1ForearmTmp, boneId: 6, roleId: 0, colChan: 3 },
+        { geo: lod1ForearmTmp, boneId: 7, roleId: 0, colChan: 3 },
+        { geo: lod1SeatedTmp, boneId: 1, roleId: 0, colChan: 2 },
+        { geo: lod1LegPairTmp, boneId: 0, roleId: 1, colChan: 0 },
+        { geo: lod1FootPairTmp, boneId: 0, roleId: 2, colChan: 0 },
+        { geo: lod1AbayaTmp, boneId: 0, roleId: 2, colChan: 2 },
+        { geo: lod1IzarTmp, boneId: 0, roleId: 3, colChan: 2 },
+        { geo: lod1ThobeTmp, boneId: 0, roleId: 4, colChan: 2 },
+        { geo: lod1TrouserTmp, boneId: 0, roleId: 5, colChan: 2 },
+        { geo: lod1TaqTmp, boneId: 3, roleId: 6, colChan: 4 },
+        { geo: lod1ShemTmp, boneId: 3, roleId: 7, colChan: 4 },
+        { geo: lod1HijabTmp, boneId: 3, roleId: 8, colChan: 4 },
+        { geo: lod1KhimarTmp, boneId: 2, roleId: 8, colChan: 4, offset: [0, 0.16, 0] },
       ])
     );
-    const baseIhramGeo = trackLocal(
-      mergeBoneParts([
-        { geo: gIzarLowerTmp, boneId: 0 },
-        { geo: lowGeos.cSeatedLowerGeoLow, boneId: 1 },
-      ])
-    );
-    const baseThobeGeo = trackLocal(
-      mergeBoneParts([
-        { geo: gThobeLowerTmp, boneId: 0 },
-        { geo: lowGeos.cSeatedLowerGeoLow, boneId: 1 },
-      ])
-    );
-    const baseTrouserGeo = trackLocal(
-      mergeBoneParts([
-        { geo: gTrouserLowerTmp, boneId: 0 },
-        { geo: lowGeos.cSeatedLowerGeoLow, boneId: 1 },
-      ])
-    );
-    const baseAbayaGeo = trackLocal(
-      mergeBoneParts([
-        { geo: gAbayaLowerTmp, boneId: 0 },
-        { geo: lowGeos.cSeatedLowerGeoLow, boneId: 1 },
-      ])
-    );
-    const baseHijabGeo = trackLocal(
-      mergeBoneParts([
-        { geo: lowGeos.cHijabGeoLow, boneId: 3 },
-        { geo: lowGeos.cKhimarGeoLow, boneId: 2, offset: [0, 0.16, 0] },
-      ])
-    );
-    const baseTaqiyahGeo = trackLocal(mergeBoneParts([{ geo: geos.cTaqiyahGeo, boneId: 3 }]));
-    const baseShemaghGeo = trackLocal(mergeBoneParts([{ geo: geos.cShemaghGeo, boneId: 3 }]));
+
     const baseShadowGeo = trackLocal(geos.cShadowGeo.clone());
 
     gThobeLowerTmp.dispose();
     gIzarLowerTmp.dispose();
     gAbayaLowerTmp.dispose();
     gTrouserLowerTmp.dispose();
+    lod1HeadTmp.dispose();
+    lod1TorsoTmp.dispose();
+    lod1UpperArmTmp.dispose();
+    lod1ForearmTmp.dispose();
+    lod1SeatedTmp.dispose();
+    lod1LegPairTmp.dispose();
+    lod1FootPairTmp.dispose();
+    lod1AbayaTmp.dispose();
+    lod1IzarTmp.dispose();
+    lod1ThobeTmp.dispose();
+    lod1TrouserTmp.dispose();
+    lod1TaqTmp.dispose();
+    lod1ShemTmp.dispose();
+    lod1HijabTmp.dispose();
+    lod1KhimarTmp.dispose();
 
-    const matSkin = trackLocal(createGpuNabawiCrowdMaterial(skinBaseMat, this._uniforms));
-    const matCloth = trackLocal(createGpuNabawiCrowdMaterial(clothBaseMat, this._uniforms));
+    const matUnified = trackLocal(createGpuNabawiCrowdMaterial(clothBaseMat, this._uniforms));
     const matShadow = trackLocal(
       createGpuNabawiCrowdMaterial(contactShadowMat, { ...this._uniforms, isShadow: true })
     );
@@ -1237,11 +1746,6 @@ export class NabawiSynchronizedPrayerAnimator {
 
     this._slotSectorIdx = new Int16Array(N).fill(-1);
     this._slotFullLocal = new Int32Array(N).fill(-1);
-    this._slotMaleSkinLocal = new Int32Array(N).fill(-1);
-    this._slotSubKind = new Uint8Array(N);
-    this._slotSubLocal = new Int32Array(N).fill(-1);
-    this._slotHgKind = new Uint8Array(N);
-    this._slotHgLocal = new Int32Array(N).fill(-1);
 
     for (let sid = 0; sid < SECTOR_COUNT; sid++) {
       const bucket = sectorBuckets[sid];
@@ -1257,13 +1761,36 @@ export class NabawiSynchronizedPrayerAnimator {
       const box = new THREE.Box3();
       const sCount = bucket.length;
 
-      const maleSlots = [];
-      const ihramSlots = [];
-      const thobeSlots = [];
-      const trouserSlots = [];
-      const femaleSlots = [];
-      const taqiyahSlots = [];
-      const shemaghSlots = [];
+      const waveArr = new Float32Array(sCount);
+      const cohortArr = new Float32Array(sCount);
+      const orderArr = new Float32Array(sCount);
+      const nearHideArr = new Float32Array(sCount);
+      const shadowHideArr = new Float32Array(sCount);
+
+      const colSkinArr = new Uint8Array(sCount * 3);
+      const colUpperArr = new Uint8Array(sCount * 3);
+      const colLowerArr = new Uint8Array(sCount * 3);
+      const colArmArr = new Uint8Array(sCount * 3);
+      const colHeadArr = new Uint8Array(sCount * 3);
+      const metaArr = new Float32Array(sCount * 2);
+
+      const geoLod0 = trackLocal(createSectorSharedGeometry(baseUnifiedLod0));
+      const geoLod1 = trackLocal(createSectorSharedGeometry(baseUnifiedLod1));
+      const meshLod0 = trackLocal(new THREE.InstancedMesh(geoLod0, matUnified, sCount));
+      const meshLod1 = trackLocal(new THREE.InstancedMesh(geoLod1, matUnified, sCount));
+      meshLod0.frustumCulled = false;
+      meshLod0.castShadow = false;
+      meshLod0.receiveShadow = false;
+      meshLod1.frustumCulled = false;
+      meshLod1.castShadow = false;
+      meshLod1.receiveShadow = false;
+      meshLod1.visible = false;
+
+      const geoShadow = trackLocal(createSectorSharedGeometry(baseShadowGeo));
+      const meshShadow = trackLocal(new THREE.InstancedMesh(geoShadow, matShadow, sCount));
+      meshShadow.frustumCulled = false;
+      meshShadow.castShadow = false;
+      meshShadow.receiveShadow = false;
 
       for (let k = 0; k < sCount; k++) {
         const s = bucket[k];
@@ -1272,42 +1799,74 @@ export class NabawiSynchronizedPrayerAnimator {
 
         _tmpPos.set(layout.x[s], layout.y[s], layout.z[s]);
         box.expandByPoint(_tmpPos);
+        _tmpEuler.set(0, layout.yaw[s], 0, 'XYZ');
+        _tmpQuat.setFromEuler(_tmpEuler);
+        const scW = layout.widthScale[s];
+        const scH = layout.heightScale[s];
+        _tmpScale.set(scW, scH, scW);
+        _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
+        meshLod0.setMatrixAt(k, _tmpMat);
+        meshShadow.setMatrixAt(k, _tmpMat);
 
-        if (layout.isFemale[s] === 1) {
-          this._slotSubKind[s] = 4;
-          this._slotSubLocal[s] = femaleSlots.length;
-          femaleSlots.push(s);
-        } else {
-          this._slotMaleSkinLocal[s] = maleSlots.length;
-          maleSlots.push(s);
-
-          const ok = layout.outfitKind[s];
-          if (ok === 1) {
-            this._slotSubKind[s] = 1;
-            this._slotSubLocal[s] = ihramSlots.length;
-            ihramSlots.push(s);
-          } else if (ok === 0) {
-            this._slotSubKind[s] = 3;
-            this._slotSubLocal[s] = trouserSlots.length;
-            trouserSlots.push(s);
-          } else {
-            this._slotSubKind[s] = 2;
-            this._slotSubLocal[s] = thobeSlots.length;
-            thobeSlots.push(s);
-          }
-
-          const hg = layout.headgearKind[s];
-          if (hg === 1 || hg === 0) {
-            this._slotHgKind[s] = 1;
-            this._slotHgLocal[s] = taqiyahSlots.length;
-            taqiyahSlots.push(s);
-          } else if (hg === 2 || hg === 3) {
-            this._slotHgKind[s] = 2;
-            this._slotHgLocal[s] = shemaghSlots.length;
-            shemaghSlots.push(s);
-          }
+        const d = layout.reactionDelay[s];
+        let wBucket = 0;
+        if (d > 0.01) {
+          wBucket = 1 + Math.min(4, Math.max(0, Math.round(((d - 0.05) / 0.2) * 4)));
         }
+        waveArr[k] = wBucket;
+        cohortArr[k] = layout.cohort ? layout.cohort[s] : 0;
+        orderArr[k] = layout.orderParam[s];
+        nearHideArr[k] = 0;
+        shadowHideArr[k] = 0;
+
+        writeHexRgb(colSkinArr, k, layout.skinHex[s]);
+        writeHexRgb(colUpperArr, k, layout.upperHex[s]);
+        writeHexRgb(colLowerArr, k, layout.lowerHex[s]);
+        writeHexRgb(colArmArr, k, layout.armHex[s]);
+        writeHexRgb(colHeadArr, k, layout.headgearHex[s]);
+
+        const isFemale = layout.isFemale[s] === 1;
+        const ok = layout.outfitKind[s];
+        const hg = layout.headgearKind[s];
+        metaArr[k * 2] = isFemale ? 0.0 : ok === 1 ? 1.0 : ok === 0 ? 3.0 : 2.0;
+        metaArr[k * 2 + 1] = isFemale ? 2.0 : hg === 2 || hg === 3 ? 1.0 : 0.0;
       }
+
+      meshLod0.instanceMatrix.needsUpdate = true;
+      meshLod1.instanceMatrix = meshLod0.instanceMatrix;
+      meshShadow.instanceMatrix.needsUpdate = true;
+
+      const attrWave = new THREE.InstancedBufferAttribute(waveArr, 1);
+      const attrCohort = new THREE.InstancedBufferAttribute(cohortArr, 1);
+      const attrOrder = new THREE.InstancedBufferAttribute(orderArr, 1);
+      const nearAttr = new THREE.InstancedBufferAttribute(nearHideArr, 1);
+      nearAttr.setUsage(THREE.DynamicDrawUsage);
+      const shadowNearAttr = new THREE.InstancedBufferAttribute(shadowHideArr, 1);
+      shadowNearAttr.setUsage(THREE.DynamicDrawUsage);
+
+      const attrColSkin = new THREE.InstancedBufferAttribute(colSkinArr, 3, true);
+      const attrColUpper = new THREE.InstancedBufferAttribute(colUpperArr, 3, true);
+      const attrColLower = new THREE.InstancedBufferAttribute(colLowerArr, 3, true);
+      const attrColArm = new THREE.InstancedBufferAttribute(colArmArr, 3, true);
+      const attrColHead = new THREE.InstancedBufferAttribute(colHeadArr, 3, true);
+      const attrMeta = new THREE.InstancedBufferAttribute(metaArr, 2);
+
+      for (const g of [geoLod0, geoLod1]) {
+        g.setAttribute('aWaveBucket', attrWave);
+        g.setAttribute('aCohort', attrCohort);
+        g.setAttribute('aOrderParam', attrOrder);
+        g.setAttribute('aNearHide', nearAttr);
+        g.setAttribute('aColSkin', attrColSkin);
+        g.setAttribute('aColUpper', attrColUpper);
+        g.setAttribute('aColLower', attrColLower);
+        g.setAttribute('aColArm', attrColArm);
+        g.setAttribute('aColHead', attrColHead);
+        g.setAttribute('aMeta', attrMeta);
+      }
+      geoShadow.setAttribute('aWaveBucket', attrWave);
+      geoShadow.setAttribute('aCohort', attrCohort);
+      geoShadow.setAttribute('aOrderParam', attrOrder);
+      geoShadow.setAttribute('aNearHide', shadowNearAttr);
 
       box.min.x -= 2.4;
       box.min.y -= 0.5;
@@ -1316,91 +1875,23 @@ export class NabawiSynchronizedPrayerAnimator {
       box.max.y += 2.6;
       box.max.z += 2.4;
 
-      const sectorBundles = [];
-      const buildSectorMesh = (baseGeo, mat, slotIndices, colorPicker) => {
-        const count = slotIndices.length;
-        if (count <= 0) return null;
+      sectorGroup.add(meshLod0);
+      sectorGroup.add(meshLod1);
+      sectorGroup.add(meshShadow);
 
-        const geo = trackLocal(createSectorSharedGeometry(baseGeo));
-        const mesh = trackLocal(new THREE.InstancedMesh(geo, mat, count));
-        mesh.frustumCulled = false;
-        mesh.castShadow = false;
-        mesh.receiveShadow = false;
-
-        const waveArr = new Float32Array(count);
-        const orderArr = new Float32Array(count);
-        const nearHideArr = new Float32Array(count);
-
-        for (let k = 0; k < count; k++) {
-          const s = slotIndices[k];
-          _tmpPos.set(layout.x[s], layout.y[s], layout.z[s]);
-          _tmpEuler.set(0, layout.yaw[s], 0, 'XYZ');
-          _tmpQuat.setFromEuler(_tmpEuler);
-          const scW = layout.widthScale[s];
-          const scH = layout.heightScale[s];
-          _tmpScale.set(scW, scH, scW);
-          _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
-          mesh.setMatrixAt(k, _tmpMat);
-
-          if (colorPicker) {
-            _tmpColor.setHex(colorPicker(s));
-            mesh.setColorAt(k, _tmpColor);
-          }
-
-          const d = layout.reactionDelay[s];
-          let wBucket = 0;
-          if (d > 0.01) {
-            wBucket = 1 + Math.min(4, Math.max(0, Math.round(((d - 0.05) / 0.2) * 4)));
-          }
-          waveArr[k] = wBucket;
-          orderArr[k] = layout.orderParam[s];
-          nearHideArr[k] = 0;
-        }
-
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-
-        geo.setAttribute('aWaveBucket', new THREE.InstancedBufferAttribute(waveArr, 1));
-        geo.setAttribute('aOrderParam', new THREE.InstancedBufferAttribute(orderArr, 1));
-        const nearAttr = new THREE.InstancedBufferAttribute(nearHideArr, 1);
-        nearAttr.setUsage(THREE.DynamicDrawUsage);
-        geo.setAttribute('aNearHide', nearAttr);
-
-        sectorGroup.add(mesh);
-        const bundle = {
-          mesh,
-          nearAttr,
-          orderArr,
-          maxCount: count,
-          dirtyMin: count,
-          dirtyMax: -1,
-        };
-        sectorBundles.push(bundle);
-        return bundle;
+      const mainBundle = {
+        nearAttr,
+        maxCount: sCount,
+        dirtyMin: sCount,
+        dirtyMax: -1,
       };
-
-      const mSkin = buildSectorMesh(baseSkinGeo, matSkin, maleSlots, (s) => layout.skinHex[s]);
-      const mSkinFemale = buildSectorMesh(
-        baseFemaleSkinGeo,
-        matSkin,
-        femaleSlots,
-        (s) => layout.skinHex[s]
-      );
-      const mTorso = buildSectorMesh(baseTorsoGeo, matCloth, bucket, (s) => layout.upperHex[s]);
-      const mArms = buildSectorMesh(baseArmsGeo, matCloth, bucket, (s) => layout.armHex[s]);
-      const mShadow = buildSectorMesh(baseShadowGeo, matShadow, bucket, null);
-      const mIhram = buildSectorMesh(baseIhramGeo, matCloth, ihramSlots, (s) => layout.lowerHex[s]);
-      const mThobe = buildSectorMesh(baseThobeGeo, matCloth, thobeSlots, (s) => layout.lowerHex[s]);
-      const mTrouser = buildSectorMesh(baseTrouserGeo, matCloth, trouserSlots, (s) => layout.lowerHex[s]);
-      const mAbaya = buildSectorMesh(baseAbayaGeo, matCloth, femaleSlots, (s) => layout.lowerHex[s]);
-      const mHijab = buildSectorMesh(baseHijabGeo, matCloth, femaleSlots, (s) => layout.headgearHex[s]);
-      const mTaqiyah = buildSectorMesh(
-        baseTaqiyahGeo,
-        matCloth,
-        taqiyahSlots,
-        (s) => (layout.headgearKind[s] === 1 ? layout.headgearHex[s] : layout.hairHex[s])
-      );
-      const mShemagh = buildSectorMesh(baseShemaghGeo, matCloth, shemaghSlots, (s) => layout.headgearHex[s]);
+      const shadowBundle = {
+        mesh: meshShadow,
+        nearAttr: shadowNearAttr,
+        maxCount: sCount,
+        dirtyMin: sCount,
+        dirtyMax: -1,
+      };
 
       this._sectors.push({
         zone: getMadinahSectorZone(sid),
@@ -1408,19 +1899,13 @@ export class NabawiSynchronizedPrayerAnimator {
         box,
         minOrder: layout.orderParam[bucket[0]],
         maxOrder: layout.orderParam[bucket[sCount - 1]],
-        bundles: sectorBundles,
-        mSkin,
-        mSkinFemale,
-        mTorso,
-        mArms,
-        mShadow,
-        mIhram,
-        mThobe,
-        mTrouser,
-        mAbaya,
-        mHijab,
-        mTaqiyah,
-        mShemagh,
+        maxCount: sCount,
+        orderArr,
+        meshLod0,
+        meshLod1,
+        main: mainBundle,
+        mShadow: shadowBundle,
+        bundles: [mainBundle, shadowBundle],
         lastOrderLimit: -1,
       });
     }
@@ -1472,7 +1957,7 @@ export class NabawiSynchronizedPrayerAnimator {
       shadow: makeNearUpper(geos.cShadowGeo, contactShadowMat),
     };
 
-    // ── 5. Build GPU-Instanced Pooled Walking Crowd (Inflow & Dispersal) ──────
+    // ── 5. Build Unified GPU-Instanced Pooled Walking Crowd (1 body + 1 shadow) ─
     this._walkerGroup = new THREE.Group();
     this._walkerGroup.name = 'madinahLiveWalkerPool';
     this._walkerGroup.visible = false;
@@ -1482,75 +1967,74 @@ export class NabawiSynchronizedPrayerAnimator {
     this._walkAnimAttr = new THREE.InstancedBufferAttribute(this._walkAnimData, 4);
     this._walkAnimAttr.setUsage(THREE.DynamicDrawUsage);
 
-    const walkSkinGeoMale = trackLocal(
-      mergeBoneParts([
-        { geo: lowGeos.cHeadGeoLow, boneId: 0, offset: [0, 1.59, 0.014] },
-        { geo: lowGeos.cHandGeoLow, boneId: 1, offset: [0.195, 1.37, 0] },
-        { geo: lowGeos.cHandGeoLow, boneId: 2, offset: [-0.195, 1.37, 0] },
-        { geo: lowGeos.cLegBareGeoLow, boneId: 3, offset: [0.086, 0.85, 0] },
-        { geo: lowGeos.cLegBareGeoLow, boneId: 4, offset: [-0.086, 0.85, 0] },
-      ])
-    );
-    const walkSkinGeoFemale = trackLocal(
-      mergeBoneParts([
-        { geo: lowGeos.cHeadGeoLow, boneId: 0, offset: [0, 1.59, 0.014] },
-        { geo: lowGeos.cHandGeoLow, boneId: 1, offset: [0.195, 1.37, 0] },
-        { geo: lowGeos.cHandGeoLow, boneId: 2, offset: [-0.195, 1.37, 0] },
-        { geo: femaleFootNubTmp, boneId: 3, offset: [0.068, 0.024, 0.025] },
-        { geo: femaleFootNubTmp, boneId: 4, offset: [-0.068, 0.024, 0.025] },
-      ])
-    );
-    femaleFootNubTmp.dispose();
+    this._walkColSkinData = new Uint8Array(MAX_WALKER_POOL * 3);
+    this._walkColUpperData = new Uint8Array(MAX_WALKER_POOL * 3);
+    this._walkColLowerData = new Uint8Array(MAX_WALKER_POOL * 3);
+    this._walkColArmData = new Uint8Array(MAX_WALKER_POOL * 3);
+    this._walkColHeadData = new Uint8Array(MAX_WALKER_POOL * 3);
+    this._walkMetaData = new Float32Array(MAX_WALKER_POOL * 2);
 
-    const walkTorsoGeo = trackLocal(
-      mergeBoneParts([{ geo: lowGeos.cTorsoGeoLow, boneId: 0, offset: [0, 1.175, 0] }])
-    );
-    const walkArmsGeo = trackLocal(
-      mergeBoneParts([
-        { geo: upperArmLowGeo, boneId: 1, offset: [0.195, 1.37, 0] },
-        { geo: upperArmLowGeo, boneId: 2, offset: [-0.195, 1.37, 0] },
-        { geo: forearmLowGeo, boneId: 1, offset: [0.195, 1.11, 0] },
-        { geo: forearmLowGeo, boneId: 2, offset: [-0.195, 1.11, 0] },
-      ])
-    );
-    const walkThobeGeo = trackLocal(mergeBoneParts([{ geo: lowGeos.cThobeGeoLow, boneId: 5 }]));
-    const walkIzarGeo = trackLocal(mergeBoneParts([{ geo: lowGeos.cIzarGeoLow, boneId: 5 }]));
+    this._walkColSkinAttr = new THREE.InstancedBufferAttribute(this._walkColSkinData, 3, true);
+    this._walkColSkinAttr.setUsage(THREE.DynamicDrawUsage);
+    this._walkColUpperAttr = new THREE.InstancedBufferAttribute(this._walkColUpperData, 3, true);
+    this._walkColUpperAttr.setUsage(THREE.DynamicDrawUsage);
+    this._walkColLowerAttr = new THREE.InstancedBufferAttribute(this._walkColLowerData, 3, true);
+    this._walkColLowerAttr.setUsage(THREE.DynamicDrawUsage);
+    this._walkColArmAttr = new THREE.InstancedBufferAttribute(this._walkColArmData, 3, true);
+    this._walkColArmAttr.setUsage(THREE.DynamicDrawUsage);
+    this._walkColHeadAttr = new THREE.InstancedBufferAttribute(this._walkColHeadData, 3, true);
+    this._walkColHeadAttr.setUsage(THREE.DynamicDrawUsage);
+    this._walkMetaAttr = new THREE.InstancedBufferAttribute(this._walkMetaData, 2);
+    this._walkMetaAttr.setUsage(THREE.DynamicDrawUsage);
+
     const legTrouTmp = lowGeos.cLegBareGeoLow.clone();
     legTrouTmp.scale(1.12, 0.96, 1.12);
-    const walkTrouserGeo = trackLocal(
+
+    const walkUnifiedGeo = trackLocal(
       mergeBoneParts([
-        { geo: lowGeos.cTrouserPelvisGeoLow, boneId: 0 },
-        { geo: legTrouTmp, boneId: 3, offset: [0.086, 0.85, 0] },
-        { geo: legTrouTmp, boneId: 4, offset: [-0.086, 0.85, 0] },
+        { geo: lowGeos.cHeadGeoLow, boneId: 0, roleId: 0, colChan: 0, offset: [0, 1.59, 0.014] },
+        { geo: lowGeos.cHandGeoLow, boneId: 1, roleId: 0, colChan: 0, offset: [0.195, 1.37, 0] },
+        { geo: lowGeos.cHandGeoLow, boneId: 2, roleId: 0, colChan: 0, offset: [-0.195, 1.37, 0] },
+        { geo: upperArmLowGeo, boneId: 1, roleId: 0, colChan: 3, offset: [0.195, 1.37, 0] },
+        { geo: upperArmLowGeo, boneId: 2, roleId: 0, colChan: 3, offset: [-0.195, 1.37, 0] },
+        { geo: forearmLowGeo, boneId: 1, roleId: 0, colChan: 3, offset: [0.195, 1.11, 0] },
+        { geo: forearmLowGeo, boneId: 2, roleId: 0, colChan: 3, offset: [-0.195, 1.11, 0] },
+        { geo: lowGeos.cTorsoGeoLow, boneId: 0, roleId: 1, colChan: 1, offset: [0, 1.175, 0] },
+        { geo: lowGeos.cLegBareGeoLow, boneId: 3, roleId: 1, colChan: 0, offset: [0.086, 0.85, 0] },
+        { geo: lowGeos.cLegBareGeoLow, boneId: 4, roleId: 1, colChan: 0, offset: [-0.086, 0.85, 0] },
+        { geo: femaleFootNubTmp, boneId: 3, roleId: 2, colChan: 0, offset: [0.068, 0.024, 0.025] },
+        { geo: femaleFootNubTmp, boneId: 4, roleId: 2, colChan: 0, offset: [-0.068, 0.024, 0.025] },
+        { geo: geos.cAbayaGeo, boneId: 5, roleId: 2, colChan: 2 },
+        { geo: lowGeos.cIzarGeoLow, boneId: 5, roleId: 3, colChan: 2 },
+        { geo: lowGeos.cThobeGeoLow, boneId: 5, roleId: 4, colChan: 2 },
+        { geo: lowGeos.cTrouserPelvisGeoLow, boneId: 0, roleId: 5, colChan: 2 },
+        { geo: legTrouTmp, boneId: 3, roleId: 5, colChan: 2, offset: [0.086, 0.85, 0] },
+        { geo: legTrouTmp, boneId: 4, roleId: 5, colChan: 2, offset: [-0.086, 0.85, 0] },
+        { geo: geos.cTaqiyahGeo, boneId: 0, roleId: 6, colChan: 4, offset: [0, 1.59, 0.014] },
+        { geo: geos.cShemaghGeo, boneId: 0, roleId: 7, colChan: 4, offset: [0, 1.59, 0.014] },
+        { geo: lowGeos.cHijabGeoLow, boneId: 0, roleId: 8, colChan: 4, offset: [0, 1.56, 0.014] },
+        { geo: lowGeos.cKhimarGeoLow, boneId: 0, roleId: 8, colChan: 4, offset: [0, 1.345, 0] },
+        { geo: geos.cNiqabGeo, boneId: 0, roleId: 9, colChan: 2, offset: [0, 1.56, 0.014] },
       ])
     );
     legTrouTmp.dispose();
+    femaleFootNubTmp.dispose();
 
-    // Full loose flowing Abaya gown matching normal Masjid an-Nabawi women 100%
-    const walkAbayaGeo = trackLocal(mergeBoneParts([{ geo: geos.cAbayaGeo, boneId: 5 }]));
-    const walkHijabGeo = trackLocal(
-      mergeBoneParts([
-        { geo: lowGeos.cHijabGeoLow, boneId: 0, offset: [0, 1.56, 0.014] },
-        { geo: lowGeos.cKhimarGeoLow, boneId: 0, offset: [0, 1.345, 0] },
-      ])
-    );
-    const walkNiqabGeo = trackLocal(
-      mergeBoneParts([{ geo: geos.cNiqabGeo, boneId: 0, offset: [0, 1.56, 0.014] }])
-    );
-    const walkTaqiyahGeo = trackLocal(
-      mergeBoneParts([{ geo: geos.cTaqiyahGeo, boneId: 0, offset: [0, 1.59, 0.014] }])
-    );
-    const walkShemaghGeo = trackLocal(
-      mergeBoneParts([{ geo: geos.cShemaghGeo, boneId: 0, offset: [0, 1.59, 0.014] }])
-    );
     const walkShadowGeo = trackLocal(geos.cShadowGeo.clone());
 
-    const walkMatSkin = trackLocal(createGpuNabawiWalkMaterial(skinBaseMat, false));
-    const walkMatCloth = trackLocal(createGpuNabawiWalkMaterial(clothBaseMat, false));
+    const walkMatUnified = trackLocal(createGpuNabawiWalkMaterial(clothBaseMat, false));
     const walkMatShadow = trackLocal(createGpuNabawiWalkMaterial(contactShadowMat, true));
 
-    const makeWalkInst = (baseGeo, mat, withColors = true) => {
-      baseGeo.setAttribute('aWalkAnim', this._walkAnimAttr);
+    walkUnifiedGeo.setAttribute('aWalkAnim', this._walkAnimAttr);
+    walkUnifiedGeo.setAttribute('aColSkin', this._walkColSkinAttr);
+    walkUnifiedGeo.setAttribute('aColUpper', this._walkColUpperAttr);
+    walkUnifiedGeo.setAttribute('aColLower', this._walkColLowerAttr);
+    walkUnifiedGeo.setAttribute('aColArm', this._walkColArmAttr);
+    walkUnifiedGeo.setAttribute('aColHead', this._walkColHeadAttr);
+    walkUnifiedGeo.setAttribute('aMeta', this._walkMetaAttr);
+    walkShadowGeo.setAttribute('aWalkAnim', this._walkAnimAttr);
+
+    const makeWalkMesh = (baseGeo, mat) => {
       const inst = trackLocal(new THREE.InstancedMesh(baseGeo, mat, MAX_WALKER_POOL));
       inst.frustumCulled = false;
       inst.castShadow = false;
@@ -1558,33 +2042,16 @@ export class NabawiSynchronizedPrayerAnimator {
       inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let i = 0; i < MAX_WALKER_POOL; i++) {
         inst.setMatrixAt(i, _zeroMat);
-        if (withColors) {
-          _tmpColor.setHex(0xffffff);
-          inst.setColorAt(i, _tmpColor);
-        }
       }
       inst.instanceMatrix.needsUpdate = true;
-      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       inst.count = 0;
       this._walkerGroup.add(inst);
       return inst;
     };
 
-    this._wInsts = {
-      skinMale: makeWalkInst(walkSkinGeoMale, walkMatSkin, true),
-      skinFemale: makeWalkInst(walkSkinGeoFemale, walkMatSkin, true),
-      torso: makeWalkInst(walkTorsoGeo, walkMatCloth, true),
-      arms: makeWalkInst(walkArmsGeo, walkMatCloth, true),
-      thobe: makeWalkInst(walkThobeGeo, walkMatCloth, true),
-      izar: makeWalkInst(walkIzarGeo, walkMatCloth, true),
-      trouser: makeWalkInst(walkTrouserGeo, walkMatCloth, true),
-      abaya: makeWalkInst(walkAbayaGeo, walkMatCloth, true),
-      hijab: makeWalkInst(walkHijabGeo, walkMatCloth, true),
-      niqab: makeWalkInst(walkNiqabGeo, walkMatCloth, true),
-      taqiyah: makeWalkInst(walkTaqiyahGeo, walkMatCloth, true),
-      shemagh: makeWalkInst(walkShemaghGeo, walkMatCloth, true),
-      shadow: makeWalkInst(walkShadowGeo, walkMatShadow, false),
-    };
+    this._walkMesh = makeWalkMesh(walkUnifiedGeo, walkMatUnified);
+    this._walkShadowMesh = makeWalkMesh(walkShadowGeo, walkMatShadow);
+    this._wInsts = { main: this._walkMesh, shadow: this._walkShadowMesh };
 
     this._wActive = new Uint8Array(MAX_WALKER_POOL);
     this._wMode = new Uint8Array(MAX_WALKER_POOL);
@@ -1601,6 +2068,13 @@ export class NabawiSynchronizedPrayerAnimator {
     this._wTurnT = new Float32Array(MAX_WALKER_POOL);
     this._wTimer = new Float32Array(MAX_WALKER_POOL);
     this._wFieldId = new Int8Array(MAX_WALKER_POOL);
+    this._wPrevDist = new Float32Array(MAX_WALKER_POOL);
+    this._wStuckT = new Float32Array(MAX_WALKER_POOL);
+    this._wGateX = new Float32Array(MAX_WALKER_POOL);
+    this._wGateZ = new Float32Array(MAX_WALKER_POOL);
+    this._wGateEntryX = new Float32Array(MAX_WALKER_POOL);
+    this._wGateEntryZ = new Float32Array(MAX_WALKER_POOL);
+    this._wGateStage = new Uint8Array(MAX_WALKER_POOL);
     this._wFreeStack = new Int32Array(MAX_WALKER_POOL);
     for (let i = 0; i < MAX_WALKER_POOL; i++) {
       this._wFreeStack[i] = MAX_WALKER_POOL - 1 - i;
@@ -1629,31 +2103,8 @@ export class NabawiSynchronizedPrayerAnimator {
     const sec = this._sectors[secIdx];
     const kFull = this._slotFullLocal[s];
 
-    this._markBundleNearDirty(sec.mTorso, kFull, hideVal);
-    this._markBundleNearDirty(sec.mArms, kFull, hideVal);
+    this._markBundleNearDirty(sec.main, kFull, hideVal);
     this._markBundleNearDirty(sec.mShadow, kFull, hideVal);
-
-    const kSub = this._slotSubLocal[s];
-    if (this.layout.isFemale[s] === 1) {
-      this._markBundleNearDirty(sec.mSkinFemale, kSub, hideVal);
-      this._markBundleNearDirty(sec.mAbaya, kSub, hideVal);
-      this._markBundleNearDirty(sec.mHijab, kSub, hideVal);
-    } else {
-      const kMaleSkin = this._slotMaleSkinLocal[s];
-      this._markBundleNearDirty(sec.mSkin, kMaleSkin, hideVal);
-      if (kSub >= 0) {
-        const sk = this._slotSubKind[s];
-        if (sk === 1) this._markBundleNearDirty(sec.mIhram, kSub, hideVal);
-        else if (sk === 2) this._markBundleNearDirty(sec.mThobe, kSub, hideVal);
-        else if (sk === 3) this._markBundleNearDirty(sec.mTrouser, kSub, hideVal);
-      }
-      const kHg = this._slotHgLocal[s];
-      if (kHg >= 0) {
-        const hk = this._slotHgKind[s];
-        if (hk === 1) this._markBundleNearDirty(sec.mTaqiyah, kHg, hideVal);
-        else if (hk === 2) this._markBundleNearDirty(sec.mShemagh, kHg, hideVal);
-      }
-    }
   }
 
   _flushNearAttrDirtyRanges() {
@@ -1904,21 +2355,8 @@ export class NabawiSynchronizedPrayerAnimator {
   }
 
   _clearWalkerSlotMatrix(w) {
-    const insts = this._wInsts;
-    if (!insts) return;
-    insts.skinMale.setMatrixAt(w, _zeroMat);
-    insts.skinFemale.setMatrixAt(w, _zeroMat);
-    insts.torso.setMatrixAt(w, _zeroMat);
-    insts.arms.setMatrixAt(w, _zeroMat);
-    insts.thobe.setMatrixAt(w, _zeroMat);
-    insts.izar.setMatrixAt(w, _zeroMat);
-    insts.trouser.setMatrixAt(w, _zeroMat);
-    insts.abaya.setMatrixAt(w, _zeroMat);
-    insts.hijab.setMatrixAt(w, _zeroMat);
-    insts.niqab.setMatrixAt(w, _zeroMat);
-    insts.taqiyah.setMatrixAt(w, _zeroMat);
-    insts.shemagh.setMatrixAt(w, _zeroMat);
-    insts.shadow.setMatrixAt(w, _zeroMat);
+    if (this._walkMesh) this._walkMesh.setMatrixAt(w, _zeroMat);
+    if (this._walkShadowMesh) this._walkShadowMesh.setMatrixAt(w, _zeroMat);
   }
 
   _releaseWalkerSlot(w) {
@@ -1932,41 +2370,53 @@ export class NabawiSynchronizedPrayerAnimator {
 
   _configureWalkerSlotColors(w, s) {
     const layout = this.layout;
-    const insts = this._wInsts;
+    if (!this._walkColSkinData) return;
+
+    writeHexRgb(this._walkColSkinData, w, layout.skinHex[s]);
+    writeHexRgb(this._walkColUpperData, w, layout.upperHex[s]);
+    writeHexRgb(this._walkColLowerData, w, layout.lowerHex[s]);
+    writeHexRgb(this._walkColArmData, w, layout.armHex[s]);
+    writeHexRgb(this._walkColHeadData, w, layout.headgearHex[s]);
+
     const isFemale = layout.isFemale[s] === 1;
+    const ok = layout.outfitKind[s];
+    const hg = layout.headgearKind[s];
+    this._walkMetaData[w * 2] = isFemale ? 0.0 : ok === 1 ? 1.0 : ok === 0 ? 3.0 : 2.0;
+    this._walkMetaData[w * 2 + 1] = isFemale
+      ? layout.hasNiqab[s] === 1
+        ? 3.0
+        : 2.0
+      : hg === 2 || hg === 3
+        ? 1.0
+        : 0.0;
 
-    _tmpColor.setHex(layout.skinHex[s]);
-    if (isFemale) {
-      insts.skinFemale.setColorAt(w, _tmpColor);
-    } else {
-      insts.skinMale.setColorAt(w, _tmpColor);
-    }
-
-    _tmpColor.setHex(layout.upperHex[s]);
-    insts.torso.setColorAt(w, _tmpColor);
-
-    _tmpColor.setHex(layout.armHex[s]);
-    insts.arms.setColorAt(w, _tmpColor);
-
-    _tmpColor.setHex(layout.lowerHex[s]);
-    if (isFemale) {
-      insts.abaya.setColorAt(w, _tmpColor);
-      _tmpColor.setHex(layout.headgearHex[s]);
-      insts.hijab.setColorAt(w, _tmpColor);
-      _tmpColor.setHex(layout.lowerHex[s]);
-      insts.niqab.setColorAt(w, _tmpColor);
-    } else {
-      const ok = layout.outfitKind[s];
-      if (ok === 1) insts.izar.setColorAt(w, _tmpColor);
-      else if (ok === 0) insts.trouser.setColorAt(w, _tmpColor);
-      else insts.thobe.setColorAt(w, _tmpColor);
-
-      const hg = layout.headgearKind[s];
-      _tmpColor.setHex(hg === 1 ? layout.headgearHex[s] : hg === 0 ? layout.hairHex[s] : layout.headgearHex[s]);
-      if (hg === 1 || hg === 0) insts.taqiyah.setColorAt(w, _tmpColor);
-      else insts.shemagh.setColorAt(w, _tmpColor);
-    }
+    if (w < this._wDirtyMin) this._wDirtyMin = w;
+    if (w > this._wDirtyMax) this._wDirtyMax = w;
     this._wColorsDirty = true;
+  }
+
+  _setSlotState(s, nextState) {
+    const prev = this._slotState[s];
+    if (prev === nextState) return;
+    if (prev === SLOT_SETTLED) this._settledCount--;
+    if (nextState === SLOT_SETTLED) this._settledCount++;
+    this._slotState[s] = nextState;
+  }
+
+  _getPrayerAttendanceCap(prayerId) {
+    if (prayerId === 'fajr') return 0.92;
+    if (prayerId === 'asr') return 0.955;
+    if (prayerId === 'dhuhr') return 0.975;
+    if (prayerId === 'maghrib') return 0.99;
+    return 1.0;
+  }
+
+  /**
+   * Returns exact live number of settled worshippers + actively entering/exiting walkers in the mosque.
+   */
+  getLiveWorshipperCount() {
+    if (!this.built || !this.layout) return 0;
+    return Math.max(0, this._settledCount + this._activeWalkerCount);
   }
 
   _acquireWalkerForSlot(s, mode, startX, startZ, startYaw, standT) {
@@ -1985,10 +2435,13 @@ export class NabawiSynchronizedPrayerAnimator {
     this._wVz[w] = Math.cos(startYaw);
     this._wYaw[w] = startYaw;
     this._wPhase[w] = ((s * 1.61803) % 1) * Math.PI * 2;
-    this._wSpeed[w] = 1.44 + ((s * 97) % 100) * 0.0044;
+    this._wSpeed[w] = 1.48 + ((s * 97) % 100) * 0.0046;
     this._wStandT[w] = standT;
     this._wTurnT[w] = 0;
     this._wTimer[w] = 0;
+    this._wPrevDist[w] = mode === 1 ? Math.hypot(layout.x[s] - startX, layout.z[s] - startZ) : 9999;
+    this._wStuckT[w] = 0;
+    this._wGateStage[w] = 2;
     this._wFieldId[w] =
       mode === 1
         ? this._flowSys.getInflowFieldForSlot(layout.x[s], layout.z[s], layout.zone[s], isFemale)
@@ -2002,21 +2455,62 @@ export class NabawiSynchronizedPrayerAnimator {
     return w;
   }
 
-  _syncPhaseTransitions(phase, fillProgress, despawnProgress) {
+  _computePreparationTargetOrder(scatterFillTarget, prayerId) {
+    const lateCap = this._getPrayerAttendanceCap(prayerId);
+    const iqamahTarget = Math.min(lateCap, Math.max(0.91, lateCap * 0.96));
+    const fill = clamp01(scatterFillTarget);
+    if (fill <= PRE_ADHAN_ORDER_SPLIT) {
+      return {
+        lateCap,
+        iqamahTarget,
+        targetOrder: Math.min(lateCap, Math.max(0.01, fill)),
+      };
+    }
+    const finalFrac = clamp01((fill - PRE_ADHAN_ORDER_SPLIT) / (1.0 - PRE_ADHAN_ORDER_SPLIT));
+    return {
+      lateCap,
+      iqamahTarget,
+      targetOrder:
+        PRE_ADHAN_ORDER_SPLIT +
+        finalFrac * Math.max(0.01, iqamahTarget - PRE_ADHAN_ORDER_SPLIT),
+    };
+  }
+
+  _syncPhaseTransitions(state, prayerDurationSec, prayerId) {
+    const {
+      phase,
+      fillProgress,
+      despawnProgress,
+      prayerElapsedSec,
+      postSunnahRakahs = 0,
+      isPreview = false,
+    } = state;
+    const scatterFillTarget = state.scatterFillTarget ?? fillProgress;
     const layout = this.layout;
     const N = layout.count;
     const sorted = this._orderSortedSlots;
+    const dSorted = this._departSortedSlots || sorted;
     const prevPhase = this._initializedPhase;
+    const { lateCap, iqamahTarget, targetOrder } = this._computePreparationTargetOrder(
+      scatterFillTarget,
+      prayerId
+    );
+    const hasPostSunnah = (postSunnahRakahs || 0) > 0;
+
     const seekedBackward =
       (phase === 'ADHAN_PREPARATION' &&
         this._prevFillProgress >= 0 &&
-        fillProgress < this._prevFillProgress - 0.05) ||
+        scatterFillTarget < this._prevFillProgress - 0.05) ||
       (phase === 'DESPAWNING' &&
         this._prevDespawnProgress >= 0 &&
-        despawnProgress < this._prevDespawnProgress - 0.05);
+        despawnProgress < this._prevDespawnProgress - 0.05) ||
+      (phase === 'PRAYING' &&
+        (prevPhase === 'POST_PRAYER_PEACE' ||
+          (this._prevPrayerElapsedSec >= 0 && prayerElapsedSec < this._prevPrayerElapsedSec - 5)));
 
-    this._prevFillProgress = fillProgress;
+    this._prevFillProgress = scatterFillTarget;
     this._prevDespawnProgress = despawnProgress;
+    this._prevPrayerElapsedSec = phase === 'PRAYING' ? prayerElapsedSec : -1;
 
     if (prevPhase === phase && !seekedBackward) return;
     this._initializedPhase = phase;
@@ -2024,9 +2518,11 @@ export class NabawiSynchronizedPrayerAnimator {
 
     if (phase === 'ADHAN_PREPARATION') {
       this._releaseAllWalkers();
-      const targetOrder = clamp01(fillProgress / 0.90);
-      const isMidWindow = fillProgress > 0.06;
-      const settledOrder = isMidWindow ? Math.max(0.0, targetOrder - 0.10) : 0.0;
+      if (this._flowSys && typeof this._flowSys.resetGateLoads === 'function') {
+        this._flowSys.resetGateLoads();
+      }
+      const isMidWindow = scatterFillTarget > 0.06;
+      const settledOrder = isMidWindow ? Math.max(0.0, targetOrder - 0.08) : 0.0;
 
       this._inflowCursor = 0;
       this._maxSpawnedOrder = Math.max(0.01, targetOrder);
@@ -2039,69 +2535,175 @@ export class NabawiSynchronizedPrayerAnimator {
         const isFemale = layout.isFemale[s] === 1;
 
         if (ord <= settledOrder) {
-          this._slotState[s] = SLOT_SETTLED;
+          this._setSlotState(s, SLOT_SETTLED);
           this._slotDynamicHidden[s] = 0;
           this._inflowCursor = i + 1;
         } else if (isMidWindow && ord <= targetOrder && this._wFreeTop > 0) {
           this._flowSys.pickSpawnPointForSlot(s, tx, tz, layout.zone[s], isFemale, _spawnOut);
-          const frac = Math.max(0.15, Math.min(0.85, (targetOrder - ord) / 0.10));
-          let mx = lerp(_spawnOut.x, tx, frac);
-          let mz = lerp(_spawnOut.z, tz, frac);
+          let mx = _spawnOut.x;
+          let mz = _spawnOut.z;
+          let gateStage = _spawnOut.useGateWaypoint ? 0 : 2;
+          const frac = Math.max(0.04, Math.min(0.86, (targetOrder - ord) / 0.08));
+          const fId = this._flowSys.getInflowFieldForSlot(tx, tz, layout.zone[s], isFemale);
+          const femaleConstraint = !isFemale ? 'none' : fId === 4 ? 'nw' : 'ne';
+          if (_spawnOut.useGateWaypoint) {
+            // Advance mid-window live walker strictly along spawn -> gate center -> interior entry -> target polyline
+            const gx = _spawnOut.gateX;
+            const gz = _spawnOut.gateZ;
+            const ex = _spawnOut.entryX;
+            const ez = _spawnOut.entryZ;
+            const d0 = Math.hypot(gx - mx, gz - mz);
+            const d1 = Math.hypot(ex - gx, ez - gz);
+            const d2 = this._flowSys.hasLineOfSight(ex, ez, tx, tz, femaleConstraint)
+              ? Math.hypot(tx - ex, tz - ez)
+              : 0;
+            const totalD = Math.max(1, d0 + d1 + d2);
+            const travel = frac * totalD;
+            if (travel < d0 && d0 > 0.1) {
+              const t0 = travel / d0;
+              mx = lerp(_spawnOut.x, gx, t0);
+              mz = lerp(_spawnOut.z, gz, t0);
+              gateStage = 0;
+            } else if (travel < d0 + d1 && d1 > 0.1) {
+              const t1 = (travel - d0) / d1;
+              mx = lerp(gx, ex, t1);
+              mz = lerp(gz, ez, t1);
+              gateStage = 1;
+            } else if (d2 > 0.1) {
+              const t2 = Math.min(1, (travel - d0 - d1) / d2);
+              mx = lerp(ex, tx, t2);
+              mz = lerp(ez, tz, t2);
+              gateStage = 2;
+            } else {
+              mx = ex;
+              mz = ez;
+              gateStage = 2;
+            }
+          } else if (this._flowSys.hasLineOfSight(_spawnOut.x, _spawnOut.z, tx, tz, femaleConstraint)) {
+            mx = lerp(_spawnOut.x, tx, frac);
+            mz = lerp(_spawnOut.z, tz, frac);
+          }
           if (this.ctx.nabawiColliders) {
             resolveObstacles2D(mx, mz, 0.36, this.ctx.nabawiColliders, _obsOut, 2);
             mx = _obsOut.x;
             mz = _obsOut.z;
           }
-          const yaw = Math.atan2(tx - mx, tz - mz);
-          this._slotState[s] = SLOT_WALK_IN;
+          const yawTargetX = gateStage === 0 ? _spawnOut.gateX : gateStage === 1 ? _spawnOut.entryX : tx;
+          const yawTargetZ = gateStage === 0 ? _spawnOut.gateZ : gateStage === 1 ? _spawnOut.entryZ : tz;
+          const yaw = Math.atan2(yawTargetX - mx, yawTargetZ - mz);
+          this._setSlotState(s, SLOT_WALK_IN);
           this._slotDynamicHidden[s] = 1;
-          this._acquireWalkerForSlot(s, 1, mx, mz, yaw, 1.0);
+          const wIdx = this._acquireWalkerForSlot(s, 1, mx, mz, yaw, 1.0);
+          if (wIdx >= 0 && _spawnOut.useGateWaypoint) {
+            this._wGateX[wIdx] = _spawnOut.gateX;
+            this._wGateZ[wIdx] = _spawnOut.gateZ;
+            this._wGateEntryX[wIdx] = _spawnOut.entryX;
+            this._wGateEntryZ[wIdx] = _spawnOut.entryZ;
+            this._wGateStage[wIdx] = gateStage;
+          }
           this._inflowCursor = i + 1;
         } else {
-          this._slotState[s] = SLOT_WAIT;
+          this._setSlotState(s, SLOT_WAIT);
           this._slotDynamicHidden[s] = 1;
         }
         this._syncSlotTier1Visibility(s);
       }
       this._flushNearAttrDirtyRanges();
-    } else if (phase === 'PRAYING' || phase === 'POST_PRAYER_PEACE') {
+    } else if (phase === 'PRAYING') {
+      if (prevPhase === 'ADHAN_PREPARATION' && !seekedBackward) {
+        for (let i = 0; i < N; i++) {
+          const s = sorted[i];
+          if (layout.orderParam[s] > iqamahTarget) break;
+          if (this._slotState[s] !== SLOT_SETTLED) {
+            this._setSlotState(s, SLOT_SETTLED);
+            this._slotDynamicHidden[s] = 0;
+            this._syncSlotTier1Visibility(s);
+          }
+          if (i >= this._inflowCursor) this._inflowCursor = i + 1;
+        }
+        for (let w = 0; w <= this._highWaterWalkerIdx; w++) {
+          if (this._wActive[w] === 1 && this._wMode[w] === 1) {
+            const s = this._wSlot[w];
+            if (s >= 0 && layout.orderParam[s] <= iqamahTarget) {
+              this._setSlotState(s, SLOT_SETTLED);
+              this._slotDynamicHidden[s] = 0;
+              this._syncSlotTier1Visibility(s);
+              this._releaseWalkerSlot(w);
+            }
+          }
+        }
+        if (this._maxSpawnedOrder < iqamahTarget) this._maxSpawnedOrder = iqamahTarget;
+        this._flushNearAttrDirtyRanges();
+        this._tier0NeedRewrite = true;
+      } else {
+        this._releaseAllWalkers();
+        const pFrac =
+          prayerDurationSec > 0 ? clamp01(prayerElapsedSec / (prayerDurationSec * 0.78)) : 1.0;
+        const initialTarget = lerp(iqamahTarget, lateCap, pFrac);
+        this._maxSpawnedOrder = initialTarget;
+        this._inflowCursor = 0;
+        for (let i = 0; i < N; i++) {
+          const s = sorted[i];
+          if (layout.orderParam[s] <= initialTarget) {
+            this._setSlotState(s, SLOT_SETTLED);
+            this._slotDynamicHidden[s] = 0;
+            this._inflowCursor = i + 1;
+          } else {
+            this._setSlotState(s, SLOT_WAIT);
+            this._slotDynamicHidden[s] = 1;
+          }
+          this._syncSlotTier1Visibility(s);
+        }
+        this._flushNearAttrDirtyRanges();
+        this._tier0NeedRewrite = true;
+      }
+    } else if (phase === 'POST_PRAYER_PEACE') {
       this._releaseAllWalkers();
-      this._maxSpawnedOrder = 1.0;
+      this._maxSpawnedOrder = lateCap;
       for (let s = 0; s < N; s++) {
-        this._slotState[s] = SLOT_SETTLED;
-        this._slotDynamicHidden[s] = 0;
+        if (layout.orderParam[s] <= lateCap) {
+          this._setSlotState(s, SLOT_SETTLED);
+          this._slotDynamicHidden[s] = 0;
+        } else {
+          this._setSlotState(s, SLOT_EXITED);
+          this._slotDynamicHidden[s] = 1;
+        }
         this._syncSlotTier1Visibility(s);
       }
       this._flushNearAttrDirtyRanges();
       this._tier0NeedRewrite = true;
     } else if (phase === 'DESPAWNING') {
       this._releaseAllWalkers();
-      this._maxSpawnedOrder = 1.0;
-      const isMidDispersal = despawnProgress > 0.05;
-      const exitedCutoff = isMidDispersal ? Math.max(0, despawnProgress - 0.12) : -1;
-      const walkingCutoff = isMidDispersal ? despawnProgress : 0;
+      this._maxSpawnedOrder = lateCap;
+      const departTarget = computeDepartTarget(despawnProgress, hasPostSunnah, isPreview);
+      const isMidDispersal = despawnProgress > 0.02;
+      const exitedCutoff = isMidDispersal ? Math.max(0, departTarget - 0.14) : -1;
+      const walkingCutoff = isMidDispersal ? departTarget : 0;
 
-      this._departCursor = N - 1;
-      for (let i = N - 1; i >= 0; i--) {
-        const s = sorted[i];
-        const departRank = 1.0 - layout.orderParam[s];
-        if (departRank <= exitedCutoff) {
-          this._slotState[s] = SLOT_EXITED;
+      this._departCursor = 0;
+      let keepAdvancing = true;
+      for (let i = 0; i < N; i++) {
+        const s = dSorted[i];
+        const ord = layout.orderParam[s];
+        const dRank = layout.departParam ? layout.departParam[s] : 1.0 - ord;
+        if (ord > lateCap || dRank <= exitedCutoff) {
+          this._setSlotState(s, SLOT_EXITED);
           this._slotDynamicHidden[s] = 1;
-          this._departCursor = i - 1;
-        } else if (isMidDispersal && departRank <= walkingCutoff && this._wFreeTop > 0) {
+          if (keepAdvancing) this._departCursor = i + 1;
+        } else if (isMidDispersal && dRank <= walkingCutoff && this._wFreeTop > 0) {
           const isFemale = layout.isFemale[s] === 1;
           const field = isFemale ? this._flowSys.exitFemaleField : this._flowSys.exitMaleField;
           this._flowSys.sampleFlow(field, layout.x[s], layout.z[s], _flowOut);
           const yaw = _flowOut.x !== 0 || _flowOut.z !== 0
             ? Math.atan2(_flowOut.x, _flowOut.z)
             : layout.yaw[s] + Math.PI;
-          this._slotState[s] = SLOT_WALK_OUT;
+          this._setSlotState(s, SLOT_WALK_OUT);
           this._slotDynamicHidden[s] = 1;
           this._acquireWalkerForSlot(s, 2, layout.x[s], layout.z[s], yaw, 1.0);
-          this._departCursor = i - 1;
+          if (keepAdvancing) this._departCursor = i + 1;
         } else {
-          this._slotState[s] = SLOT_SETTLED;
+          keepAdvancing = false;
+          this._setSlotState(s, SLOT_SETTLED);
           this._slotDynamicHidden[s] = 0;
         }
         this._syncSlotTier1Visibility(s);
@@ -2111,17 +2713,20 @@ export class NabawiSynchronizedPrayerAnimator {
     }
   }
 
-  _updateInflowSpawning(fillProgress) {
+  _updateInflowSpawning(scatterFillTarget, prayerId) {
     const layout = this.layout;
     const N = layout.count;
     const sorted = this._orderSortedSlots;
-    const targetOrder = clamp01(fillProgress / 0.90);
+    const { iqamahTarget, targetOrder } = this._computePreparationTargetOrder(
+      scatterFillTarget,
+      prayerId
+    );
     if (targetOrder > this._maxSpawnedOrder) {
       this._maxSpawnedOrder = targetOrder;
     }
 
     let spawnedThisFrame = 0;
-    const maxSpawnBurst = fillProgress > 0.85 ? 90 : 38;
+    const maxSpawnBurst = scatterFillTarget >= PRE_ADHAN_ORDER_SPLIT ? 120 : 48;
     while (
       this._inflowCursor < N &&
       this._wFreeTop > 0 &&
@@ -2140,22 +2745,33 @@ export class NabawiSynchronizedPrayerAnimator {
           isFemale,
           _spawnOut
         );
-        const yaw = Math.atan2(layout.x[s] - _spawnOut.x, layout.z[s] - _spawnOut.z);
-        this._slotState[s] = SLOT_WALK_IN;
+        const yawTargetX = _spawnOut.useGateWaypoint ? _spawnOut.gateX : layout.x[s];
+        const yawTargetZ = _spawnOut.useGateWaypoint ? _spawnOut.gateZ : layout.z[s];
+        const yaw = Math.atan2(yawTargetX - _spawnOut.x, yawTargetZ - _spawnOut.z);
+        this._setSlotState(s, SLOT_WALK_IN);
         this._slotDynamicHidden[s] = 1;
         this._syncSlotTier1Visibility(s);
-        this._acquireWalkerForSlot(s, 1, _spawnOut.x, _spawnOut.z, yaw, 1.0);
+        const wIdx = this._acquireWalkerForSlot(s, 1, _spawnOut.x, _spawnOut.z, yaw, 1.0);
+        if (wIdx >= 0 && _spawnOut.useGateWaypoint) {
+          this._wGateX[wIdx] = _spawnOut.gateX;
+          this._wGateZ[wIdx] = _spawnOut.gateZ;
+          this._wGateEntryX[wIdx] = _spawnOut.entryX;
+          this._wGateEntryZ[wIdx] = _spawnOut.entryZ;
+          this._wGateStage[wIdx] = 0;
+        }
         spawnedThisFrame++;
       }
       this._inflowCursor++;
     }
 
-    // Final safety convergence right before Iqamah so 100% of rows stand facing South/+Z Qiblah
-    if (fillProgress >= 0.985) {
+    // Converge interior/core rows right before Iqamah so sanctuary rows stand facing Qiblah
+    if (scatterFillTarget >= 0.985) {
       while (this._inflowCursor < N) {
-        const s = sorted[this._inflowCursor++];
+        const s = sorted[this._inflowCursor];
+        if (layout.orderParam[s] > iqamahTarget) break;
+        this._inflowCursor++;
         if (this._slotState[s] !== SLOT_SETTLED) {
-          this._slotState[s] = SLOT_SETTLED;
+          this._setSlotState(s, SLOT_SETTLED);
           this._slotDynamicHidden[s] = 0;
           this._syncSlotTier1Visibility(s);
         }
@@ -2163,37 +2779,92 @@ export class NabawiSynchronizedPrayerAnimator {
       for (let w = 0; w <= this._highWaterWalkerIdx; w++) {
         if (this._wActive[w] === 1 && this._wMode[w] === 1) {
           const s = this._wSlot[w];
-          if (s >= 0 && this._slotState[s] !== SLOT_SETTLED) {
-            this._slotState[s] = SLOT_SETTLED;
-            this._slotDynamicHidden[s] = 0;
-            this._syncSlotTier1Visibility(s);
+          if (s >= 0 && layout.orderParam[s] <= iqamahTarget) {
+            if (this._slotState[s] !== SLOT_SETTLED) {
+              this._setSlotState(s, SLOT_SETTLED);
+              this._slotDynamicHidden[s] = 0;
+              this._syncSlotTier1Visibility(s);
+            }
+            this._releaseWalkerSlot(w);
           }
-          this._releaseWalkerSlot(w);
         }
       }
       this._needNearRefresh = true;
     }
   }
 
-  _updateDispersalSpawning(despawnProgress) {
+  _updatePrayerLatecomerInflow(prayerElapsedSec, prayerDurationSec, prayerId) {
     const layout = this.layout;
+    const N = layout.count;
     const sorted = this._orderSortedSlots;
-    const departTarget = clamp01(despawnProgress / 0.86);
+    const lateCap = this._getPrayerAttendanceCap(prayerId);
+    const iqamahTarget = Math.min(lateCap, Math.max(0.91, lateCap * 0.96));
+    const pFrac =
+      prayerDurationSec > 0 ? clamp01(prayerElapsedSec / (prayerDurationSec * 0.78)) : 1.0;
+    const targetOrder = lerp(iqamahTarget, lateCap, pFrac);
+    if (targetOrder > this._maxSpawnedOrder) {
+      this._maxSpawnedOrder = targetOrder;
+    }
 
     let spawnedThisFrame = 0;
-    const maxDepartBurst = despawnProgress > 0.78 ? 85 : 34;
+    while (
+      this._inflowCursor < N &&
+      this._wFreeTop > 0 &&
+      spawnedThisFrame < 22
+    ) {
+      const s = sorted[this._inflowCursor];
+      if (layout.orderParam[s] > targetOrder) break;
+
+      if (this._slotState[s] === SLOT_WAIT) {
+        const isFemale = layout.isFemale[s] === 1;
+        this._flowSys.pickSpawnPointForSlot(
+          s,
+          layout.x[s],
+          layout.z[s],
+          layout.zone[s],
+          isFemale,
+          _spawnOut
+        );
+        const yawTargetX = _spawnOut.useGateWaypoint ? _spawnOut.gateX : layout.x[s];
+        const yawTargetZ = _spawnOut.useGateWaypoint ? _spawnOut.gateZ : layout.z[s];
+        const yaw = Math.atan2(yawTargetX - _spawnOut.x, yawTargetZ - _spawnOut.z);
+        this._setSlotState(s, SLOT_WALK_IN);
+        this._slotDynamicHidden[s] = 1;
+        this._syncSlotTier1Visibility(s);
+        const wIdx = this._acquireWalkerForSlot(s, 1, _spawnOut.x, _spawnOut.z, yaw, 1.0);
+        if (wIdx >= 0 && _spawnOut.useGateWaypoint) {
+          this._wGateX[wIdx] = _spawnOut.gateX;
+          this._wGateZ[wIdx] = _spawnOut.gateZ;
+          this._wGateEntryX[wIdx] = _spawnOut.entryX;
+          this._wGateEntryZ[wIdx] = _spawnOut.entryZ;
+          this._wGateStage[wIdx] = 0;
+        }
+        spawnedThisFrame++;
+      }
+      this._inflowCursor++;
+    }
+  }
+
+  _updateDispersalSpawning(despawnProgress, hasPostSunnah, isPreview) {
+    const layout = this.layout;
+    const N = layout.count;
+    const dSorted = this._departSortedSlots || this._orderSortedSlots;
+    const departTarget = computeDepartTarget(despawnProgress, hasPostSunnah, isPreview);
+
+    let spawnedThisFrame = 0;
+    const maxDepartBurst = despawnProgress > 0.78 ? 85 : 42;
 
     while (
-      this._departCursor >= 0 &&
+      this._departCursor < N &&
       this._wFreeTop > 0 &&
       spawnedThisFrame < maxDepartBurst
     ) {
-      const s = sorted[this._departCursor];
-      const departRank = 1.0 - layout.orderParam[s];
-      if (departRank > departTarget) break;
+      const s = dSorted[this._departCursor];
+      const dRank = layout.departParam ? layout.departParam[s] : 1.0 - layout.orderParam[s];
+      if (dRank > departTarget) break;
 
       if (this._slotState[s] === SLOT_SETTLED) {
-        this._slotState[s] = SLOT_WALK_OUT;
+        this._setSlotState(s, SLOT_WALK_OUT);
         this._slotDynamicHidden[s] = 1;
         this._syncSlotTier1Visibility(s);
         if (this._nearFlags && this._nearFlags[s] === 1) {
@@ -2209,14 +2880,14 @@ export class NabawiSynchronizedPrayerAnimator {
         );
         spawnedThisFrame++;
       }
-      this._departCursor--;
+      this._departCursor++;
     }
 
     if (despawnProgress >= 0.99) {
-      while (this._departCursor >= 0) {
-        const s = sorted[this._departCursor--];
+      while (this._departCursor < N) {
+        const s = dSorted[this._departCursor++];
         if (this._slotState[s] !== SLOT_EXITED) {
-          this._slotState[s] = SLOT_EXITED;
+          this._setSlotState(s, SLOT_EXITED);
           this._slotDynamicHidden[s] = 1;
           this._syncSlotTier1Visibility(s);
           if (this._nearFlags && this._nearFlags[s] === 1) {
@@ -2225,6 +2896,58 @@ export class NabawiSynchronizedPrayerAnimator {
         }
       }
     }
+  }
+
+  _stepGroundWithWallSlide(w, wx, wz, dirX, dirZ, moveDist, goalDx, goalDz, colliders, outPos) {
+    const candX = wx + dirX * moveDist;
+    const candZ = wz + dirZ * moveDist;
+    if (!colliders) {
+      outPos.x = candX;
+      outPos.z = candZ;
+      return;
+    }
+    resolveObstacles2D(candX, candZ, 0.34, colliders, _obsOut, 2);
+    let rx = _obsOut.x;
+    let rz = _obsOut.z;
+
+    const pushX = rx - candX;
+    const pushZ = rz - candZ;
+    const pushLen = Math.hypot(pushX, pushZ);
+    if (pushLen > 0.015) {
+      const nx = pushX / pushLen;
+      const nz = pushZ / pushLen;
+      const dot = dirX * nx + dirZ * nz;
+      if (dot < -0.04) {
+        let tanX = dirX - dot * nx;
+        let tanZ = dirZ - dot * nz;
+        let tanLen = Math.hypot(tanX, tanZ);
+        if (tanLen < 0.22) {
+          tanX = -nz;
+          tanZ = nx;
+          const align = tanX * goalDx + tanZ * goalDz;
+          if (align < -0.05 || (Math.abs(align) <= 0.05 && (w & 1) === 1)) {
+            tanX = -tanX;
+            tanZ = -tanZ;
+          }
+          tanLen = 1.0;
+        }
+        const tx = tanX / tanLen;
+        const tz = tanZ / tanLen;
+        const slideCandX = rx + tx * moveDist * 0.98;
+        const slideCandZ = rz + tz * moveDist * 0.98;
+        resolveObstacles2D(slideCandX, slideCandZ, 0.34, colliders, _slideOut, 2);
+        const origMoveSq = (rx - wx) ** 2 + (rz - wz) ** 2;
+        const slideMoveSq = (_slideOut.x - wx) ** 2 + (_slideOut.z - wz) ** 2;
+        if (slideMoveSq > origMoveSq) {
+          rx = _slideOut.x;
+          rz = _slideOut.z;
+        }
+        this._wVx[w] = lerp(this._wVx[w], tx, 0.55);
+        this._wVz[w] = lerp(this._wVz[w], tz, 0.55);
+      }
+    }
+    outPos.x = rx;
+    outPos.z = rz;
   }
 
   _stepActiveWalkers(dtSec, cameraPos) {
@@ -2242,12 +2965,15 @@ export class NabawiSynchronizedPrayerAnimator {
     flowSys.rebuildWalkerSpatialGrid(hw + 1, this._wActive, this._wX, this._wZ);
 
     const frameParity = this._simFrameCount & 1;
+    const farWalkStrideDistSq = this._lastTierIdx >= 2 ? 42 * 42 : 56 * 56;
     const camX = cameraPos ? cameraPos.x : 0;
     const camZ = cameraPos ? cameraPos.z : 60;
     let newHighWater = -1;
     let dirtyTier1 = false;
 
     const animData = this._walkAnimData;
+    const cohortArr = layout.cohort;
+    const cohortSit = this._cohortSitOnArrive;
 
     for (let w = 0; w <= hw; w++) {
       if (this._wActive[w] === 0) continue;
@@ -2256,13 +2982,14 @@ export class NabawiSynchronizedPrayerAnimator {
         this._releaseWalkerSlot(w);
         continue;
       }
+      const sitOnArrive = cohortSit[cohortArr ? cohortArr[s] : 0] === 1;
 
       const mode = this._wMode[w];
       const isFemale = layout.isFemale[s] === 1;
       let wx = this._wX[w];
       let wz = this._wZ[w];
       const baseSpeed = this._wSpeed[w];
-      this._wTimer[w] += dtSec;
+      const isFirstStep = this._wTimer[w] <= 0.0001;
 
       if (mode === 1) {
         const tx = layout.x[s];
@@ -2270,36 +2997,74 @@ export class NabawiSynchronizedPrayerAnimator {
         const dx = tx - wx;
         const dz = tz - wz;
         const dist = Math.hypot(dx, dz);
+        const dCamSq = (wx - camX) ** 2 + (wz - camZ) ** 2;
+
+        if (!isFirstStep && dCamSq > farWalkStrideDistSq && dist > 2.5 && this._wTurnT[w] <= 0) {
+          if ((w & 1) !== frameParity) {
+            if (w > newHighWater) newHighWater = w;
+            continue;
+          }
+        }
+        const farStrided = !isFirstStep && dCamSq > farWalkStrideDistSq && dist > 2.5 && this._wTurnT[w] <= 0;
+        const stepDt = farStrided ? Math.min(0.25, dtSec * 2.0) : dtSec;
+        this._wTimer[w] += stepDt;
+
+        if (dist < this._wPrevDist[w] - 0.03) {
+          this._wStuckT[w] = 0;
+        } else {
+          this._wStuckT[w] += stepDt;
+        }
+        this._wPrevDist[w] = dist;
 
         if (this._wTurnT[w] > 0) {
-          this._wTurnT[w] += dtSec * 2.3;
-          this._wYaw[w] = lerpAngle(this._wYaw[w], layout.yaw[s], Math.min(1, dtSec * 10.5));
+          this._wTurnT[w] += stepDt * 2.4;
+          const posAlpha = Math.min(1, stepDt * 9.0);
+          this._wX[w] = lerp(wx, tx, posAlpha);
+          this._wZ[w] = lerp(wz, tz, posAlpha);
+          this._wY[w] = lerp(this._wY[w], layout.y[s], posAlpha);
+          this._wYaw[w] = lerpAngle(this._wYaw[w], layout.yaw[s], Math.min(1, stepDt * 11.0));
           const strideStop = Math.max(0, 1 - this._wTurnT[w]);
+          const standVal = sitOnArrive ? Math.max(0.0, 1.0 - this._wTurnT[w]) : 1.0;
+          this._wStandT[w] = standVal;
+
           const aOff = w * 4;
           animData[aOff] = this._wPhase[w];
-          animData[aOff + 1] = strideStop * 0.4;
-          animData[aOff + 2] = 1.0;
+          animData[aOff + 1] = strideStop * 0.35;
+          animData[aOff + 2] = standVal;
 
           if (this._wTurnT[w] >= 1.0) {
-            this._slotState[s] = SLOT_SETTLED;
+            this._setSlotState(s, SLOT_SETTLED);
             this._slotDynamicHidden[s] = 0;
             this._syncSlotTier1Visibility(s);
             this._releaseWalkerSlot(w);
             dirtyTier1 = true;
             continue;
           }
-        } else if (dist <= 0.34 || this._wTimer[w] > 165.0) {
-          this._wX[w] = tx;
-          this._wZ[w] = tz;
-          this._wY[w] = layout.y[s];
+        } else if (dist <= 0.48 || this._wStuckT[w] > 8.5 || this._wTimer[w] > 110.0) {
           this._wTurnT[w] = 0.01;
           const aOff = w * 4;
           animData[aOff] = this._wPhase[w];
           animData[aOff + 1] = 0.25;
           animData[aOff + 2] = 1.0;
         } else {
+          // Advance 3-stage gate-centerline waypoint: 0 (outer -> gate) -> 1 (gate -> entry) -> 2 (entry -> slot)
+          let gStage = this._wGateStage[w];
+          if (gStage === 0) {
+            const dGate = Math.hypot(this._wGateX[w] - wx, this._wGateZ[w] - wz);
+            if (dGate <= 2.6 || dist < 12.0) {
+              gStage = 1;
+              this._wGateStage[w] = 1;
+            }
+          } else if (gStage === 1) {
+            const dEntry = Math.hypot(this._wGateEntryX[w] - wx, this._wGateEntryZ[w] - wz);
+            if (dEntry <= 2.4 || dist < 9.0) {
+              gStage = 2;
+              this._wGateStage[w] = 2;
+            }
+          }
+
           const dCamSq = (wx - camX) ** 2 + (wz - camZ) ** 2;
-          const doSteer = dCamSq < 72 * 72 || (w & 1) === frameParity;
+          const doSteer = dCamSq < 72 * 72 || (w & 1) === frameParity || gStage < 2;
           let dirX = this._wVx[w];
           let dirZ = this._wVz[w];
           let speedScale = 1.0;
@@ -2308,21 +3073,63 @@ export class NabawiSynchronizedPrayerAnimator {
             const directX = dx / dist;
             const directZ = dz / dist;
             const fId = this._wFieldId[w];
-            if (fId >= 0) {
-              flowSys.sampleFlow(flowSys.inflowFields[fId], wx, wz, _flowOut);
-              const directBlend = dist < 11.5 ? clamp01((11.5 - dist) / 8.5) : 0.0;
-              dirX = lerp(_flowOut.x, directX, directBlend);
-              dirZ = lerp(_flowOut.z, directZ, directBlend);
-            } else {
-              _flowOut.bottleneck = 0;
+            const femaleConstraint = !isFemale ? 'none' : fId === 4 ? 'nw' : 'ne';
+            _flowOut.bottleneck = 0;
+
+            if (gStage === 0) {
+              const gdx = this._wGateX[w] - wx;
+              const gdz = this._wGateZ[w] - wz;
+              const gl = Math.hypot(gdx, gdz) || 1;
+              dirX = gdx / gl;
+              dirZ = gdz / gl;
+            } else if (gStage === 1) {
+              const edx = this._wGateEntryX[w] - wx;
+              const edz = this._wGateEntryZ[w] - wz;
+              const el = Math.hypot(edx, edz) || 1;
+              dirX = edx / el;
+              dirZ = edz / el;
+            } else if (fId < 0 || flowSys.hasLineOfSight(wx, wz, tx, tz, femaleConstraint)) {
               dirX = directX;
               dirZ = directZ;
+            } else {
+              const field = flowSys.inflowFields[fId];
+              flowSys.sampleFlow(field, wx, wz, _flowOut);
+              const fieldDist = flowSys.sampleDist(field, wx, wz);
+              if (fieldDist <= 9.0 || dist < 24.0) {
+                const directBlend = fieldDist <= 7.0
+                  ? 0.9
+                  : Math.max(0.55, clamp01((24.0 - dist) / 14.0));
+                dirX = lerp(_flowOut.x, directX, directBlend);
+                dirZ = lerp(_flowOut.z, directZ, directBlend);
+              } else {
+                dirX = _flowOut.x;
+                dirZ = _flowOut.z;
+              }
+
+              const preLen = Math.hypot(dirX, dirZ) || 1;
+              flowSys.steerAroundGridBlockers(
+                wx,
+                wz,
+                dirX / preLen,
+                dirZ / preLen,
+                femaleConstraint,
+                _steerOut
+              );
+              dirX = _steerOut.x;
+              dirZ = _steerOut.z;
             }
 
             flowSys.computeNeighborSeparation(w, wx, wz, this._wActive, this._wX, this._wZ, _sepOut);
-            const sepWeight = dist < 2.8 ? 0.28 : 0.92;
+            const sepWeight = dist < 3.5 ? 0.22 : 0.88;
             dirX += _sepOut.x * sepWeight;
             dirZ += _sepOut.z * sepWeight;
+
+            // Faster 1.2s anti-stuck watchdog matching Makkah
+            if (this._wStuckT[w] > 1.2) {
+              const side = (w & 1) === 0 ? 0.72 : -0.72;
+              dirX += -directZ * side;
+              dirZ += directX * side;
+            }
 
             const dl = Math.hypot(dirX, dirZ);
             if (dl > 1e-4) {
@@ -2338,16 +3145,27 @@ export class NabawiSynchronizedPrayerAnimator {
             speedScale =
               1.0 -
               Math.min(
-                0.55,
-                _flowOut.bottleneck * 0.32 + Math.max(0, _sepOut.nearCount - 2) * 0.07
+                0.5,
+                _flowOut.bottleneck * 0.28 + Math.max(0, _sepOut.nearCount - 2) * 0.06
               );
           }
 
           const stepSpeed = baseSpeed * speedScale;
-          let nx = wx + dirX * stepSpeed * dtSec;
-          let nz = wz + dirZ * stepSpeed * dtSec;
+          let nx = wx + dirX * stepSpeed * stepDt;
+          let nz = wz + dirZ * stepSpeed * stepDt;
           if (colliders && dist > 1.8 && Math.abs(nx) < 176 && Math.abs(nz) < 156) {
-            resolveObstacles2D(nx, nz, 0.34, colliders, _obsOut, 2);
+            this._stepGroundWithWallSlide(
+              w,
+              wx,
+              wz,
+              dirX,
+              dirZ,
+              stepSpeed * stepDt,
+              dx,
+              dz,
+              colliders,
+              _obsOut
+            );
             nx = _obsOut.x;
             nz = _obsOut.z;
           }
@@ -2356,8 +3174,8 @@ export class NabawiSynchronizedPrayerAnimator {
           this._wZ[w] = nz;
           this._wY[w] = getNabawiCrowdGroundHeight(nx, nz);
           const targetYaw = Math.atan2(dirX, dirZ);
-          this._wYaw[w] = lerpAngle(this._wYaw[w], targetYaw, Math.min(1, dtSec * 8.0));
-          this._wPhase[w] += stepSpeed * dtSec * 4.2;
+          this._wYaw[w] = lerpAngle(this._wYaw[w], targetYaw, Math.min(1, stepDt * 8.0));
+          this._wPhase[w] += stepSpeed * stepDt * 4.2;
 
           const aOff = w * 4;
           animData[aOff] = this._wPhase[w];
@@ -2366,6 +3184,7 @@ export class NabawiSynchronizedPrayerAnimator {
         }
       } else {
         if (this._wStandT[w] < 1.0) {
+          this._wTimer[w] += dtSec;
           this._wStandT[w] = Math.min(1.0, this._wStandT[w] + dtSec / 0.85);
           const aOff = w * 4;
           animData[aOff] = this._wPhase[w];
@@ -2373,6 +3192,14 @@ export class NabawiSynchronizedPrayerAnimator {
           animData[aOff + 2] = this._wStandT[w];
         } else {
           const dCamSq = (wx - camX) ** 2 + (wz - camZ) ** 2;
+          if (!isFirstStep && dCamSq > farWalkStrideDistSq && (w & 1) !== frameParity) {
+            if (w > newHighWater) newHighWater = w;
+            continue;
+          }
+          const farStrided = !isFirstStep && dCamSq > farWalkStrideDistSq;
+          const stepDt = farStrided ? Math.min(0.25, dtSec * 2.0) : dtSec;
+          this._wTimer[w] += stepDt;
+
           const doSteer = dCamSq < 72 * 72 || (w & 1) === frameParity;
           let dirX = this._wVx[w];
           let dirZ = this._wVz[w];
@@ -2411,20 +3238,27 @@ export class NabawiSynchronizedPrayerAnimator {
           }
 
           const stepSpeed = baseSpeed * speedScale;
-          let nx = wx + dirX * stepSpeed * dtSec;
-          let nz = wz + dirZ * stepSpeed * dtSec;
-          if (colliders) {
-            resolveObstacles2D(nx, nz, 0.34, colliders, _obsOut, 2);
-            nx = _obsOut.x;
-            nz = _obsOut.z;
-          }
+          this._stepGroundWithWallSlide(
+            w,
+            wx,
+            wz,
+            dirX,
+            dirZ,
+            stepSpeed * stepDt,
+            dirX,
+            dirZ,
+            colliders,
+            _obsOut
+          );
+          const nx = _obsOut.x;
+          const nz = _obsOut.z;
 
           this._wX[w] = nx;
           this._wZ[w] = nz;
           this._wY[w] = getNabawiCrowdGroundHeight(nx, nz);
           const targetYaw = Math.atan2(dirX, dirZ);
-          this._wYaw[w] = lerpAngle(this._wYaw[w], targetYaw, Math.min(1, dtSec * 8.0));
-          this._wPhase[w] += stepSpeed * dtSec * 4.2;
+          this._wYaw[w] = lerpAngle(this._wYaw[w], targetYaw, Math.min(1, stepDt * 8.0));
+          this._wPhase[w] += stepSpeed * stepDt * 4.2;
 
           const aOff = w * 4;
           animData[aOff] = this._wPhase[w];
@@ -2435,7 +3269,7 @@ export class NabawiSynchronizedPrayerAnimator {
             flowSys.hasClearedOuterExit(nx, nz, layout.zone[s], isFemale) ||
             this._wTimer[w] > 140.0
           ) {
-            this._slotState[s] = SLOT_EXITED;
+            this._setSlotState(s, SLOT_EXITED);
             this._slotDynamicHidden[s] = 1;
             this._syncSlotTier1Visibility(s);
             this._releaseWalkerSlot(w);
@@ -2453,36 +3287,8 @@ export class NabawiSynchronizedPrayerAnimator {
       _tmpScale.set(layout.widthScale[s], layout.heightScale[s], layout.widthScale[s]);
       _tmpMat.compose(_tmpPos, _tmpQuat, _tmpScale);
 
-      insts.arms.setMatrixAt(w, _tmpMat);
-      insts.shadow.setMatrixAt(w, _tmpMat);
-
-      if (isFemale) {
-        insts.skinFemale.setMatrixAt(w, _tmpMat);
-        insts.skinMale.setMatrixAt(w, _zeroMat);
-        insts.torso.setMatrixAt(w, _zeroMat);
-        insts.thobe.setMatrixAt(w, _zeroMat);
-        insts.izar.setMatrixAt(w, _zeroMat);
-        insts.trouser.setMatrixAt(w, _zeroMat);
-        insts.abaya.setMatrixAt(w, _tmpMat);
-        insts.hijab.setMatrixAt(w, _tmpMat);
-        insts.niqab.setMatrixAt(w, layout.hasNiqab[s] === 1 ? _tmpMat : _zeroMat);
-        insts.taqiyah.setMatrixAt(w, _zeroMat);
-        insts.shemagh.setMatrixAt(w, _zeroMat);
-      } else {
-        const ok = layout.outfitKind[s];
-        const hg = layout.headgearKind[s];
-        insts.skinMale.setMatrixAt(w, _tmpMat);
-        insts.skinFemale.setMatrixAt(w, _zeroMat);
-        insts.torso.setMatrixAt(w, _tmpMat);
-        insts.abaya.setMatrixAt(w, _zeroMat);
-        insts.hijab.setMatrixAt(w, _zeroMat);
-        insts.niqab.setMatrixAt(w, _zeroMat);
-        insts.izar.setMatrixAt(w, ok === 1 ? _tmpMat : _zeroMat);
-        insts.trouser.setMatrixAt(w, ok === 0 ? _tmpMat : _zeroMat);
-        insts.thobe.setMatrixAt(w, ok !== 1 && ok !== 0 ? _tmpMat : _zeroMat);
-        insts.taqiyah.setMatrixAt(w, hg === 1 || hg === 0 ? _tmpMat : _zeroMat);
-        insts.shemagh.setMatrixAt(w, hg === 2 || hg === 3 ? _tmpMat : _zeroMat);
-      }
+      this._walkMesh.setMatrixAt(w, _tmpMat);
+      this._walkShadowMesh.setMatrixAt(w, _tmpMat);
     }
 
     if (dirtyTier1) {
@@ -2498,30 +3304,58 @@ export class NabawiSynchronizedPrayerAnimator {
     }
 
     this._walkerGroup.visible = true;
-    const allWalkInsts = [
-      insts.skinMale,
-      insts.skinFemale,
-      insts.torso,
-      insts.arms,
-      insts.thobe,
-      insts.izar,
-      insts.trouser,
-      insts.abaya,
-      insts.hijab,
-      insts.niqab,
-      insts.taqiyah,
-      insts.shemagh,
-      insts.shadow,
-    ];
-    const colorsDirty = this._wColorsDirty;
-    this._wColorsDirty = false;
-    for (let k = 0; k < allWalkInsts.length; k++) {
-      const m = allWalkInsts[k];
-      m.count = activeDrawCount;
-      m.instanceMatrix.needsUpdate = true;
-      if (colorsDirty && m.instanceColor) m.instanceColor.needsUpdate = true;
+    const showWalkShadow = SHADOW_HIDE_DIST_SQ_BY_TIER[this._lastTierIdx] > 0;
+    this._walkMesh.count = activeDrawCount;
+    this._walkShadowMesh.visible = showWalkShadow;
+    this._walkShadowMesh.count = showWalkShadow ? activeDrawCount : 0;
+
+    if (typeof this._walkMesh.instanceMatrix.clearUpdateRanges === 'function') {
+      this._walkMesh.instanceMatrix.clearUpdateRanges();
+      this._walkMesh.instanceMatrix.addUpdateRange(0, activeDrawCount * 16);
+    }
+    this._walkMesh.instanceMatrix.needsUpdate = true;
+
+    if (showWalkShadow) {
+      if (typeof this._walkShadowMesh.instanceMatrix.clearUpdateRanges === 'function') {
+        this._walkShadowMesh.instanceMatrix.clearUpdateRanges();
+        this._walkShadowMesh.instanceMatrix.addUpdateRange(0, activeDrawCount * 16);
+      }
+      this._walkShadowMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    if (typeof this._walkAnimAttr.clearUpdateRanges === 'function') {
+      this._walkAnimAttr.clearUpdateRanges();
+      this._walkAnimAttr.addUpdateRange(0, activeDrawCount * 4);
     }
     this._walkAnimAttr.needsUpdate = true;
+
+    if (this._wColorsDirty && this._wDirtyMax >= this._wDirtyMin) {
+      const lo = this._wDirtyMin;
+      const span = this._wDirtyMax - lo + 1;
+      const colAttrs3 = [
+        this._walkColSkinAttr,
+        this._walkColUpperAttr,
+        this._walkColLowerAttr,
+        this._walkColArmAttr,
+        this._walkColHeadAttr,
+      ];
+      for (let c = 0; c < colAttrs3.length; c++) {
+        const attr = colAttrs3[c];
+        if (typeof attr.clearUpdateRanges === 'function') {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(lo * 3, span * 3);
+        }
+        attr.needsUpdate = true;
+      }
+      if (typeof this._walkMetaAttr.clearUpdateRanges === 'function') {
+        this._walkMetaAttr.clearUpdateRanges();
+        this._walkMetaAttr.addUpdateRange(lo * 2, span * 2);
+      }
+      this._walkMetaAttr.needsUpdate = true;
+      this._wDirtyMin = MAX_WALKER_POOL;
+      this._wDirtyMax = -1;
+      this._wColorsDirty = false;
+    }
   }
 
   update(state, cameraPos, renderOpts = {}) {
@@ -2541,21 +3375,42 @@ export class NabawiSynchronizedPrayerAnimator {
     const dtSec = state.dtSec !== undefined ? Math.max(0, Math.min(0.25, state.dtSec)) : 0.016;
     const frustum = renderOpts.frustum;
     const qualityState = renderOpts.qualityState;
+    const tierIdx =
+      qualityState && typeof qualityState.tier === 'number'
+        ? Math.max(0, Math.min(3, qualityState.tier))
+        : 1;
+    this._lastTierIdx = tierIdx;
+    const prayerId = state.prayerId || this._activePrayerId || 'dhuhr';
+    const prayerDurationSec = state.prayerDurationSec || getAuthenticPrayerDurationSec(state.rakahs);
+    const scatterFillTarget = state.scatterFillTarget ?? state.fillProgress;
+    const hasPostSunnah = (state.postSunnahRakahs || 0) > 0;
+    const isPreview = Boolean(state.isPreview);
+    this._activePrayerId = prayerId;
+    this._isPreAdhan = Boolean(state.isPreAdhan);
+
+    // Cache cohort arrival sit/stand intent for incoming walkers
+    for (let c = 0; c < WAVE_BUCKET_COUNT; c++) {
+      if (state.phase === 'ADHAN_PREPARATION') {
+        evaluateCohortLifecyclePose(c, state, _tier1Pose, state.elapsedSec);
+        this._cohortSitOnArrive[c] = _tier1Pose.kneelAmt > 0.5 ? 1 : 0;
+      } else {
+        this._cohortSitOnArrive[c] = 0;
+      }
+    }
 
     // 0. Sync Phase State Machine + Dynamic Gate Crowd Inflow / Dispersal
-    this._syncPhaseTransitions(state.phase, state.fillProgress, state.despawnProgress);
+    this._syncPhaseTransitions(state, prayerDurationSec, prayerId);
 
-    let animMode = 'PRAYING';
     if (state.phase === 'ADHAN_PREPARATION') {
-      animMode = 'PREP_STAND';
-      this._updateInflowSpawning(state.fillProgress);
+      this._updateInflowSpawning(scatterFillTarget, prayerId);
+      this._stepActiveWalkers(dtSec, cameraPos);
+    } else if (state.phase === 'PRAYING') {
+      this._updatePrayerLatecomerInflow(state.prayerElapsedSec, prayerDurationSec, prayerId);
       this._stepActiveWalkers(dtSec, cameraPos);
     } else if (state.phase === 'POST_PRAYER_PEACE') {
-      animMode = 'POST_PEACE';
       if (this._walkerGroup) this._walkerGroup.visible = false;
     } else if (state.phase === 'DESPAWNING') {
-      animMode = 'POST_PEACE';
-      this._updateDispersalSpawning(state.despawnProgress);
+      this._updateDispersalSpawning(state.despawnProgress, hasPostSunnah, isPreview);
       this._stepActiveWalkers(dtSec, cameraPos);
     } else if (this._walkerGroup) {
       this._walkerGroup.visible = false;
@@ -2564,9 +3419,28 @@ export class NabawiSynchronizedPrayerAnimator {
     this._uniforms.uOrderMin.value = 0.0;
     this._uniforms.uOrderMax.value = 1.0;
 
-    // 1. Update Tier 1 Wave-Bucket Skeletal Uniforms (skip redundant work on static holds)
-    const isStaticHold = isAuthenticPrayerStaticHold(state.phase, state.prayerElapsedSec, state.rakahs);
-    const t1HoldSig = isStaticHold ? `${animMode}|${state.rakahs}|hold` : '';
+    const useCohortBuckets =
+      state.phase === 'ADHAN_PREPARATION' ||
+      (state.phase === 'DESPAWNING' && (hasPostSunnah || Boolean(state.janazahActive)));
+    this._uniforms.uUseCohort.value = useCohortBuckets ? 1.0 : 0.0;
+
+    // 1. Update Tier 1 Wave-Bucket / Cohort Skeletal Uniforms (skip redundant work on static holds)
+    const audioStepKey =
+      state.audioPoseState && state.audioPoseState.active ? state.audioPoseState.stepKind : '';
+    const isStaticHold =
+      (state.phase === 'ADHAN_PREPARATION' && state.isPreAdhan) ||
+      state.phase === 'POST_PRAYER_PEACE' ||
+      (state.phase === 'DESPAWNING' && !hasPostSunnah && !state.janazahActive) ||
+      (state.phase === 'PRAYING' &&
+        isAuthenticPrayerStaticHold(
+          state.phase,
+          state.prayerElapsedSec,
+          state.rakahs,
+          state.audioPoseState
+        ));
+    const t1HoldSig = isStaticHold
+      ? `${state.phase}|${state.isPreAdhan ? 1 : 0}|${state.rakahs}|${state.audioPoseState?.currentRakah ?? 0}|${audioStepKey}|hold`
+      : '';
     const needTier1Uniforms =
       !isStaticHold ||
       t1HoldSig !== this._lastTier1UpdateSignature ||
@@ -2578,17 +3452,30 @@ export class NabawiSynchronizedPrayerAnimator {
       const bonePS = this._uniforms.uBonePosScale.value;
       const boneQ = this._uniforms.uBoneQuat.value;
       const shArr = this._uniforms.uWaveShadow.value;
+      const isTaswiyahAudio =
+        !useCohortBuckets &&
+        state.phase === 'PRAYING' &&
+        Boolean(state.audioPoseState?.active) &&
+        state.audioPoseState.stepKind === 'taswiyah';
 
       for (let w = 0; w < WAVE_BUCKET_COUNT; w++) {
-        const delayedT = Math.max(0, state.prayerElapsedSec - WAVE_DELAYS[w]);
         const breathe = Math.sin(state.elapsedSec * 2.0 + w * 0.7) * 0.012;
-        evaluateAuthenticNabawiCongregationPose(
-          delayedT,
-          state.rakahs,
-          _tier1Pose,
-          state.elapsedSec,
-          animMode
-        );
+        if (useCohortBuckets) {
+          evaluateCohortLifecyclePose(w, state, _tier1Pose, state.elapsedSec);
+        } else {
+          const delayedT = Math.max(0, state.prayerElapsedSec - WAVE_DELAYS[w]);
+          const mode = state.phase === 'PRAYING' ? 'PRAYING' : 'PREP_SIT';
+          evaluateAuthenticNabawiCongregationPose(
+            delayedT,
+            state.rakahs,
+            _tier1Pose,
+            state.elapsedSec,
+            mode,
+            1.0,
+            state.audioPoseState,
+            WAVE_DELAYS[w]
+          );
+        }
         computeUnifiedCrowdPrayerFrame(
           _tier1Pose,
           { shoulderX: 0.19, seatedArmX: 0.19, isFemale: false, breathe, smoothTransition: true },
@@ -2625,18 +3512,39 @@ export class NabawiSynchronizedPrayerAnimator {
 
         writeTier1ArticulatedArmBones(_tier1Pose, _tier1Frame, bonePS, boneQ, base);
 
-        shArr[w].set(_tier1Frame.shadowZ, _tier1Frame.shadowScaleX, _tier1Frame.shadowScaleZ, 0);
+        let taswiyahDx = 0;
+        let taswiyahDz = 0;
+        if (isTaswiyahAudio && w > 0) {
+          computeTaswiyahAlignmentOffset(state.audioPoseState, w * 3.17 + 0.5, _taswiyahOffset);
+          taswiyahDx = _taswiyahOffset.dx;
+          taswiyahDz = _taswiyahOffset.dz;
+          for (let b = 0; b < BONES_PER_WAVE; b++) {
+            if (bonePS[base + b].w > 0.0005) {
+              bonePS[base + b].x += taswiyahDx;
+              bonePS[base + b].z += taswiyahDz;
+            }
+          }
+        }
+        shArr[w].set(
+          _tier1Frame.shadowZ + taswiyahDz,
+          _tier1Frame.shadowScaleX,
+          _tier1Frame.shadowScaleZ,
+          taswiyahDx
+        );
       }
     }
 
-    // 2. Per-sector Frustum Culling, Deep-Interior Occluded Outer-Plaza Culling, Progressive mesh.count Cutoff, and Distant Shadow Culling
+    // 2. Per-sector Frustum Culling, LOD1 Distance Switch, Deep-Interior Occluded Outer-Plaza Culling, Progressive mesh.count Cutoff, and Distant Shadow Culling
+    const lod1DistSq = LOD1_DIST_SQ_BY_TIER[tierIdx];
+    const shadowHideDistSq = SHADOW_HIDE_DIST_SQ_BY_TIER[tierIdx];
     const camInsideDeep =
       Boolean(cameraPos) &&
       cameraPos.y < 9.0 &&
       isInsideNabawiFootprint(cameraPos.x, cameraPos.z, -14.0);
-    const orderRevealCutoff = state.phase === 'ADHAN_PREPARATION'
-      ? Math.min(1.0, this._maxSpawnedOrder + 0.02)
-      : 1.0;
+    const orderRevealCutoff =
+      state.phase === 'ADHAN_PREPARATION' || state.phase === 'PRAYING'
+        ? Math.min(1.0, this._maxSpawnedOrder + 0.005)
+        : 1.0;
 
     for (let i = 0; i < this._sectors.length; i++) {
       const sec = this._sectors[i];
@@ -2657,28 +3565,33 @@ export class NabawiSynchronizedPrayerAnimator {
 
       sec.group.visible = true;
 
-      if (sec.mShadow && cameraPos) {
-        sec.mShadow.mesh.visible = dSqBox <= SHADOW_HIDE_DIST_SQ;
+      const useLod1 = dSqBox > lod1DistSq;
+      sec.meshLod0.visible = !useLod1;
+      sec.meshLod1.visible = useLod1;
+
+      if (sec.mShadow) {
+        sec.mShadow.mesh.visible =
+          shadowHideDistSq > 0 && cameraPos ? dSqBox <= shadowHideDistSq : false;
       }
 
       if (Math.abs(orderRevealCutoff - sec.lastOrderLimit) > 0.002) {
         sec.lastOrderLimit = orderRevealCutoff;
         const fullReveal = orderRevealCutoff >= sec.maxOrder;
-        for (let b = 0; b < sec.bundles.length; b++) {
-          const bundle = sec.bundles[b];
-          bundle.mesh.count = fullReveal
-            ? bundle.maxCount
-            : upperBoundOrder(bundle.orderArr, orderRevealCutoff);
-        }
+        const revCount = fullReveal
+          ? sec.maxCount
+          : upperBoundOrder(sec.orderArr, orderRevealCutoff);
+        sec.meshLod0.count = revCount;
+        sec.meshLod1.count = revCount;
+        if (sec.mShadow) sec.mShadow.mesh.count = revCount;
       }
     }
 
     // 3. Refresh & Update Near Tier 0 Articulated Pool (only settled rows)
     this._refreshNearSlots(cameraPos, 0.0, orderRevealCutoff, state.elapsedSec, frustum, qualityState);
-    this._updateTier0Pool(state.prayerElapsedSec, state.rakahs, state.elapsedSec, animMode, cameraPos);
+    this._updateTier0Pool(state, cameraPos);
   }
 
-  _updateTier0Pool(prayerElapsedSec, rakahs, elapsedSec, animMode, cameraPos) {
+  _updateTier0Pool(state, cameraPos) {
     const count = this._activeNearCount;
     const u = this._tier0UpperInsts;
     const layout = this.layout;
@@ -2715,43 +3628,83 @@ export class NabawiSynchronizedPrayerAnimator {
       return;
     }
 
-    evaluateAuthenticNabawiCongregationPose(prayerElapsedSec, rakahs, _tier0Pose, elapsedSec, animMode);
-    evaluateAuthenticNabawiCongregationPose(
-      Math.max(0, prayerElapsedSec - 0.25),
-      rakahs,
-      _tier0PoseTail,
-      elapsedSec,
-      animMode
-    );
-    const samePoseAcrossWaves =
-      _tier0Pose.rukn === _tier0PoseTail.rukn &&
-      Math.abs(_tier0Pose.takbirRaise - _tier0PoseTail.takbirRaise) < 0.0005 &&
-      Math.abs(_tier0Pose.qiyamFold - _tier0PoseTail.qiyamFold) < 0.0005 &&
-      Math.abs(_tier0Pose.rukuAmt - _tier0PoseTail.rukuAmt) < 0.0005 &&
-      Math.abs(_tier0Pose.kneelAmt - _tier0PoseTail.kneelAmt) < 0.0005 &&
-      Math.abs(_tier0Pose.sujoodAmt - _tier0PoseTail.sujoodAmt) < 0.0005 &&
-      Math.abs(_tier0Pose.tasleemYaw - _tier0PoseTail.tasleemYaw) < 0.0005;
+    const { phase, rakahs, prayerElapsedSec, elapsedSec } = state;
+    const hasPostSunnah = (state.postSunnahRakahs || 0) > 0;
+    const audioPoseState = state.audioPoseState || null;
+    const isAudioActive = Boolean(phase === 'PRAYING' && audioPoseState && audioPoseState.active);
+    let isStaticHoldPose = false;
+    let isTashahhudOsc = false;
+    let staticSig = '';
 
-    const isStaticHoldPose =
-      samePoseAcrossWaves &&
-      _tier0Pose.indexFingerPoint <= 0.01 &&
-      (animMode === 'PREP_STAND' ||
-        animMode === 'POST_PEACE' ||
-        _tier0Pose.rukn === 'qiyam' ||
-        _tier0Pose.rukn === 'ruku' ||
-        _tier0Pose.rukn === 'itidal' ||
-        _tier0Pose.rukn === 'sujood_1' ||
-        _tier0Pose.rukn === 'jalsa' ||
-        _tier0Pose.rukn === 'sujood_2');
+    if (isAudioActive) {
+      const sk = audioPoseState.stepKind;
+      isTashahhudOsc = sk === 'tashahhud_mid_hold' || sk === 'tashahhud_final_hold';
+      isStaticHoldPose = sk === 'qiyam_recite' || sk === 'iqamah';
+      if (isStaticHoldPose) {
+        staticSig = `AUDIO|${rakahs}|${audioPoseState.currentRakah || 1}|${sk}`;
+      }
+    } else if (phase === 'PRAYING') {
+      evaluateAuthenticNabawiCongregationPose(prayerElapsedSec, rakahs, _tier0Pose, elapsedSec, 'PRAYING', 1);
+      evaluateAuthenticNabawiCongregationPose(
+        Math.max(0, prayerElapsedSec - 0.25),
+        rakahs,
+        _tier0PoseTail,
+        elapsedSec,
+        'PRAYING',
+        1
+      );
+      const samePoseAcrossWaves =
+        _tier0Pose.rukn === _tier0PoseTail.rukn &&
+        Math.abs(_tier0Pose.takbirRaise - _tier0PoseTail.takbirRaise) < 0.0005 &&
+        Math.abs(_tier0Pose.qiyamFold - _tier0PoseTail.qiyamFold) < 0.0005 &&
+        Math.abs(_tier0Pose.rukuAmt - _tier0PoseTail.rukuAmt) < 0.0005 &&
+        Math.abs(_tier0Pose.kneelAmt - _tier0PoseTail.kneelAmt) < 0.0005 &&
+        Math.abs(_tier0Pose.sujoodAmt - _tier0PoseTail.sujoodAmt) < 0.0005 &&
+        Math.abs(_tier0Pose.tasleemYaw - _tier0PoseTail.tasleemYaw) < 0.0005;
 
-    const staticSig = isStaticHoldPose
-      ? `${animMode}|${rakahs}|${_tier0Pose.rukn}|${_tier0Pose.qiyamFold.toFixed(2)}`
-      : '';
+      isTashahhudOsc =
+        samePoseAcrossWaves &&
+        _tier0Pose.indexFingerPoint > 0.99 &&
+        (_tier0Pose.rukn === 'tashahhud_mid' || _tier0Pose.rukn === 'tashahhud_final');
+
+      isStaticHoldPose =
+        samePoseAcrossWaves &&
+        _tier0Pose.indexFingerPoint <= 0.01 &&
+        (_tier0Pose.rukn === 'qiyam' ||
+          _tier0Pose.rukn === 'ruku' ||
+          _tier0Pose.rukn === 'itidal' ||
+          _tier0Pose.rukn === 'sujood_1' ||
+          _tier0Pose.rukn === 'jalsa' ||
+          _tier0Pose.rukn === 'sujood_2');
+      if (isStaticHoldPose) {
+        staticSig = `PRAYING|${rakahs}|${_tier0Pose.rukn}`;
+      }
+    } else if (phase === 'ADHAN_PREPARATION' && state.isPreAdhan) {
+      isStaticHoldPose = true;
+      staticSig = 'PREP_PRE_ADHAN_STATIC';
+    } else if (phase === 'POST_PRAYER_PEACE') {
+      isStaticHoldPose = true;
+      staticSig = `POST_PEACE|${rakahs}`;
+    } else if (phase === 'DESPAWNING' && !hasPostSunnah && !state.janazahActive) {
+      isStaticHoldPose = true;
+      staticSig = 'DESPAWNING_SIT_STATIC';
+    }
+
     if (!this._tier0NeedRewrite && isStaticHoldPose && staticSig === this._lastTier0Signature) {
+      return;
+    }
+    const tashStrideSec =
+      this._lastTierIdx >= 3 ? 0.095 : this._lastTierIdx === 2 ? 0.065 : this._lastTierIdx === 1 ? 0.045 : 0.025;
+    if (
+      !this._tier0NeedRewrite &&
+      isTashahhudOsc &&
+      Math.abs(elapsedSec - this._lastTier0WriteSec) < tashStrideSec
+    ) {
       return;
     }
     this._tier0NeedRewrite = false;
     this._lastTier0Signature = staticSig;
+    this._lastTier0WriteSec = elapsedSec;
 
     const camX = cameraPos ? cameraPos.x : 0;
     const camZ = cameraPos ? cameraPos.z : 60;
@@ -2759,6 +3712,9 @@ export class NabawiSynchronizedPrayerAnimator {
     visMask.fill(0);
     visMask[2] = 1;
     visMask[17] = 1;
+
+    const useCohortPoses = phase !== 'PRAYING';
+    const isTaswiyahTier0 = isAudioActive && audioPoseState.stepKind === 'taswiyah';
 
     for (let p = 0; p < count; p++) {
       const s = this._activeNearSlots[p];
@@ -2771,14 +3727,41 @@ export class NabawiSynchronizedPrayerAnimator {
       const isFemale = layout.isFemale[s] === 1;
       const delay = layout.reactionDelay[s];
 
-      const delayedT = Math.max(0, prayerElapsedSec - delay);
-      evaluateAuthenticNabawiCongregationPose(
-        delayedT,
-        rakahs,
-        _tier0Pose,
-        elapsedSec + (s % 13) * 0.23,
-        animMode
-      );
+      let effWx = wx;
+      let effWz = wz;
+      if (isTaswiyahTier0 && !(layout.isImam && layout.isImam[s] === 1)) {
+        computeTaswiyahAlignmentOffset(audioPoseState, s * 1.37 + 0.5, _taswiyahOffset);
+        const cy = Math.cos(yaw);
+        const sy = Math.sin(yaw);
+        effWx += _taswiyahOffset.dx * cy + _taswiyahOffset.dz * sy;
+        effWz += -_taswiyahOffset.dx * sy + _taswiyahOffset.dz * cy;
+      }
+
+      if (useCohortPoses) {
+        if (state.phase === 'DESPAWNING' && state.janazahActive && layout.isImam && layout.isImam[s] === 1) {
+          evaluateJanazahPose(
+            state.janazahElapsedSec || 0,
+            state.janazahDurationSec || (state.isPreview ? 16 : 64),
+            _tier0Pose,
+            elapsedSec
+          );
+        } else {
+          const cohortIdx = layout.cohort ? layout.cohort[s] : 0;
+          evaluateCohortLifecyclePose(cohortIdx, state, _tier0Pose, elapsedSec + (s % 13) * 0.23);
+        }
+      } else {
+        const delayedT = Math.max(0, prayerElapsedSec - delay);
+        evaluateAuthenticNabawiCongregationPose(
+          delayedT,
+          rakahs,
+          _tier0Pose,
+          elapsedSec + (s % 13) * 0.23,
+          'PRAYING',
+          1.0,
+          audioPoseState,
+          delay
+        );
+      }
 
       if (_tier0Pose.takbirRaise > 0.001) {
         computeUnifiedHeroPrayerJoints(
@@ -2789,9 +3772,9 @@ export class NabawiSynchronizedPrayerAnimator {
         applyNabawiTakbirJoints(_tier0Pose, _tier0Joints);
         this._tier0ArtPool.writeJointPose(
           p,
-          wx,
+          effWx,
           wy,
-          wz,
+          effWz,
           yaw,
           scW,
           scH,
@@ -2803,8 +3786,8 @@ export class NabawiSynchronizedPrayerAnimator {
           0.16 * _tier0Pose.rukuAmt +
           0.18 * _tier0Pose.sujoodAmt -
           0.04 * _tier0Pose.julusSitAmt;
-        _tier0Upper.shadowX = wx + localShZ * Math.sin(yaw) * scW;
-        _tier0Upper.shadowZ = wz + localShZ * Math.cos(yaw) * scW;
+        _tier0Upper.shadowX = effWx + localShZ * Math.sin(yaw) * scW;
+        _tier0Upper.shadowZ = effWz + localShZ * Math.cos(yaw) * scW;
         _tier0Upper.shadowScaleX = (0.78 + 0.08 * kneel) * scW;
         _tier0Upper.shadowScaleZ =
           (0.82 +
@@ -2815,9 +3798,9 @@ export class NabawiSynchronizedPrayerAnimator {
       } else {
         this._tier0ArtPool.writePrayerPose(
           p,
-          wx,
+          effWx,
           wy,
-          wz,
+          effWz,
           yaw,
           scW,
           scH,
@@ -2838,7 +3821,7 @@ export class NabawiSynchronizedPrayerAnimator {
 
       u.head.setMatrixAt(p, hMat);
 
-      const dSqCam = (wx - camX) ** 2 + (wz - camZ) ** 2;
+      const dSqCam = (effWx - camX) ** 2 + (effWz - camZ) ** 2;
       const showFace = dSqCam < 16 * 16;
       u.faceSclera.setMatrixAt(p, showFace ? hMat : _zeroMat);
       u.faceDetail.setMatrixAt(p, showFace ? hMat : _zeroMat);
@@ -2901,7 +3884,12 @@ export class NabawiSynchronizedPrayerAnimator {
       all[i].visible = hasAny;
       all[i].count = hasAny ? count : 0;
       if (hasAny) {
-        all[i].instanceMatrix.needsUpdate = true;
+        const im = all[i].instanceMatrix;
+        if (typeof im.clearUpdateRanges === 'function') {
+          im.clearUpdateRanges();
+          im.addUpdateRange(0, count * 16);
+        }
+        im.needsUpdate = true;
       }
     }
   }
@@ -2932,21 +3920,34 @@ export class NabawiSynchronizedPrayerAnimator {
     this._sectors = [];
     this._slotSectorIdx = null;
     this._slotFullLocal = null;
-    this._slotMaleSkinLocal = null;
-    this._slotSubKind = null;
-    this._slotSubLocal = null;
-    this._slotHgKind = null;
-    this._slotHgLocal = null;
     this._orderSortedSlots = null;
+    this._departSortedSlots = null;
     this._slotState = null;
     this._slotDynamicHidden = null;
     this._initializedPhase = 'NONE';
     this._prevFillProgress = -1;
     this._prevDespawnProgress = -1;
+    this._prevPrayerElapsedSec = -1;
     this._needNearRefresh = false;
     this._wColorsDirty = false;
+    this._wDirtyMin = MAX_WALKER_POOL;
+    this._wDirtyMax = -1;
     this._walkAnimData = null;
     this._walkAnimAttr = null;
+    this._walkColSkinData = null;
+    this._walkColUpperData = null;
+    this._walkColLowerData = null;
+    this._walkColArmData = null;
+    this._walkColHeadData = null;
+    this._walkMetaData = null;
+    this._walkColSkinAttr = null;
+    this._walkColUpperAttr = null;
+    this._walkColLowerAttr = null;
+    this._walkColArmAttr = null;
+    this._walkColHeadAttr = null;
+    this._walkMetaAttr = null;
+    this._walkMesh = null;
+    this._walkShadowMesh = null;
     this._wInsts = null;
     this._wActive = null;
     this._wMode = null;
@@ -2963,16 +3964,26 @@ export class NabawiSynchronizedPrayerAnimator {
     this._wTurnT = null;
     this._wTimer = null;
     this._wFieldId = null;
+    this._wPrevDist = null;
+    this._wStuckT = null;
+    this._wGateX = null;
+    this._wGateZ = null;
+    this._wGateEntryX = null;
+    this._wGateEntryZ = null;
+    this._wGateStage = null;
     this._wFreeStack = null;
     this._wFreeTop = 0;
     this._activeWalkerCount = 0;
     this._highWaterWalkerIdx = -1;
+    this._settledCount = 0;
+    this._isPreAdhan = false;
     this._cellHead = null;
     this._cellNext = null;
     this._nearFlags = null;
     this._activeNearCount = 0;
     this._tier0NeedRewrite = true;
     this._lastTier0Signature = '';
+    this._lastTier0WriteSec = -99;
     this._lastTier1UpdateSignature = '';
     this.built = false;
   }

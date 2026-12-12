@@ -226,6 +226,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
   let _prevTourCrowdOnly = false;
   let _prevMidDistSq = -1;
   let _prevDensityPct = -1;
+  let _prevUmrahDensityPct = -1;
   let _prevHeroX = NaN;
   let _prevHeroZ = NaN;
   let _prevHeroVisible = false;
@@ -518,6 +519,10 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       });
     }
     const liveCircScale = livePrayer ? livePrayer.circulationSpeedScale : 1;
+    const liveUmrahDensity = livePrayer
+      ? THREE.MathUtils.clamp(livePrayer.umrahDensityScale ?? 1, 0, 1)
+      : 1;
+    const umrahDensityPct = Math.round(densityPct * liveUmrahDensity);
     const hideForLiveCong = Boolean(livePrayer?.hideConflictingSceneCrowd);
     const restoredFromLiveCong = _prevHideForLiveCong && !hideForLiveCong;
     if (hideForLiveCong !== _prevHideForLiveCong) {
@@ -548,6 +553,10 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         seatLodState.fill(255);
       }
     }
+    const effRemoteStride =
+      livePrayer && liveCircScale < 0.99 && !hideForLiveCong
+        ? Math.max(q.remoteAnimStride, q.tier >= 2 ? 6 : 4)
+        : q.remoteAnimStride;
     const crowdSpeedScale = (tourPlaying ? tourSpeed : 0) * liveCircScale;
     const crowdSimDt = frameDt * crowdSpeedScale;
     _crowdSimTime += crowdSimDt;
@@ -722,6 +731,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
       tourCrowdOnly !== _prevTourCrowdOnly ||
       midDistSq !== _prevMidDistSq ||
       densityPct !== _prevDensityPct ||
+      umrahDensityPct !== _prevUmrahDensityPct ||
       showMasaOverhead !== _lastShowMasaOverhead ||
       ritualMode !== _prevRitualMode ||
       Math.abs(ritualProgress - _prevRitualProgress) > 1e-5 ||
@@ -762,7 +772,14 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
               Math.hypot(seed.baseX, seed.baseZ) < 42.5 ||
               (seed.baseX > 58 && seed.baseX < 89 && Math.abs(seed.baseZ) < 82)
             )));
-      if ((densityPct < 100 && ((cullKey * 37 + 13) % 100) >= densityPct) || isTourExcludedWalker) {
+      const isUmrahRitualWalker =
+        seed.arena === 'mataf_inner' ||
+        seed.arena === 'mataf' ||
+        seed.arena === 'masa' ||
+        seed.arena === 'masa_upper' ||
+        seed.arena === 'kaaba_static';
+      const effDensityPct = isUmrahRitualWalker ? umrahDensityPct : densityPct;
+      if ((effDensityPct < 100 && ((cullKey * 37 + 13) % 100) >= effDensityPct) || isTourExcludedWalker) {
         walkerMovable[i] = 0;
         if (walkerLodState[i] !== 2) {
           writeWalkerParts(i, seed, -9999, -100, -9999, 0, 0, 0, false, 0, 2);
@@ -1059,7 +1076,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
           if (
             standLod === 0 ||
             walkerLodState[i] !== standLod ||
-            (standLod === 1 && (i + _frameCount) % q.remoteAnimStride === 0)
+            (standLod === 1 && (i + _frameCount) % effRemoteStride === 0)
           ) {
             writeWalkerParts(
               i,
@@ -1147,7 +1164,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         if (
           kLod === 0 ||
           walkerLodState[i] !== kLod ||
-          (kLod === 1 && (i + _frameCount) % q.remoteAnimStride === 0)
+          (kLod === 1 && (i + _frameCount) % effRemoteStride === 0)
         ) {
           writeWalkerParts(
             i,
@@ -1242,7 +1259,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         if (
           zLod === 0 ||
           walkerLodState[i] !== zLod ||
-          (zLod === 1 && (i + _frameCount) % q.remoteAnimStride === 0)
+          (zLod === 1 && (i + _frameCount) % effRemoteStride === 0)
         ) {
           writeWalkerParts(
             i,
@@ -1376,7 +1393,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         if (
           seatLod === 0 ||
           seatLodState[i] !== seatLod ||
-          (seatLod === 1 && (i + _frameCount) % (q.remoteAnimStride * 2) === 0)
+          (seatLod === 1 && (i + _frameCount) % (effRemoteStride * 2) === 0)
         ) {
           writeSeatedWorshipper(i, s, _crowdSimTime, seatLod, seatShowFace);
         }
@@ -1987,7 +2004,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
         wLod === 0 ||
         walkerLodState[i] !== wLod ||
         activeLaneChanged ||
-        (wLod === 1 && (i + _frameCount) % q.remoteAnimStride === 0)
+        (wLod === 1 && (i + _frameCount) % effRemoteStride === 0)
       ) {
         writeWalkerParts(
           i,
@@ -2024,6 +2041,7 @@ export function createSceneUpdateLoop(ctx: HaramSceneContext): {
     _prevTourCrowdOnly = tourCrowdOnly;
     _prevMidDistSq = midDistSq;
     _prevDensityPct = densityPct;
+    _prevUmrahDensityPct = umrahDensityPct;
     _prevHeroX = heroState.x;
     _prevHeroZ = heroState.z;
     _prevHeroVisible = heroState.visible;
